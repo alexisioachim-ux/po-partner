@@ -1,5 +1,7 @@
 # 07 · Cherry on the cake — shortlist (decide last)
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 To be chosen once the core is defined and the build plan is accepted. Grid: 1 (low) to 5 (high).
 
 | Option | Jury wow | PO value | Fit with the story | Build hours | Demo risk | Notes |

@@ -1,4 +1,6 @@
-# PO Copilot — Architecture
+# PO Partner — Architecture
+
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
 Version 0.3, 2026-11-18. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. What the product does and how its flows work is in `HLD.md`; module internals in the LLD.
 
@@ -11,7 +13,7 @@ Three images, four processes, one compose file, one Linux host.
 | `backend` | `api` | `uvicorn backend.api.main:app` | the one public API: reads, commands, chat (SSE), admin |
 | `backend` | `scheduler` | `python -m backend.scheduler` | the timer: ingest, batch analysis, automatic follow-ups |
 | `portal` | `portal` | nginx | static React build; proxies `/api` to `api` |
-| `pgvector/pgvector:pg16` | `postgres` | postgres | the repository, database `po_copilot` |
+| `pgvector/pgvector:pg16` | `postgres` | postgres | the repository, database `po_partner` |
 
 `api` and `scheduler` are the same image with two commands. Same code, one build, no duplication. The scheduler is the only process that runs the timer loop; `api` may run with several replicas later, the scheduler never does.
 
@@ -35,15 +37,16 @@ flowchart LR
 
 ## 2. Host
 
-- Home AI server (`sceaux-ai-srv`), Linux x86_64, 12 cores, 30 GiB RAM, 218 GB disk (49 GB free at 77 % use), Docker Compose. Already runs 24 containers for other products and an Ollama instance holding 11 GiB. Nothing of that is touched or reused in this phase.
+- Home AI server (`sceaux-ai-srv`), Ubuntu 26.04 LTS x86_64, 12 cores, 30 GiB RAM, 218 GB disk (49 GB free at 77 % use), Docker 29.5 with Compose v5, cgroup v2. Already runs 24 containers for other products and an Ollama instance holding 11 GiB. Nothing of that is touched or reused in this phase.
+- Our workspace is `/opt/po-partner`, following the host's convention of one product per `/opt/<name>` folder owned by the deploy user. Compose project `po_partner`, network `po_partner`, volume `po_partner_pgdata`.
 - Our footprint: about 1 GiB of RAM across the four processes, about 3 GB of disk (images and data). No GPU, no local model: the only AI is the Claude API.
 - Memory limits set per container in the compose file (postgres 512 MiB, api 512 MiB, scheduler 768 MiB, portal 64 MiB) so a runaway process cannot affect the other products on the box.
 - Disk is the resource to watch on this host; nothing is pruned by us.
 
 ## 3. Networking
 
-- One private Docker network, `po_copilot`. All four processes on it; nothing else joins it.
-- Exposed to the host: `portal` only, on one high port bound to `127.0.0.1`. `api` and `postgres` have no published ports.
+- One private Docker network, `po_partner`. All four processes on it; nothing else joins it.
+- Exposed to the host: `portal` only, on `127.0.0.1:8300` (free at inventory time; a sibling product already uses the same loopback pattern). `api` and `postgres` have no published ports.
 - Inside: `portal` → `api:8000`; `api` and `scheduler` → `postgres:5432`.
 - Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler` → Gmail IMAP (993), Jira and Airtable over HTTPS. Nothing inbound from the internet; no port opened on the home router.
 - Jury access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's existing Tailscale is an alternative path; it is not modified.
@@ -62,13 +65,15 @@ No user accounts in this phase. The tunnel is switched off after the session. Co
 
 ## 5. Configuration and secrets
 
-- `.env` on the server only, mode 600, never synced from the Mac: `ANTHROPIC_API_KEY`, `DATABASE_URL`, `SETTINGS_MASTER_KEY`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`.
+- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `SETTINGS_MASTER_KEY`, `PSEUDONYM_SECRET`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`, plus the source credentials until the encrypted `settings` table takes them.
 - Everything the PO may change lives in the `settings` table and is read by both processes at each scheduler run or request: source credentials (encrypted), model and effort per agent, batch size, story auto-generation, the four rulebooks. No restart to apply a change.
 - No literal model names, intervals, thresholds or credentials in code or prompts.
 
 ## 6. Deployment and operations
 
-- Deploy: rsync the repository to the server, `docker compose up -d --build`. One script, same pattern as the other products on the box.
+- Deploy: `scripts/deploy.sh` mirrors the repository into `/opt/po-partner` with rsync (secrets excluded, the server's `.env` protected, refuses a workspace that is not ours) and runs `docker compose build`, the tests, then `docker compose up -d`. The compose file is `compose.yaml` at the repository root. Same pattern as the other products on the box.
+- Tests: unit, contract and evals run on the server inside the `backend` image; `scripts/deploy.sh` runs the suite between the build and `up`, so a failing test never reaches the running state. Nothing is installed on the host and nothing of the product runs on the Mac.
+- Schema: created by the application at startup (`create_all`); during the build a schema change means recreating the database volume and re-ingesting from the sources. A migration tool comes with the first schema change that must keep live data.
 - Startup order: postgres (healthcheck) → api, scheduler, portal. Restart policy `unless-stopped`.
 - Health: `api` exposes `/health`; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.
 - Logs: JSON to stdout, read with `docker compose logs`; no raw customer text in logs by rule.
@@ -110,3 +115,5 @@ Each item has a known shape (the sibling products on the same host run most of t
 | I-06 | No local model, no Ollama, no n8n in this phase; Claude API is the only AI | agreed |
 | I-07 | Memory limits per container to protect the other products on the host | proposed |
 | I-08 | Vercel + Supabase rejected: wrong shape for a long-running scheduler loop and SSE | agreed |
+| I-09 | Nothing of the product runs on the Mac: tests, evals and the images run on the home server inside our compose project; tests execute in the `backend` image | agreed |
+| I-10 | Schema created by the application at startup (`create_all`); a migration tool only with the first schema change that must keep live data | agreed |

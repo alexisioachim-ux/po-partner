@@ -1,5 +1,7 @@
 # 05 · Build plan — 2 × 8 h
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 Scope of the 16 hours: build, tests, deploy. Documentation and slides are a separate half-day each, mostly generated from the journal and the ADRs (see "Approach protocol").
 
 ## Definition of done (PoC)

@@ -1,5 +1,7 @@
 # 01 · The brief, and the strategy it implies
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 Source: `instructions/edc-product-builder (1).pdf` (Thiga, test technique Product Builder).
 
 ## What is asked

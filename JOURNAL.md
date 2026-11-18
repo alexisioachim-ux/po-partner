@@ -1,0 +1,55 @@
+# Build journal — PO Partner
+
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
+One entry per step: time, step, what was delegated to Claude Code, what the owner must verify, outcome, dead ends. English. Newest at the bottom.
+
+## 2026-11-18
+
+### Day · Design session and Airtable channel (backfilled from HANDOVER.md)
+- Delegated: the architecture pack (README, 01..07), then `ARCHITECTURE.md` v0.3 and `HLD.md` v0.1; the Airtable base, form, bootstrap and fetch-check scripts.
+- Owner verified: every design decision in session (18 design ADRs, 8 infrastructure ADRs; D-01, D-02, D-03, D-09, D-10, D-18, I-04, I-07 still proposed); the form by hand.
+- Outcome: settled design; Airtable channel live with five sample records.
+- Dead ends: n8n for ingestion, parked (HLD §12); `createdTime` field options, field type changes and deletions are not possible through the Airtable API.
+
+### 17:10 · Repository structure, development process, Part 1 plan
+- Delegated: folders `docs/` (moved from `architecture/`), `plans/`, `backend/`, `portal/`, `tests/`, `evals/`, `private/` (gitignored, holds `.env`); scripts read `private/.env`; `CLAUDE.md` layout table and development process (code on the Mac, run on the server in a sandbox, never on the Mac); `plans/airtable-ingest-processing/PLAN.md`.
+- Owner verifies: the seven open points of the plan; the development-process wording; that `private/` is ignored.
+- Outcome: structure in place, plan drafted, nothing committed.
+- Dead ends: none.
+
+### 17:20 · D-01 agreed
+- Owner confirmed: agents on the Claude Python SDK directly; no Managed Agents, no Agent SDK, no framework. Options explained. HLD D-13 table, HANDOVER and the Part 1 plan updated.
+
+### 17:25 · Part 1 plan confirmed
+- Owner confirmed the ten open points. Agreed: D-02, D-03, D-10, D-18; new D-19 (pseudonymisation), I-09 (everything runs on the server), I-10 (`create_all`); D-11 extended with prompt language. HLD, ARCHITECTURE, HANDOVER and the plan updated. Next: M0 module plan.
+
+### 17:30 · M0 plan
+- Delegated: read-only SSH inventory of the server (one attempt, succeeded), M0 module plan, CLAUDE.md rules on comments and step-by-step work.
+- Owner verifies: the two [decide] points in the M0 plan; creates `/opt/po-partner` with one sudo.
+- Outcome: plan drafted, nothing deployed, nothing committed.
+- Dead ends: none. Note: uv is absent on the server, irrelevant since everything runs in containers.
+
+### 17:40 · M0 done: server sandbox and deploy loop
+- Delegated: `/opt/po-partner` created (one passwordless sudo, owner's go-ahead), `compose.yaml` (project `po_partner`, postgres with healthcheck and 512 MiB limit, no published port), `scripts/deploy.sh` (rsync mirror with safety check, compose up), keys added to `private/.env` (never printed), server `.env` streamed over SSH at mode 600, deploy run, verification.
+- Owner verifies: nothing to run; the result table in the M0 plan.
+- Outcome: postgres 16.14 healthy in our sandbox; host unchanged apart from +1 container, +1 network, +1 volume; disk unchanged. ARCHITECTURE §2, §3, §5, §6 updated. Nothing committed.
+- Dead ends: none. Earlier journal times were estimates; from here they are read from the clock.
+
+### 17:44 · M1 plan
+- Delegated: M1 backend scaffold plan.
+- Owner verifies: the three [decide] points.
+- Outcome: plan drafted; nothing coded.
+- Dead ends: none. Noted: `PLAN.md` promised a `scheduler_run` row in M1 but the table is M2's; the plan proposes a `select 1` plumbing check instead.
+
+### 17:57 · M1 done: backend scaffold
+- Delegated: `pyproject.toml` and `uv lock` (Mac), package `backend` with one docstring per layer, `config.py`, `logging_config.py`, `repository/database.py`, `scheduler/__main__.py`, `backend/Dockerfile`, compose `scheduler` and `test` services, test step in `deploy.sh`, 10 tests, LLD v0.1, Test book v0.1.
+- Owner verifies: nothing to run; the result table in the M1 plan and LLD §2.
+- Outcome: three deploys. First: tests green but the scheduler crashed on a reserved `extra` key (`process`); the deploy caught what the tests missed, fixed, two entry-point tests added. Second: green, image 476 MB. Third: uv cache as a BuildKit cache mount, 377 MB. Scheduler exits 0 with one JSON line. Nothing committed.
+- Dead ends: `src = ["backend", "tests"]` in ruff made the package look third-party (import order errors); removed. `docker compose run` without `-T` swallowed the rest of an SSH script as stdin; `-T` and `</dev/null` from now on. Ruff cannot write its cache in the image as `app`: `--no-cache`.
+
+### 18:05 · Copyright line on every file
+- Delegated: the line `Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.` on 47 files (comment on line 1 for code and config, italic line under the title for Markdown); ruff `CPY001` enforces it on Python files; CLAUDE.md rule 11; the two Airtable scripts brought to the lint standard (docstrings, line length, one `load_env`).
+- Owner verifies: the wording, chosen by the owner; a Markdown file of their choice.
+- Outcome: lint clean on the Mac and in the image; a probe file without the line fails `CPY001`; deploy green, 10 tests. Markdown places the line under the title, not at the end, because the journal and handover are appended to.
+- Dead ends: the line is 109 characters, over the 100 limit; E501 got its own limit of 110 while the formatter keeps wrapping code at 100. In-image lint must target `backend tests` only: `scripts/` is Mac-side tooling and is not in the image.

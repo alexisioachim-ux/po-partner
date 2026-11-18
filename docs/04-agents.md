@@ -1,5 +1,7 @@
 # 04 · Agents
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 Four agents. Three are single structured calls (specialists); one is a tool-using chat (assistant). Each specialist has a contract: inputs, output schema, model and effort, prompt principles, guardrails, tests.
 
 Shared rules for every prompt:

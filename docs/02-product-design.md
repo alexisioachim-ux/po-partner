@@ -1,5 +1,7 @@
 # 02 · Product design
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 ## Persona
 
 **Camille, Product Owner at Taskflow**, a fictional project-management SaaS (~2 000 paying teams, plans Free / Pro / Enterprise). One PO for two squads, about 40 story points per two-week sprint. Feedback arrives through three channels:

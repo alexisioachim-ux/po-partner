@@ -1,5 +1,7 @@
 # 06 · Decisions (ADRs)
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 Format: context · decision · alternatives · consequences · status. Status stays `proposed` until you confirm. `abandoned` is kept on purpose: the jury grades the path.
 
 ## ADR-001 · Build the agents directly on the Claude Python SDK

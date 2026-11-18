@@ -1,10 +1,12 @@
-# PO Copilot — High-Level Design
+# PO Partner — High-Level Design
+
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
 Version 0.1, 2026-11-18. Scope: the product, from context to agents, then the business flows, the data, the administration, and the design decisions. Infrastructure (images, processes, host, networking, access) is in `ARCHITECTURE.md`; module internals in the LLD; the PO's needs in the Business Requirements.
 
 ## 1. The product in one paragraph
 
-A Product Owner of a project-management SaaS receives customer feedback by email, support tickets and in-app comments, and must re-prioritise a backlog continuously. PO Copilot reads the three channels, turns feedback into themes, requests and feature candidates, scores and ranks the candidates with a justification the PO can read and edit, writes development-ready user stories, and answers the PO's questions. The PO keeps the last word on everything.
+A Product Owner of a project-management SaaS receives customer feedback by email, support tickets and in-app comments, and must re-prioritise a backlog continuously. PO Partner reads the three channels, turns feedback into themes, requests and feature candidates, scores and ranks the candidates with a justification the PO can read and edit, writes development-ready user stories, and answers the PO's questions. The PO keeps the last word on everything.
 
 ## 2. Product principles
 
@@ -24,7 +26,7 @@ flowchart LR
     JI[Jira Service Management]
     AT[Airtable form]
   end
-  PC[PO Copilot]
+  PC[PO Partner]
   CL[Claude API]
   PO((Product Owner))
   GM & JI & AT -->|read only| PC
@@ -93,7 +95,7 @@ flowchart LR
     TM --> SV
   end
   subgraph PG["postgres image · data"]
-    DB[("po_copilot<br/>feedbacks · themes · features · stories<br/>ai_calls · settings · conversations")]
+    DB[("po_partner<br/>feedbacks · themes · features · stories<br/>ai_calls · settings · conversations")]
   end
   NG -->|"/api"| RT
   RT -->|reads| DB
@@ -115,6 +117,7 @@ Seven layers, one rule each. The module layout that implements them is in the LL
 | `agents` | Claude calls, typed outputs | writes, decisions |
 | `domain` | arithmetic and rules, unit-tested | IO |
 | `repository` | SQL, read models | logic |
+| `sources` | read access to the systems of record: `fetch_since`, `fetch_by_refs`, items in memory | writes to a source, stores anything |
 
 Concurrency: a command and a scheduler run may happen at the same time in two processes. Services take Postgres advisory locks, one per feature and one for prioritisation, so they never write the same rows together.
 
@@ -208,7 +211,7 @@ A theme is a recurring topic in the customers' words, independent of what we bui
 
 ### 8.1 What we keep and what stays at the source
 
-| Stays in Gmail, Jira, Airtable | Stored in PO Copilot |
+| Stays in Gmail, Jira, Airtable | Stored in PO Partner |
 | --- | --- |
 | raw text, subject, attachments, full thread | source, source_ref, link to open the item |
 | sender identity, email address | pseudonymous customer key, segment, company tier |
@@ -307,21 +310,22 @@ Rulebooks are versioned settings, edited from the admin screen, injected as cach
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| D-01 | Agents on the Claude Python SDK directly; alternatives: Managed Agents, Claude Agent SDK, agent frameworks, Claude Code sub-agents | proposed |
-| D-02 | Agents are files: prompt, schema, config; one runtime | proposed |
-| D-03 | Structured outputs for every specialist | proposed |
+| D-01 | Agents on the Claude Python SDK directly; alternatives: Managed Agents, Claude Agent SDK, agent frameworks, Claude Code sub-agents | agreed |
+| D-02 | Agents are files: prompt, schema, config; one runtime | agreed |
+| D-03 | Structured outputs for every specialist | agreed |
 | D-04 | LLM estimates inputs, code computes scores | agreed |
 | D-05 | Two flows, one writer: the service layer writes, triggered by the timer or by commands; the API reads and commands; no intent tables | agreed |
 | D-06 | Three channels polled from the sources: Gmail IMAP, Jira REST, Airtable REST | agreed |
 | D-07 | One public API; the scheduler is a second process of the same image | agreed |
 | D-08 | Postgres with JSONB; no embeddings in this phase | agreed |
 | D-09 | React + Vite + TypeScript portal | proposed |
-| D-10 | One model, effort per agent, both from settings | proposed |
-| D-11 | English for engineering and these documents; French for the jury-facing material, a deck at the end | agreed |
+| D-10 | One model, effort per agent, both from settings | agreed |
+| D-11 | English for engineering and these documents; French for the jury-facing material, a deck at the end; prompts in English, agent outputs in French | agreed |
 | D-12 | The PO has the last word; nothing leaves automatically | agreed |
 | D-13 | Data minimisation: references and derived data only; quotes scrubbed | agreed |
 | D-14 | Four PO-owned rulebooks injected into judgment calls | agreed |
 | D-15 | "Pourquoi ?" level b is the assistant, never the prioritizer; explanations never re-score | agreed |
 | D-16 | One writer implementation, two triggers: automatic from the timer, on demand from a command | agreed |
 | D-17 | Completeness kept: three live channels, admin screen, full portal | agreed |
-| D-18 | Synthetic dataset with planted traps, reviewed by hand; traps test behaviour and are never referenced by a prompt or a rule | proposed |
+| D-18 | Synthetic dataset with planted traps, reviewed by hand; traps test behaviour and are never referenced by a prompt or a rule | agreed |
+| D-19 | Pseudonymous customer key: HMAC-SHA256 of the email, else of the author name, keyed by `PSEUDONYM_SECRET` from the environment; neither value stored | agreed |

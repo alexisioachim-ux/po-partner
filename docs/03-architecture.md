@@ -1,5 +1,7 @@
 # 03 · Architecture
 
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
 ## Shape
 
 Three containers, one compose file, one SDK. The intelligence lives in the API process as four agents; the portal is a thin client; Postgres stores facts, agent outputs and every LLM run.
@@ -53,7 +55,7 @@ flowchart TB
 One folder per agent, one small runtime, no framework.
 
 ```
-api/src/po_copilot/agents/
+api/src/po_partner/agents/
   runtime.py              # ~60 lines: load spec, call Claude, parse, record the run
   analyst/
     prompt.md             # system prompt: role, rules, scales, expectations

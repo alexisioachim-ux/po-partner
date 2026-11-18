@@ -1,10 +1,12 @@
-# PO Copilot — Architecture v2
+# PO Partner — Architecture v2
+
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
 Working draft for the design session of 2026-11-18. Everything here is proposed; items tagged **[TO CONFIRM]** are yours to decide before the build.
 
 ## In one paragraph
 
-A Product Owner of a project-management SaaS is drowning in feedback from emails, tickets and in-app comments, and must re-prioritise a backlog continuously. PO Copilot is a small web product where three specialised Claude agents do the heavy lifting (understand feedback, score and rank candidates, write user stories) and a fourth, conversational agent lets the PO ask questions and drive the other three. The PO always has the last word: every score, label and story is explained and editable. The PoC is a thin vertical slice of a production-grade architecture: three containers (portal, API, database), typed agent outputs, tests at three levels, one `docker compose up`.
+A Product Owner of a project-management SaaS is drowning in feedback from emails, tickets and in-app comments, and must re-prioritise a backlog continuously. PO Partner is a small web product where three specialised Claude agents do the heavy lifting (understand feedback, score and rank candidates, write user stories) and a fourth, conversational agent lets the PO ask questions and drive the other three. The PO always has the last word: every score, label and story is explained and editable. The PoC is a thin vertical slice of a production-grade architecture: three containers (portal, API, database), typed agent outputs, tests at three levels, one `docker compose up`.
 
 ## What the jury rewards, what we optimise
 
@@ -118,12 +120,14 @@ Component-level view (triggers, tools, runtime, domain code, database): `03-arch
 | 4 | Model policy | One model, `claude-opus-5-5`, effort per agent. ADR-010 |
 | 5 | Language | French for everything the jury sees (UI, dataset, final doc); English for code, ADRs, journal. ADR-011 |
 | 6 | Deployment target | One VM with docker compose + Caddy; Scaleway fits the EU/privacy story. ADR-007 |
-| 7 | Product name | "PO Copilot" is a placeholder; "Taskflow" is the fictional SaaS |
+| 7 | Product name | "PO Partner" is a placeholder; "Taskflow" is the fictional SaaS |
 
 ## Files
 
 - `ARCHITECTURE.md` — **infrastructure: images, processes, host, networking, access control** (v0.3)
 - `HLD.md` — **the product: progressive zoom, business flows, data, administration, design decisions** (v0.1)
+- `LLD.md` — **module internals: layout, configuration, logging, image, compose, deploy, tests** (v0.1)
+- `TEST_BOOK.md` — **tests: how they run, unit, contract, evals, verified by hand** (v0.1)
 - The files below are the working pack from the session; superseded where they overlap with the two above.
 - `01-brief-and-strategy.md` — the brief digested; the grading read as a product spec; hypotheses
 - `02-product-design.md` — persona, workflow, screens, demo script, dataset design
