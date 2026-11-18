@@ -1,0 +1,57 @@
+# Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
+# PO Partner backend. Project root is the repository root so the package is importable
+# as `backend` (ARCHITECTURE §1: `python -m backend.scheduler`, `uvicorn backend.api.main:app`).
+# Dependencies are locked in uv.lock; the image installs them with `uv sync --frozen`.
+
+[project]
+name = "po-partner"
+version = "0.1.0"
+description = "PO Partner backend: the api and scheduler processes"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "sqlmodel>=0.0.22",          # tables and queries (SQLAlchemy 2 + pydantic underneath)
+    "psycopg[binary]>=3.2",      # Postgres driver, libpq bundled
+    "pydantic-settings>=2.5",    # configuration from the environment
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"   # no cache: tests run in the image as a non-root user
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F pyflakes and pycodestyle, I import order, B bugbear, UP modern syntax,
+# N naming, D docstrings: rule 7 of CLAUDE.md is checked, not hoped.
+# CPY001 (preview, selected explicitly): every Python file opens with the copyright line (rule 11).
+select = ["E", "F", "I", "B", "UP", "N", "D", "CPY001"]
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.pycodestyle]
+# The formatter wraps code at 100; E501 alone tolerates the 109-character copyright line.
+max-line-length = 110
+
+[tool.ruff.lint.flake8-copyright]
+notice-rgx = "Copyright © 2026 Alexis Ioachim\\. Project: PO Partner, AI assistant for Product Owners\\. All rights reserved\\."
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
