@@ -71,8 +71,8 @@ No user accounts in this phase. The tunnel is switched off after the session. Co
 
 ## 6. Deployment and operations
 
-- Deploy: `scripts/deploy.sh` mirrors the repository into `/opt/po-partner` with rsync (secrets excluded, the server's `.env` protected, refuses a workspace that is not ours) and runs `docker compose build`, the tests, then `docker compose up -d`. The compose file is `compose.yaml` at the repository root. Same pattern as the other products on the box.
-- Tests: unit, contract and evals run on the server inside the `backend` image; `scripts/deploy.sh` runs the suite between the build and `up`, so a failing test never reaches the running state. Nothing is installed on the host and nothing of the product runs on the Mac.
+- Deploy: `code/scripts/deploy.sh` mirrors `code/` into `/opt/po-partner` with rsync (the server's `.env` protected, refuses a workspace that is not ours) and runs `docker compose build`, the automatic tests, then `docker compose up -d`. The compose file is `code/compose.yaml`; the server holds exactly what runs. Same pattern as the other products on the box.
+- Tests: the automatic tests run on the server inside the `backend` image; `code/scripts/deploy.sh` runs the unit and contract suites between the build and `up`, so a failing test never reaches the running state; live tests and evals run on demand. Functional tests are the owner's. Nothing is installed on the host and nothing of the product runs on the Mac.
 - Schema: created by the application at startup (`create_all`); during the build a schema change means recreating the database volume and re-ingesting from the sources. A migration tool comes with the first schema change that must keep live data.
 - Startup order: postgres (healthcheck) → api, scheduler, portal. Restart policy `unless-stopped`.
 - Health: `api` exposes `/health`; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.

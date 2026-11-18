@@ -3,7 +3,7 @@
 
 Creates the fields the pipeline expects and a few sample records, through the
 Airtable Web API. Idempotent: existing fields are kept, nothing is deleted.
-Run from v2/: python3 -I scripts/airtable_bootstrap.py
+Run from v2/: python3 -I code/scripts/airtable_bootstrap.py
 Reads AIRTABLE_TOKEN, AIRTABLE_BASE_ID, AIRTABLE_TABLE from private/.env (never printed).
 """
 

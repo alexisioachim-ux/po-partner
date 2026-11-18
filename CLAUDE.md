@@ -37,26 +37,24 @@ Scope: everything under `v2/`. Never read `v1/` or notes outside `v2/` and `inst
 
 ## Repository layout (`v2/` is the repository root)
 
-| Path | Holds |
-| --- | --- |
-| `docs/` | the five documents (rule 9). `ARCHITECTURE.md` and `HLD.md` are current; `README.md` is the index; `01..07-*.md` is the superseded working pack, to fold into Business Requirements, LLD and Test book |
-| `plans/` | one folder per part of the build: `PLAN.md` (high level), then `NN-<module>.md` per module, each written and confirmed before its code. Conventions and index in `plans/README.md` |
-| `backend/` | the Python package: `api`, `scheduler`, `services`, `agents`, `domain`, `repository`, `sources`, `config.py`. Importable as `backend.*`; `pyproject.toml` and `uv.lock` sit at the root |
-| `portal/` | the React + Vite + TypeScript front-end, its own Node project |
-| `tests/` | unit and contract tests (pytest) |
-| `evals/` | agent evaluation sets and runners |
-| `scripts/` | one-off tooling: source bootstrap, deploy |
-| `private/` | secrets on the Mac, gitignored, never synced: `private/.env` (copy of `.env.example`), passwords, private notes. No other place may hold a secret |
-| `JOURNAL.md` | the build journal (rule below) |
-| `HANDOVER.md` | where things stand, for the next session |
+| Path | Holds | Versioned |
+| --- | --- | --- |
+| `CLAUDE.md` | these rules; Claude Code reads it at the root | yes |
+| `JOURNAL.md` | the build journal (rule below) | not for now (owner's decision, 2026-11-18); back in git before delivery |
+| `code/` | everything that runs, and the only folder the deploy syncs: `backend/` (Python package, Dockerfile inside), `portal/`, `scripts/`, `tests/`, `compose.yaml`, `pyproject.toml`, `uv.lock`, `.env.example`. `code/` is the Python project root and the Docker build context | yes |
+| `code/tests/automatic/` | the build's tests, grown with each module: `unit/`, `contract/` (gate every deploy), `live/` and `evals/` (on demand, by path) | yes |
+| `code/tests/functional/` | the owner's functional tests; the build never writes here | yes |
+| `docs/` | the five documents of rule 9 and nothing else: `ARCHITECTURE.md`, `HLD.md`, `LLD.md`, `TEST_BOOK.md`, Business Requirements to come | yes |
+| `plans/` | `README.md` (conventions), `HANDOVER.md` (where things stand), one folder per part (`PLAN.md`, then `NN-<module>.md` per module, each confirmed before its code), `design-session-2026-11-18/` (the morning pack, superseded where it overlaps `docs/`) | no |
+| `private/` | secrets on the Mac: `private/.env` (copy of `code/.env.example`), passwords, private notes. No other place may hold a secret | no |
 
 ## Development process: code on the Mac, run on the server
 
 - **The Mac edits and versions. Nothing of the product runs on it.** No tests, no Docker, no database, no agent call from the Mac. The one exception is `scripts/` tooling that only talks to a third-party API (the Airtable bootstrap).
 - **Everything runs on the home AI server `sceaux-ai-srv`**, inside our own compose project only: unit tests, contract tests, evals, the three images, the demo. Tests run inside the `backend` image through compose, so nothing is installed on the host.
 - **Our footprint on the server is a sandbox.** One workspace directory (`/opt/po-partner`), one compose project `po_partner`, one Docker network, memory limits per container, one port bound to `127.0.0.1`. We never touch other containers, images, volumes or networks; never install or upgrade host packages; never change Docker, Ollama, Tailscale, SSH or firewall configuration; never run `docker system prune` or any `-a` cleanup; never use `sudo` without asking the owner first. Check free ports and free disk before binding or building. The sibling projects are read for inspiration only, nothing copied without asking.
-- **The loop.** Edit on the Mac → `scripts/deploy.sh` rsyncs the repository to the server workspace (excludes `.git`, `private/`, `.venv`, `node_modules`, `dist`) → build → tests in the container → `docker compose up -d` → verify with `docker compose logs` and SQL → journal entry.
-- **Secrets.** Development secrets live in `private/` on the Mac. The server has its own `.env` in the workspace, mode 600, placed once by hand, never by the deploy script, never committed.
+- **The loop.** Edit on the Mac → `code/scripts/deploy.sh` mirrors `code/` into the server workspace (build artefacts excluded, the server's `.env` protected) → build → automatic tests in the container → `docker compose up -d` → verify with `docker compose logs` and SQL → journal entry. Lint and `uv lock` run from `code/` on the Mac; nothing else of the product does.
+- **Secrets.** Development secrets live in `private/` at the repository root, outside `code/`. The server has its own `.env` in the workspace, mode 600, placed once by hand, never by the deploy script, never committed.
 - **SSH.** `ssh -i ~/.ssh/marketplace_apps_dunewind_ai -o IdentitiesOnly=yes aioachim@192.168.25.110`. fail2ban is active: one careful attempt, never a retry loop, never a change to the SSH configuration.
 
 ## Journal rule (build phase)

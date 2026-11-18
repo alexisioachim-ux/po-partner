@@ -12,3 +12,5 @@ dist/
 private/
 .pytest_cache/
 .ruff_cache/
+plans/
+JOURNAL.md

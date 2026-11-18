@@ -1,9 +1,9 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """The real Airtable base answers through the connector. Run on demand, on the server.
 
-Marked `live`: deselected by default (pyproject addopts); run with
-`docker compose run --rm test pytest -m live`, which uses the token from the
-server's `.env`. Prints nothing: an item's repr already hides identity and text.
+Not in pytest's default paths; run with `docker compose run --rm test pytest
+tests/automatic/live`, which uses the token from the server's `.env`. Prints
+nothing: an item's repr already hides identity and text.
 """
 
 from datetime import datetime
@@ -12,8 +12,6 @@ import pytest
 
 from backend.config import load_config
 from backend.sources.airtable import AirtableSource
-
-pytestmark = pytest.mark.live
 
 
 @pytest.fixture

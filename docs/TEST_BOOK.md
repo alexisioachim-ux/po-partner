@@ -6,11 +6,13 @@ Version 0.1, 2026-11-18. Scope: unit tests, contract tests, evals, demo script c
 
 ## 1. How tests run
 
-On the server, inside the `backend` image, never on the Mac (CLAUDE.md, development process). `scripts/deploy.sh` runs the suite between the image build and `docker compose up`; a failing test stops the deploy. By hand: `docker compose run --rm test` in `/opt/po-partner`. Lint inside the image: `docker compose run --rm --no-deps test sh -c 'ruff check --no-cache backend tests && ruff format --check --no-cache backend tests'`.
+Two families. **Automatic tests** (`code/tests/automatic/`) are the build's and grow with each module: `unit/` and `contract/` run by default and gate every deploy; `live/` (real sources) and `evals/` (agents, cost money) run on demand by path. **Functional tests** (`code/tests/functional/`) are designed by the owner; the build never writes there.
 
-Current count: 34 tests selected, about 0.9 s, plus 1 `live` test deselected by default. The live test talks to the real Airtable base with the server's token: `docker compose run --rm test pytest -m live` in `/opt/po-partner` (about 3 s).
+Everything runs on the server, inside the `backend` image, never on the Mac (CLAUDE.md, development process). `code/scripts/deploy.sh` runs the default suite between the image build and `docker compose up`; a failing test stops the deploy. By hand in `/opt/po-partner`: `docker compose run --rm test` (default), `docker compose run --rm test pytest tests/automatic/live` (real Airtable base, about 3 s). Lint inside the image: `docker compose run --rm --no-deps test sh -c 'ruff check --no-cache backend tests && ruff format --check --no-cache backend tests'`.
 
-## 2. Unit tests (`tests/unit/`)
+Current count: 34 automatic tests by default, about 0.9 s; 1 live test on demand.
+
+## 2. Unit tests (`tests/automatic/unit/`)
 
 | File | Checks |
 | --- | --- |
@@ -18,7 +20,7 @@ Current count: 34 tests selected, about 0.9 s, plus 1 `live` test deselected by 
 | `test_logging_config.py` | one record becomes one JSON line with `time` (UTC), `level`, `logger`, rendered `message` and the `extra` fields, without the record's internals; an attached exception appears under `exception`; configuring twice keeps one handler |
 | `test_tables.py` | ten tables, singular snake_case names (`settings` excepted); every enumeration value is a lowercase identifier; every timestamp column is `timestamptz` |
 
-## 3. Contract tests (`tests/contract/`)
+## 3. Contract tests (`tests/automatic/contract/`)
 
 `conftest.py`: the shared engine (which runs `prepare_database` first, since the suite runs before the scheduler on a fresh volume) and a `session` fixture inside a transaction rolled back at the end, so the product database never keeps a test row.
 
@@ -28,16 +30,16 @@ Current count: 34 tests selected, about 0.9 s, plus 1 `live` test deselected by 
 | `test_scheduler_main.py` | compose Postgres, and a closed port | `main()` returns 0 and logs exactly one JSON line `database ready` with `settings_seeded`; with an unreachable URL it returns 1 and logs `database not ready` with the `OperationalError` |
 | `test_schema.py` | compose Postgres | `prepare_database` creates exactly the ten tables and is idempotent; a second feedback with the same `(source, source_ref)` raises `IntegrityError`; timestamps come back timezone-aware |
 | `test_airtable_source.py` | recorded Airtable responses (`fixtures/airtable/`, `httpx.MockTransport`) | query built as documented (page size, sort, inclusive formula, Bearer header); no filter without a cursor; two pages followed and the last `createdTime` returned as cursor; fields mapped and `received_at` timezone-aware; empty result keeps the cursor; `fetch_by_refs` chunks 120 ids into 50/50/20 and sends nothing for an empty list; 429 and a network failure become `SourceError`; a quote in a formula value is refused; `repr` and `str` hide author, email and text; a naive `received_at` is refused |
-| `test_airtable_live.py` (marker `live`) | the real Airtable base | at least five items with `rec` ids, timezone-aware times, links ending in the id and a text; `next_cursor` equals the latest time; querying from that cursor returns the boundary records (inclusive); `fetch_by_refs` returns the asked record |
+| `live/test_airtable_live.py` (on demand, by path) | the real Airtable base | at least five items with `rec` ids, timezone-aware times, links ending in the id and a text; `next_cursor` equals the latest time; querying from that cursor returns the boundary records (inclusive); `fetch_by_refs` returns the asked record |
 | `test_settings.py` | compose Postgres | seeding inserts the absent keys once (scalars and a rulebook file) at version 1; a PO edit survives a reseed; a missing key raises `MissingSettingError`; `write_setting` creates at version 1 then bumps version and time; the shipped defaults hold `analysis.batch_size` 40 |
 
-## 4. Evals
+## 4. Evals (`tests/automatic/evals/`, on demand)
 
 M9: analyst on a synthetic French set (coverage, valid enums, no identity in quotes, duplicates merged).
 
-## 5. Demo script checks
+## 5. Functional tests and demo script checks
 
-Later part.
+`tests/functional/` is the owner's; the demo script checks come with the demo part.
 
 ## 6. Verified by hand
 

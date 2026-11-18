@@ -6,9 +6,9 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 
 ## 1. Project
 
-- Repository root `v2/` is the Python project root: `pyproject.toml`, `uv.lock`, `compose.yaml`, then `backend/` (the package), `portal/`, `tests/`, `evals/`, `scripts/`, `docs/`, `plans/`.
+- `code/` is the Python project root, the Docker build context and the deploy root: `pyproject.toml`, `uv.lock`, `compose.yaml`, `.env.example`, then `backend/` (the package), `portal/`, `scripts/`, `tests/`. Outside it: `docs/`, `plans/` (not versioned), `private/` (secrets, not versioned), `CLAUDE.md`, `JOURNAL.md`. Paths in this document are relative to `code/`.
 - Project `po-partner`, Python `>=3.12,<3.13`, build backend hatchling, package `backend` importable from the root (`python -m backend.scheduler`, later `uvicorn backend.api.main:app`).
-- Dependencies are locked with uv (`uv lock` on the Mac, the one Mac-side step besides editing); the image installs them with `uv sync --frozen`.
+- Dependencies are locked with uv (`uv lock` in `code/` on the Mac, the one Mac-side step besides editing and linting); the image installs them with `uv sync --frozen`.
 
 | Dependency | Why | Since |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 | `pydantic-settings` | configuration from the environment | M1 |
 | `pytest`, `ruff` (dev group) | tests; lint, import order, format, docstring rules | M1 |
 
-- Quality tooling: ruff, line length 100, rules `E F I B UP N D`, Google docstring convention (docstrings are checked, CLAUDE.md rule 7); `D` relaxed under `tests/`. Lint and format run on the Mac before a deploy and inside the image on the server (`ruff check --no-cache`, the runtime user cannot write `/app`).
+- Quality tooling: ruff, line length 100, rules `E F I B UP N D`, Google docstring convention (docstrings are checked, CLAUDE.md rule 7); `D` relaxed under `tests/`. Lint and format run from `code/` on the Mac before a deploy and inside the image on the server (`ruff check --no-cache`, the runtime user cannot write `/app`).
 
 ## 2. Backend module layout
 
@@ -74,7 +74,7 @@ Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then ever
 
 ## 7. Image (`backend/Dockerfile`)
 
-`python:3.12-slim` (minor pinned); uv copied from `ghcr.io/astral-sh/uv:0.13.9`, the version that produced the lock; two `uv sync --frozen` layers (dependencies, then the package) with the uv cache as a BuildKit cache mount so wheels are not baked in; bytecode compiled; `PYTHONUNBUFFERED`, `PYTHONDONTWRITEBYTECODE`; non-root user `app` (uid 10001), `/app` read-only for it; `PATH` on `/app/.venv/bin`. The dev group is installed on purpose: tests run inside this image. Build context is the repository root.
+`python:3.12-slim` (minor pinned); uv copied from `ghcr.io/astral-sh/uv:0.13.9`, the version that produced the lock; two `uv sync --frozen` layers (dependencies, then the package) with the uv cache as a BuildKit cache mount so wheels are not baked in; bytecode compiled; `PYTHONUNBUFFERED`, `PYTHONDONTWRITEBYTECODE`; non-root user `app` (uid 10001), `/app` read-only for it; `PATH` on `/app/.venv/bin`. The dev group is installed on purpose: tests run inside this image. Build context is `code/`.
 
 ## 8. Compose services (`compose.yaml`)
 
@@ -88,11 +88,11 @@ Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then ever
 
 ## 9. Deploy loop (`scripts/deploy.sh`)
 
-Reads `DEPLOY_SSH`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` from `private/.env`. Refuses a workspace that is missing, or neither empty nor ours (no `compose.yaml`). Rsync mirror with `--delete`, excluding `.git`, `private/`, `.venv`, `node_modules`, `dist`, `__pycache__`, `.DS_Store`, protecting the server's `.env`. Then over SSH: `docker compose build`, `docker compose run --rm test`, `docker compose up -d`, `docker compose ps -a`. A failing test stops before `up`. The script never writes the server's `.env`.
+Reads `DEPLOY_SSH`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` from `../private/.env`. Refuses a workspace that is missing, or neither empty nor ours (no `compose.yaml`). Rsync mirror of `code/` with `--delete`, excluding `.venv`, `node_modules`, `dist`, caches and `.DS_Store`, protecting the server's `.env`; the server holds exactly what runs. Then over SSH: `docker compose build`, `docker compose run --rm test`, `docker compose up -d`, `docker compose ps -a`. A failing test stops before `up`. The script never writes the server's `.env`.
 
 ## 10. Tests layout
 
-`tests/unit/` for pure functions and configuration, `tests/contract/` for what talks to something real (the compose Postgres; later the sources on recorded fixtures), `evals/` for agent evaluation (M9). The suite runs inside the image on the server, by hand with `docker compose run --rm test`; pytest runs with `-p no:cacheprovider` because the runtime user cannot write `/app`. Details per test in `TEST_BOOK.md`.
+Two families. `tests/automatic/` is the build's, grown with each module: `unit/` (pure functions, configuration), `contract/` (the compose Postgres, the sources on recorded responses), `live/` (the real sources, on demand), `evals/` (agent evaluation sets, M9, on demand, cost money). `tests/functional/` is the owner's; the build never writes there. `pytest` runs `unit` and `contract` (`testpaths`) and gates every deploy; `pytest tests/automatic/live` or `.../evals` run by explicit path. Everything runs inside the image on the server, by hand with `docker compose run --rm test [path]`; `-p no:cacheprovider` because the runtime user cannot write `/app`. Details per test in `TEST_BOOK.md`.
 
 ## 11. Error handling conventions
 
