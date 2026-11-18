@@ -1,0 +1,112 @@
+# PO Copilot — Architecture
+
+Version 0.3, 2026-11-18. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. What the product does and how its flows work is in `HLD.md`; module internals in the LLD.
+
+## 1. Shape
+
+Three images, four processes, one compose file, one Linux host.
+
+| Image | Process | Command | Role |
+| --- | --- | --- | --- |
+| `backend` | `api` | `uvicorn backend.api.main:app` | the one public API: reads, commands, chat (SSE), admin |
+| `backend` | `scheduler` | `python -m backend.scheduler` | the timer: ingest, batch analysis, automatic follow-ups |
+| `portal` | `portal` | nginx | static React build; proxies `/api` to `api` |
+| `pgvector/pgvector:pg16` | `postgres` | postgres | the repository, database `po_copilot` |
+
+`api` and `scheduler` are the same image with two commands. Same code, one build, no duplication. The scheduler is the only process that runs the timer loop; `api` may run with several replicas later, the scheduler never does.
+
+```mermaid
+flowchart LR
+  subgraph HOST["home AI server · Linux · docker compose"]
+    direction LR
+    PO["portal<br/>nginx :80"]
+    API["api<br/>backend :8000"]
+    SCH[scheduler<br/>backend]
+    DB[("postgres<br/>:5432")]
+    PO -->|"/api"| API
+    API --> DB
+    SCH --> DB
+  end
+  TN[tunnel<br/>outbound only] --> PO
+  API -->|HTTPS| CL[Claude API]
+  SCH -->|HTTPS| CL
+  SCH -->|IMAP 993 · HTTPS| SRC[Gmail · Jira · Airtable]
+```
+
+## 2. Host
+
+- Home AI server (`sceaux-ai-srv`), Linux x86_64, 12 cores, 30 GiB RAM, 218 GB disk (49 GB free at 77 % use), Docker Compose. Already runs 24 containers for other products and an Ollama instance holding 11 GiB. Nothing of that is touched or reused in this phase.
+- Our footprint: about 1 GiB of RAM across the four processes, about 3 GB of disk (images and data). No GPU, no local model: the only AI is the Claude API.
+- Memory limits set per container in the compose file (postgres 512 MiB, api 512 MiB, scheduler 768 MiB, portal 64 MiB) so a runaway process cannot affect the other products on the box.
+- Disk is the resource to watch on this host; nothing is pruned by us.
+
+## 3. Networking
+
+- One private Docker network, `po_copilot`. All four processes on it; nothing else joins it.
+- Exposed to the host: `portal` only, on one high port bound to `127.0.0.1`. `api` and `postgres` have no published ports.
+- Inside: `portal` → `api:8000`; `api` and `scheduler` → `postgres:5432`.
+- Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler` → Gmail IMAP (993), Jira and Airtable over HTTPS. Nothing inbound from the internet; no port opened on the home router.
+- Jury access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's existing Tailscale is an alternative path; it is not modified.
+
+## 4. Access control
+
+| Who | Reaches | How |
+| --- | --- | --- |
+| Jury | portal | tunnel with identity: Cloudflare Access, one-time code to the jury's email addresses (proposed); alternative Tailscale Funnel with a shared password |
+| PO (you) | portal, admin screen | same path; admin behind a second password |
+| api, scheduler | Claude API | API key from the environment |
+| scheduler | Gmail, Jira, Airtable | tokens stored encrypted in the `settings` table, master key from the environment |
+| anyone | api, postgres | no path; not published, not tunnelled |
+
+No user accounts in this phase. The tunnel is switched off after the session. Containers run as non-root with pinned image versions.
+
+## 5. Configuration and secrets
+
+- `.env` on the server only, mode 600, never synced from the Mac: `ANTHROPIC_API_KEY`, `DATABASE_URL`, `SETTINGS_MASTER_KEY`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`.
+- Everything the PO may change lives in the `settings` table and is read by both processes at each scheduler run or request: source credentials (encrypted), model and effort per agent, batch size, story auto-generation, the four rulebooks. No restart to apply a change.
+- No literal model names, intervals, thresholds or credentials in code or prompts.
+
+## 6. Deployment and operations
+
+- Deploy: rsync the repository to the server, `docker compose up -d --build`. One script, same pattern as the other products on the box.
+- Startup order: postgres (healthcheck) → api, scheduler, portal. Restart policy `unless-stopped`.
+- Health: `api` exposes `/health`; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.
+- Logs: JSON to stdout, read with `docker compose logs`; no raw customer text in logs by rule.
+- Demo switch: `SCHEDULER_INTERVAL_SECONDS=15` for the session, 60 otherwise.
+
+## 7. Observability
+
+- Every Claude call is an `ai_call` row: process, agent, model, effort, tokens in and out, cache reads, cost, latency, outcome.
+- Every scheduler run is a `scheduler_run` row: start, duration, counts per step, errors.
+- Both are read by the portal's cost and latency panel. OpenTelemetry is a later addition; the SDK emits spans natively.
+
+## 8. Next hosting
+
+The same compose file moves to Railway (region Amsterdam) or an EU VM with only the environment file changing. The Mac is a client, never a host. Decision deferred to the privacy option.
+
+## 9. DevOps, out of scope for the first version
+
+The first version is a PoC on a single host. The following are deliberately not built and are listed so nobody assumes they exist:
+
+- Backups and restore of the database (manual `pg_dump` only if needed before the session).
+- Database housekeeping: retention of `ai_call` and `scheduler_run` rows, archiving of old feedback, vacuum schedules.
+- Secret rotation, certificate management beyond what the tunnel provides.
+- Monitoring and alerting (uptime, disk, cost thresholds), log shipping, dashboards.
+- CI/CD beyond lint and unit tests on push; no automated deploy, no blue-green, no rollback procedure.
+- Scaling: replicas, load balancing, managed Postgres.
+- Disaster recovery and the home host as a single point of failure.
+
+Each item has a known shape (the sibling products on the same host run most of them) and comes with the second hosting phase, not with the PoC.
+
+## 10. Infrastructure decisions
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| I-01 | Three images, four processes: `backend` runs twice (api, scheduler); the scheduler is the only process running the timer | agreed |
+| I-02 | Home AI server first; same compose file for the next host | agreed |
+| I-03 | Only `portal` exposed, through an outbound-only tunnel; api and postgres never published | agreed |
+| I-04 | Jury access by identity (Cloudflare Access) rather than a shared password | proposed |
+| I-05 | pgvector image from day one; embeddings off in this phase | agreed |
+| I-06 | No local model, no Ollama, no n8n in this phase; Claude API is the only AI | agreed |
+| I-07 | Memory limits per container to protect the other products on the host | proposed |
+| I-08 | Vercel + Supabase rejected: wrong shape for a long-running scheduler loop and SSE | agreed |
