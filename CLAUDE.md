@@ -13,7 +13,7 @@ Scope: everything under `v2/`. Never read `v1/` or notes outside `v2/` and `inst
 5. **Conversation style.** Sharp, to the point. Elaborate only when asked. No volumes.
 6. **Commits.** Commit code and documentation only when explicitly asked.
 7. **Code quality.** Super-structured, clear, readable, no duplicates. One responsibility per module, one implementation per behaviour (portal and chat share the same service functions), names that say what they do, no clever code. A jury member must read the pipeline in twenty minutes. Module and function docstrings say what the code is for; comments explain the why where the code cannot; no comment restates the code.
-8. **Naming.** Functions, modules, tables and fields are named for what they are, readable without context: `ai_call` not `run`, `scheduler_run` not `tick`, `fetch_since` not `poll`. Singular table names, snake_case everywhere in Python and SQL, no abbreviations the jury would have to decode. A name that needs a comment is wrong.
+8. **Naming.** Functions, modules, tables and fields are named for what they are, readable without context: `ai_call` not `run`, `scheduler_run` not `tick`, `fetch_since` not `poll`. Singular table names (`settings`, the configuration store, is the one accepted exception, owner's decision of 2026-11-18), snake_case everywhere in Python and SQL, no abbreviations the jury would have to decode. A name that needs a comment is wrong.
 9. **Documentation, always up to date, scopes never mixed.** Five documents, each with its own file:
    - Business Requirements — the PO's problem, jobs, capabilities, acceptance of the PoC
    - Architecture — infrastructure only: images, processes, host, networking, access control, configuration, operations, infrastructure decisions

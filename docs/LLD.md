@@ -30,8 +30,9 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 | `scheduler` | `backend/scheduler/__main__.py` | M1 plumbing check; M8 loop |
 | `services` | `backend/services/` | M4 ingest, M7 analyse |
 | `agents` | `backend/agents/` | M5 runtime, M6 analyst |
-| `domain` | `backend/domain/` | M7 guardrails, merge |
-| `repository` | `backend/repository/database.py` | M1 engine; M2 tables and queries |
+| `domain` | `backend/domain/enumerations.py` | M2: enumerations shared across layers (channels, statuses, outcomes); M7 guardrails, merge |
+| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py` | M1 engine; M2 tables, lifecycle, settings store; queries per module |
+| defaults | `backend/defaults/` | M2: `settings.json`, later `rulebooks/*.md`; seeded into `settings` at start |
 | `sources` | `backend/sources/` | M3 Airtable |
 
 Each layer's `__init__.py` states what the layer owns and what it never does (HLD §5.1).
@@ -57,13 +58,16 @@ A missing or invalid value raises pydantic's `ValidationError` at start; the pro
 
 Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then every key passed with `extra=`; then `exception` when one is attached. Rules: the logger receives identifiers and counts, never customer text (HLD §8.1); `extra` keys must not reuse a `LogRecord` attribute name (`process`, `name`, `module`, ...), the standard library raises `KeyError` at the call site.
 
-## 5. Database access (`backend/repository/database.py`)
+## 5. Database access and lifecycle (`backend/repository/database.py`)
 
-`create_engine_from(config)` builds the process-wide engine with `pool_pre_ping=True` (a Postgres restart between two runs costs one reconnect, not a failed run). `check_connection(engine)` runs `select 1` and raises when unreachable. Tables and queries arrive with M2.
+- `create_engine_from(config)` builds the process-wide engine with `pool_pre_ping=True` (a Postgres restart between two runs costs one reconnect, not a failed run).
+- `check_connection(engine)` runs `select 1` and raises when unreachable.
+- `session_scope(engine)` is the unit of work: commit on success, rollback on any error, always closed.
+- `prepare_database(engine, defaults_dir)` creates the missing tables (`SQLModel.metadata.create_all`) then seeds the missing defaults, under the session-level advisory lock `7_410_001` so two processes starting together never race on `CREATE TABLE`. Idempotent; returns the number of settings seeded. Both processes call it at start.
 
 ## 6. Scheduler entry point (`backend/scheduler/__main__.py`)
 
-`main() -> int`: load config, configure logging, build the engine, `check_connection`. Exit 0 after logging `database reachable`; exit 1 after logging `database unreachable` with the exception (`SQLAlchemyError`). M8 replaces the body with the timer loop and `scheduler_run` rows.
+`main() -> int`: load config, configure logging, build the engine, `prepare_database`. Exit 0 after logging `database ready` with `settings_seeded`; exit 1 after logging `database not ready` with the exception (`SQLAlchemyError`). M8 replaces the body with the timer loop and `scheduler_run` rows.
 
 ## 7. Image (`backend/Dockerfile`)
 
@@ -90,5 +94,37 @@ Reads `DEPLOY_SSH`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` from `private/.env`. Refuses
 ## 11. Error handling conventions
 
 - Configuration errors fail at process start, loudly.
-- The scheduler logs the exception and exits 1 when the database is unreachable (M1); M8 turns this into a recorded failed run that does not stop the loop.
+- The scheduler logs the exception and exits 1 when the database cannot be prepared (M1, M2); M8 turns run-time failures into a recorded failed run that does not stop the loop.
+- `MissingSettingError` (a `KeyError`) when code reads a settings key that is absent: the defaults were not seeded or the key was removed. Loud on purpose, never a silent default.
 - Later modules add their rules here: source errors, Claude call errors, guardrail rejections.
+
+## 12. Schema (`backend/repository/tables.py`, M2)
+
+Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `timestamptz` in UTC (`utc_now()`); enumerations are `StrEnum` in code (`backend/domain/enumerations.py`, importable by every layer) and `varchar(32)` in the database; documents owned by another module are `jsonb`. Keys and purposes are in HLD §8.2; who writes each table is in the class docstring.
+
+| Table | Columns (type) | Constraints |
+| --- | --- | --- |
+| `customer` | `id` uuid, `key` varchar, `segment` varchar?, `tier` varchar?, `first_seen_at`, `last_seen_at` timestamptz | PK `id`; unique `key` |
+| `feedback` | `id`, `customer_id` uuid, `source` varchar (`airtable` `gmail` `jira`), `source_ref` varchar, `link` varchar?, `received_at` timestamptz, `language` varchar?, `status` varchar (`ingested` `analysed`), `analysis` jsonb?, `ingested_at`, `analysed_at`? timestamptz | PK `id`; FK `customer_id`; unique (`source`, `source_ref`) `feedback_source_ref_unique` |
+| `theme` | `id`, `name` varchar, `description` varchar?, `trend` varchar (`new` `rising` `stable` `declining`), `counts_by_week` jsonb, `created_at`, `updated_at` | PK `id`; unique `name` |
+| `feedback_theme` | `feedback_id`, `theme_id` uuid | PK both; FKs |
+| `feature` | `id`, `theme_id` uuid?, `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
+| `feature_feedback` | `feature_id`, `feedback_id` uuid, `quote` varchar?, `created_at` | PK both; FKs |
+| `scheduler_run` | `id`, `started_at`, `finished_at`?, `status` varchar (`running` `ok` `failed`), `counts` jsonb, `errors` jsonb | PK `id` |
+| `ai_call` | `id`, `scheduler_run_id` uuid?, `agent`, `model`, `effort`?, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` int, `cost_usd` numeric(12,6), `latency_ms` int, `outcome` varchar (`ok` `error` `refusal` `invalid_output`), `error` varchar?, `output` jsonb?, `created_at` | PK `id`; FK `scheduler_run_id` |
+| `source_cursor` | `source` varchar, `cursor` varchar?, `updated_at` | PK `source` |
+| `settings` | `key` varchar, `value` jsonb, `version` int, `updated_at` | PK `key` |
+
+`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`; its schema is owned by the domain (Part 2). `feedback.analysis` is the analyst's output (M6).
+
+## 13. Settings store (`backend/repository/settings.py`, M2)
+
+- `read_setting(session, key)` returns the value or raises `MissingSettingError`.
+- `write_setting(session, key, value)` inserts, or replaces the value with `version + 1` and a new `updated_at`. The admin screen and the seeder are the only writers.
+- `seed_default_settings(session, defaults_dir)` inserts the absent keys from `backend/defaults/settings.json` and one `rulebook.<name>` per `backend/defaults/rulebooks/<name>.md`; a present key is never touched, so the PO's edits survive every restart.
+
+| Key | Default | Consumer |
+| --- | --- | --- |
+| `analysis.batch_size` | 40 | analyse service (M7) |
+
+Each module adds the keys it consumes, with their defaults, in the module that introduces them.

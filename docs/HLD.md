@@ -258,7 +258,7 @@ erDiagram
 | `feedback` | one row per source item: source, `source_ref`, link, received_at, status, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
-| `feature` | a candidate or backlog item: title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW, status (candidat, retenu, écarté) | analyse (merge), prioritise, override |
+| `feature` | a candidate or backlog item: title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté) | analyse (merge), prioritise, override |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, complexity, assumptions, questions, the PO instruction | write_story |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |

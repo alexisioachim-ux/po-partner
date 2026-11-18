@@ -53,3 +53,26 @@ One entry per step: time, step, what was delegated to Claude Code, what the owne
 - Owner verifies: the wording, chosen by the owner; a Markdown file of their choice.
 - Outcome: lint clean on the Mac and in the image; a probe file without the line fails `CPY001`; deploy green, 10 tests. Markdown places the line under the title, not at the end, because the journal and handover are appended to.
 - Dead ends: the line is 109 characters, over the 100 limit; E501 got its own limit of 110 while the formatter keeps wrapping code at 100. In-image lint must target `backend tests` only: `scripts/` is Mac-side tooling and is not in the image.
+
+### 18:14 · Committed, M2 plan
+- Owner asked for a commit: three commits on `main` (structure and plans `2d2f913`, M0 `9a56a34`, M1 `657e2e6`), no secret staged.
+- Delegated: M2 schema and repository plan (ten tables with columns and constraints, conventions, seeding mechanism, tests).
+- Owner verifies: the four [decide] points.
+- Outcome: plan drafted; nothing coded.
+- Dead ends: none.
+
+### 18:23 · M2 done: schema and repository
+- Delegated: `tables.py` (ten SQLModel classes, seven `StrEnum`s, `utc_now`, column helpers), `database.py` (`session_scope`, `prepare_database` under an advisory lock), `settings.py` (read, write, seed from `backend/defaults/`), the entry point now prepares the database, 11 new tests with a rollback-session fixture, LLD §12 and §13, Test book.
+- Owner verifies: the `\\dt` output and the settings row in the M2 result table; nothing to run.
+- Outcome: one deploy, green first time, 21 tests; ten tables on the server; `analysis.batch_size` seeded once and left alone by a second run; every timestamp `timestamptz`. Nothing committed since the three commits of 18:0x.
+- Dead ends: the entry-point test asserted `settings_seeded == 0` without requesting the engine fixture that seeds first; test order would have broken it on a fresh volume. Caught at review, fixed before the deploy.
+
+### 19:13 · M3 plan
+- Delegated: M3 Airtable source plan (connector, `SourceItem`, cursor semantics, recorded fixtures, live test on the server).
+- Owner verifies: the three [decide] points.
+- Outcome: plan drafted; nothing coded.
+- Dead ends: none.
+
+### 19:22 · M2 committed, M3 in progress
+- Owner asked for a commit and a documents update mid-M3. Committed: M2, the move of the enumerations to `backend/domain/enumerations.py` (M3 needed `Source` without importing the repository), every document and plan. Left uncommitted: the M3 connector files until their tests pass on the server.
+- Dead ends: `uv add httpx` also synced a `.venv` on the Mac; removed, `uv add --no-sync` from now on.

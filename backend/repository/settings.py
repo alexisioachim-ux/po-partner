@@ -1,0 +1,70 @@
+# Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
+"""Read, write and seed the `settings` table.
+
+Defaults live in files under `backend/defaults/`: `settings.json` for scalar
+values, `rulebooks/<name>.md` for the rulebooks (seeded as `rulebook.<name>`).
+Seeding inserts the keys that are absent and never touches a present one: the
+PO's edits win over the defaults. Each module adds the keys it consumes to the
+default file, the same rule as `backend/config.py` for the environment.
+"""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from sqlmodel import Session, select
+
+from backend.repository.tables import Setting, utc_now
+
+RULEBOOK_PREFIX = "rulebook."
+
+
+class MissingSettingError(KeyError):
+    """A key the code relies on is absent: defaults not seeded, or the key was removed."""
+
+
+def read_setting(session: Session, key: str) -> Any:
+    """Return the value of `key`; raise `MissingSettingError` when the key is absent."""
+    row = session.get(Setting, key)
+    if row is None:
+        raise MissingSettingError(key)
+    return row.value
+
+
+def write_setting(session: Session, key: str, value: Any) -> Setting:
+    """Insert `key` or replace its value; an existing key gets a new version and time."""
+    row = session.get(Setting, key)
+    if row is None:
+        row = Setting(key=key, value=value)
+        session.add(row)
+        return row
+    row.value = value
+    row.version += 1
+    row.updated_at = utc_now()
+    return row
+
+
+def load_defaults(defaults_dir: Path) -> dict[str, Any]:
+    """The defaults as one mapping: `settings.json`, then one `rulebook.<name>` per rulebook file."""
+    defaults: dict[str, Any] = json.loads(
+        (defaults_dir / "settings.json").read_text(encoding="utf-8")
+    )
+    rulebooks_dir = defaults_dir / "rulebooks"
+    if rulebooks_dir.is_dir():
+        for path in sorted(rulebooks_dir.glob("*.md")):
+            defaults[f"{RULEBOOK_PREFIX}{path.stem}"] = path.read_text(encoding="utf-8")
+    return defaults
+
+
+def seed_default_settings(session: Session, defaults_dir: Path) -> int:
+    """Insert every default key that is absent, never touching a present one.
+
+    Returns the number of keys inserted.
+    """
+    present = set(session.exec(select(Setting.key)).all())
+    inserted = 0
+    for key, value in load_defaults(defaults_dir).items():
+        if key not in present:
+            session.add(Setting(key=key, value=value))
+            inserted += 1
+    return inserted

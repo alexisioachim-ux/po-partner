@@ -1,0 +1,239 @@
+# Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
+"""The tables of PO Partner as SQLModel classes, one class per table.
+
+Conventions (plan M2): UUID v4 primary keys generated in Python; every timestamp
+is `timestamptz` in UTC; enumerations are `StrEnum` in code and plain `varchar`
+in the database (no native Postgres enum, adding a value would need an `ALTER
+TYPE` that `create_all` never issues), defined in `backend.domain.enumerations`; documents whose shape belongs to another
+module are `jsonb`. Who writes each table is in its docstring.
+
+Never stored anywhere: raw customer text, names, emails, companies, prompts
+(HLD §8.1). Schema creation is `create_all` at process start (I-10); a column
+change means recreating the database volume until a migration tool arrives.
+"""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import Column, DateTime, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field, SQLModel
+
+from backend.domain.enumerations import (
+    AiCallOutcome,
+    FeatureStatus,
+    FeedbackStatus,
+    Moscow,
+    SchedulerRunStatus,
+    Source,
+    ThemeTrend,
+)
+
+
+def utc_now() -> datetime:
+    """The current time, timezone-aware, UTC."""
+    return datetime.now(UTC)
+
+
+def timestamp_column(*, nullable: bool = False) -> Column:
+    """A `timestamptz` column. SQLModel's default for `datetime` is naive; we never want that."""
+    return Column(DateTime(timezone=True), nullable=nullable)
+
+
+def enum_column(*, primary_key: bool = False) -> Column:
+    """A `varchar` column holding a `StrEnum` value."""
+    return Column(String(32), nullable=False, primary_key=primary_key)
+
+
+def jsonb_column(*, nullable: bool = True) -> Column:
+    """A `jsonb` column for a document owned by another module."""
+    return Column(JSONB, nullable=nullable)
+
+
+# --- tables -----------------------------------------------------------------------
+
+
+class Customer(SQLModel, table=True):
+    """One row per pseudonymous customer key (D-19): segment and tier, no identity.
+
+    Written by ingest (M4).
+    """
+
+    __tablename__ = "customer"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    key: str = Field(unique=True, description="HMAC-SHA256 hex of the email, else the author")
+    segment: str | None = Field(
+        default=None, description="From the role, mapping in analysis-rules"
+    )
+    tier: str | None = Field(default=None, description="From the plan: Free, Pro, Enterprise")
+    first_seen_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    last_seen_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class Feedback(SQLModel, table=True):
+    """One row per source item: references and derived data, never the text.
+
+    Written by ingest (M4: reference, customer, status `ingested`) and by analyse
+    (M7: `analysis`, `language`, status `analysed`). `(source, source_ref)` is
+    unique, which makes ingest idempotent.
+    """
+
+    __tablename__ = "feedback"
+    __table_args__ = (UniqueConstraint("source", "source_ref", name="feedback_source_ref_unique"),)
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    customer_id: UUID = Field(foreign_key="customer.id", index=True)
+    source: Source = Field(sa_column=enum_column())
+    source_ref: str = Field(description="The item's id in its source")
+    link: str | None = Field(default=None, description="URL to open the item in its source")
+    received_at: datetime = Field(sa_column=timestamp_column())
+    language: str | None = Field(default=None, description="Set by the analyst")
+    status: FeedbackStatus = Field(default=FeedbackStatus.INGESTED, sa_column=enum_column())
+    analysis: dict[str, Any] | None = Field(default=None, sa_column=jsonb_column())
+    ingested_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    analysed_at: datetime | None = Field(default=None, sa_column=timestamp_column(nullable=True))
+
+
+class Theme(SQLModel, table=True):
+    """The vocabulary: a recurring topic in the customers' words (HLD §7.6).
+
+    Written by analyse (M7).
+    """
+
+    __tablename__ = "theme"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    name: str = Field(unique=True)
+    description: str | None = None
+    trend: ThemeTrend = Field(default=ThemeTrend.NEW, sa_column=enum_column())
+    counts_by_week: dict[str, int] = Field(
+        default_factory=dict, sa_column=jsonb_column(nullable=False)
+    )
+    created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    updated_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class FeedbackTheme(SQLModel, table=True):
+    """Which feedbacks carry which themes. Written by analyse (M7)."""
+
+    __tablename__ = "feedback_theme"
+
+    feedback_id: UUID = Field(foreign_key="feedback.id", primary_key=True)
+    theme_id: UUID = Field(foreign_key="theme.id", primary_key=True)
+
+
+class Feature(SQLModel, table=True):
+    """A candidate or backlog item with its evidence, estimates and rank.
+
+    Written by analyse (M7: title, description, theme, evidence), by prioritise
+    (Part 2: `rice`, `score`, `rank`, `moscow`) and by override (Part 2: locks).
+    `rice` holds one entry per input (reach, impact, confidence, effort) with
+    `value`, `rationale` and `locked`; its schema is owned by the domain.
+    """
+
+    __tablename__ = "feature"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    theme_id: UUID | None = Field(default=None, foreign_key="theme.id", index=True)
+    title: str
+    description: str | None = None
+    status: FeatureStatus = Field(default=FeatureStatus.CANDIDATE, sa_column=enum_column())
+    rice: dict[str, Any] | None = Field(default=None, sa_column=jsonb_column())
+    score: float | None = None
+    rank: int | None = None
+    moscow: Moscow | None = Field(default=None, sa_column=Column(String(32), nullable=True))
+    moscow_rationale: str | None = None
+    evidence_count: int = 0
+    evidence_changed_at: datetime | None = Field(
+        default=None, sa_column=timestamp_column(nullable=True)
+    )
+    prioritised_at: datetime | None = Field(default=None, sa_column=timestamp_column(nullable=True))
+    created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    updated_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class FeatureFeedback(SQLModel, table=True):
+    """The evidence: which feedbacks support which feature, with a scrubbed quote.
+
+    Written by analyse (M7).
+    """
+
+    __tablename__ = "feature_feedback"
+
+    feature_id: UUID = Field(foreign_key="feature.id", primary_key=True)
+    feedback_id: UUID = Field(foreign_key="feedback.id", primary_key=True)
+    quote: str | None = Field(
+        default=None, description="Short, scrubbed of names, emails, companies"
+    )
+    created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class SchedulerRun(SQLModel, table=True):
+    """One row per scheduler run: when, how long, counts per step, errors.
+
+    Written by the scheduler (M8). The age of the last row is its health.
+    """
+
+    __tablename__ = "scheduler_run"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    started_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    finished_at: datetime | None = Field(default=None, sa_column=timestamp_column(nullable=True))
+    status: SchedulerRunStatus = Field(default=SchedulerRunStatus.RUNNING, sa_column=enum_column())
+    counts: dict[str, int] = Field(default_factory=dict, sa_column=jsonb_column(nullable=False))
+    errors: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
+
+
+class AiCall(SQLModel, table=True):
+    """One row per Claude call: usage, cost, latency, outcome and the typed output.
+
+    Written by the agent runtime (M5). Holds the output, never the prompt. A
+    conversation foreign key comes with the chat part.
+    """
+
+    __tablename__ = "ai_call"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    scheduler_run_id: UUID | None = Field(default=None, foreign_key="scheduler_run.id", index=True)
+    agent: str
+    model: str
+    effort: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: Decimal = Field(default=Decimal(0), sa_column=Column(Numeric(12, 6), nullable=False))
+    latency_ms: int = 0
+    outcome: AiCallOutcome = Field(default=AiCallOutcome.OK, sa_column=enum_column())
+    error: str | None = Field(default=None, description="Error class and message, never raw text")
+    output: dict[str, Any] | None = Field(default=None, sa_column=jsonb_column())
+    created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class SourceCursor(SQLModel, table=True):
+    """The last position read per source. Written by ingest (M4)."""
+
+    __tablename__ = "source_cursor"
+
+    source: Source = Field(sa_column=enum_column(primary_key=True))
+    cursor: str | None = Field(default=None, description="Source-specific, e.g. an ISO time")
+    updated_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class Setting(SQLModel, table=True):
+    """One key of what the PO configures at run time: switches, model and effort per agent, rulebooks.
+
+    Written by the seeder at start (missing keys only) and by the admin screen.
+    The table is `settings`, the one accepted exception to singular names
+    (owner's decision, M2).
+    """
+
+    __tablename__ = "settings"
+
+    key: str = Field(primary_key=True)
+    value: Any = Field(sa_column=jsonb_column(nullable=False))
+    version: int = 1
+    updated_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())

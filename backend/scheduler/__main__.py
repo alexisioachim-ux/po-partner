@@ -1,9 +1,10 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """Entry point of the `scheduler` process: `python -m backend.scheduler`.
 
-M1 proves the plumbing: load the configuration, configure logging, reach the
-database, log one line, exit 0. Exit 1 with the error logged when the database
-is unreachable. The timer loop replaces the body of `main` in M8.
+Until M8 brings the timer loop, the process prepares the database and exits:
+load the configuration, configure logging, create the missing tables, seed the
+missing defaults, log one line, exit 0. Exit 1 with the error logged when the
+database cannot be prepared.
 """
 
 import logging
@@ -12,23 +13,24 @@ import sys
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.config import load_config
+from backend.defaults import DEFAULTS_DIR
 from backend.logging_config import configure_logging
-from backend.repository.database import check_connection, create_engine_from
+from backend.repository.database import create_engine_from, prepare_database
 
 log = logging.getLogger("backend.scheduler")
 
 
 def main() -> int:
-    """Run the plumbing check and return the process exit code."""
+    """Prepare the database and return the process exit code."""
     config = load_config()
     configure_logging(config.log_level)
     engine = create_engine_from(config)
     try:
-        check_connection(engine)
+        seeded = prepare_database(engine, DEFAULTS_DIR)
     except SQLAlchemyError:
-        log.exception("database unreachable")
+        log.exception("database not ready")
         return 1
-    log.info("database reachable")
+    log.info("database ready", extra={"settings_seeded": seeded})
     return 0
 
 
