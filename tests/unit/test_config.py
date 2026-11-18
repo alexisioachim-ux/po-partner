@@ -9,6 +9,13 @@ from backend.config import load_config
 URL = "postgresql+psycopg://po_partner:secret@postgres:5432/po_partner"
 
 
+@pytest.fixture(autouse=True)
+def airtable_environment(monkeypatch):
+    monkeypatch.setenv("AIRTABLE_TOKEN", "pat-test")
+    monkeypatch.setenv("AIRTABLE_BASE_ID", "appTEST")
+    monkeypatch.setenv("AIRTABLE_TABLE_ID", "tblTEST")
+
+
 def test_reads_database_url_and_log_level(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
@@ -32,5 +39,21 @@ def test_missing_database_url_fails(monkeypatch):
 def test_unknown_log_level_fails(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.setenv("LOG_LEVEL", "LOUD")
+    with pytest.raises(ValidationError):
+        load_config()
+
+
+def test_airtable_token_is_a_secret_that_never_prints(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    config = load_config()
+    assert config.airtable_token.get_secret_value() == "pat-test"
+    assert "pat-test" not in repr(config)
+    assert "pat-test" not in str(config.airtable_token)
+    assert config.airtable_table_id == "tblTEST"
+
+
+def test_missing_airtable_token_fails(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.delenv("AIRTABLE_TOKEN")
     with pytest.raises(ValidationError):
         load_config()

@@ -1,0 +1,30 @@
+{
+  "records": [
+    {
+      "id": "recktuRdw8OLNv1c5",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Free",
+        "author_name": "Sophie",
+        "comment": "Super outil ! Juste un export PDF du tableau serait top pour nos revues.",
+        "area": "Export",
+        "role": "Designer",
+        "nps_score": 8,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    },
+    {
+      "id": "recnaTG7gkDYFwvlc",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Enterprise",
+        "author_name": "Karim",
+        "comment": "Impossible de restreindre l'accès par projet. Tout le monde voit tout, c'est bloquant pour nos clients, on envisage de partir.",
+        "area": "Permissions",
+        "role": "Dev lead",
+        "nps_score": 4,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    }
+  ]
+}

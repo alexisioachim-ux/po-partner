@@ -7,13 +7,14 @@ credential lives in code (CLAUDE.md rule 3). The class is `Config`, not
 `Settings`, because `settings` is the product table holding what the PO
 configures at run time (HLD §8.2, §10).
 
-Each module adds the keys it uses when it arrives. M1 needs the database URL
-and the log level.
+Each module adds the keys it uses when it arrives: M1 the database URL and the
+log level, M3 the Airtable source. Source credentials move to the encrypted
+`settings` table in the admin part (HLD §10).
 """
 
 from typing import Literal
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -29,8 +30,13 @@ class Config(BaseSettings):
         "POSTGRES_PASSWORD: postgresql+psycopg://po_partner:...@postgres:5432/po_partner",
     )
     log_level: LogLevel = Field(default="INFO", description="Lowest level written to stdout")
+    airtable_token: SecretStr = Field(description="Personal access token; a SecretStr never prints")
+    airtable_base_id: str = Field(description="Base id, app...")
+    airtable_table_id: str = Field(
+        description="Table id, tbl...; in the API path and in record links"
+    )
 
 
 def load_config() -> Config:
-    """Read the configuration from the environment (`DATABASE_URL`, `LOG_LEVEL`)."""
+    """Read the configuration from the environment; the keys are the field names in upper case."""
     return Config()

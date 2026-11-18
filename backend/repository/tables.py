@@ -4,8 +4,8 @@
 Conventions (plan M2): UUID v4 primary keys generated in Python; every timestamp
 is `timestamptz` in UTC; enumerations are `StrEnum` in code and plain `varchar`
 in the database (no native Postgres enum, adding a value would need an `ALTER
-TYPE` that `create_all` never issues), defined in `backend.domain.enumerations`; documents whose shape belongs to another
-module are `jsonb`. Who writes each table is in its docstring.
+TYPE` that `create_all` never issues), defined in `backend.domain.enumerations`;
+documents whose shape belongs to another module are `jsonb`. Who writes each table is in its docstring.
 
 Never stored anywhere: raw customer text, names, emails, companies, prompts
 (HLD §8.1). Schema creation is `create_all` at process start (I-10); a column

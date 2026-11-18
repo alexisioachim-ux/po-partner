@@ -76,3 +76,9 @@ One entry per step: time, step, what was delegated to Claude Code, what the owne
 ### 19:22 · M2 committed, M3 in progress
 - Owner asked for a commit and a documents update mid-M3. Committed: M2, the move of the enumerations to `backend/domain/enumerations.py` (M3 needed `Source` without importing the repository), every document and plan. Left uncommitted: the M3 connector files until their tests pass on the server.
 - Dead ends: `uv add httpx` also synced a `.venv` on the Mac; removed, `uv add --no-sync` from now on.
+
+### 19:26 · M3 done: Airtable source
+- Delegated: table id and API fixture recorded from the Mac (standard library, token never printed), `httpx` added, `backend/sources/source_item.py` and `airtable.py`, three config keys, compose environment, 13 new tests (11 offline on recorded pages, 2 config) and 1 live test marked `live`, old fetch-check script deleted, LLD §14, Test book.
+- Owner verifies: nothing to run; the live test line in the M3 result table.
+- Outcome: `34 passed, 1 deselected`; live test 1 passed in 2.9 s against the real base, the inclusive cursor confirmed on the API; scheduler exits 0. Not committed.
+- Dead ends: the lint-then-deploy chain did not stop on ruff's non-zero exit (two docstring findings reached the server); fixed and redeployed, and the chain now uses explicit `&&`. The five samples share one `createdTime`: the strict cursor would have been a real bug.

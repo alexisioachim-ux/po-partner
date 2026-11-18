@@ -33,7 +33,7 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 | `domain` | `backend/domain/enumerations.py` | M2: enumerations shared across layers (channels, statuses, outcomes); M7 guardrails, merge |
 | `repository` | `backend/repository/database.py`, `tables.py`, `settings.py` | M1 engine; M2 tables, lifecycle, settings store; queries per module |
 | defaults | `backend/defaults/` | M2: `settings.json`, later `rulebooks/*.md`; seeded into `settings` at start |
-| `sources` | `backend/sources/` | M3 Airtable |
+| `sources` | `backend/sources/source_item.py`, `airtable.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector |
 
 Each layer's `__init__.py` states what the layer owns and what it never does (HLD §5.1).
 
@@ -45,6 +45,9 @@ Each layer's `__init__.py` states what the layer owns and what it never does (HL
 | --- | --- | --- | --- | --- |
 | `DATABASE_URL` | `PostgresDsn` | required | both processes | derived in `compose.yaml` from `POSTGRES_PASSWORD` |
 | `LOG_LEVEL` | `DEBUG` `INFO` `WARNING` `ERROR` | `INFO` | both processes | `.env` |
+| `AIRTABLE_TOKEN` | `SecretStr` | required | scheduler (ingest, analyse) | `.env`, until the encrypted `settings` table (admin part) |
+| `AIRTABLE_BASE_ID` | str | required | scheduler | `.env` |
+| `AIRTABLE_TABLE_ID` | str (`tbl...`) | required | scheduler | `.env`; the table id, not the name: it serves the API path and the record links |
 
 A missing or invalid value raises pydantic's `ValidationError` at start; the process exits non-zero with the traceback. Deliberate: a misconfigured container must fail loudly, not run with defaults.
 
@@ -128,3 +131,19 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `analysis.batch_size` | 40 | analyse service (M7) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
+
+## 14. Sources (`backend/sources/`, M3)
+
+`source_item.py` is the contract between a source and flow A.
+
+- `SourceItem` (frozen): `source`, `source_ref`, `received_at` (timezone-aware, validated), `link`, `plan`, `role`, `area`, `nps_score`, and `author`, `email`, `text` excluded from `repr` and `str`, so a log line or an exception never shows identity or content.
+- `FetchResult(items, next_cursor)`.
+- `SourceError(source, status, message)`: HTTP status or `None` for a network failure, the source's own error message, never a record. The scheduler's next run is the retry.
+
+### Airtable (`airtable.py`)
+
+- `AirtableSource(token, base_id, table_id, client=None)`: records endpoint `/v0/{base}/{table}`, record link `https://airtable.com/{base}/{table}/{record}`, Bearer header on every request; the `httpx.Client` is injectable, the offline tests use `MockTransport`. Timeout 30 s.
+- `fetch_since(cursor)`: `pageSize=100`, sort `created_time` ascending, filter `NOT(IS_BEFORE({created_time}, 'cursor'))` when a cursor is given; follows `offset` until absent; `next_cursor` is the last record's `createdTime`, else the input cursor. The boundary is inclusive by design: the record at the cursor comes back once more and ingest drops it on `(source, source_ref)`. Strict `IS_AFTER` would skip records created in the same millisecond (the five samples share one `createdTime`).
+- `fetch_by_refs(refs)`: `OR(RECORD_ID() = '...')` in chunks of 50; no request for an empty list.
+- Mapping: record `id` → `source_ref`; record `createdTime` → `received_at`; fields `author_name`, `email`, `plan`, `role`, `area`, `nps_score`, `comment` → `author`, `email`, `plan`, `role`, `area`, `nps_score`, `text`. The field names are module constants: the source contract that `scripts/airtable_bootstrap.py` creates.
+- Errors: any non-200 response or `httpx` error becomes a `SourceError` (429 rate limit included: 5 requests per second per base). A formula value holding a quote or a backslash is refused with `ValueError` before any request.

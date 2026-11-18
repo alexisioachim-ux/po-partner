@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Status: **in progress**, 2026-11-18. Part 1, module 3. The three **[decide]** points confirmed by the owner. Depends on M1 (done); M2 is not needed, the connector knows no table.
+Status: **done**, 2026-11-18. Part 1, module 3. The three **[decide]** points confirmed by the owner. Results at the end. Depends on M1 (done); M2 is not needed, the connector knows no table.
 
 ## Goal
 
@@ -71,3 +71,16 @@ Storing anything (M4), pseudonymisation (M4), the analyst's batch (M6), Gmail an
 - Clock skew between Airtable and us is irrelevant: the cursor is Airtable's own `createdTime`.
 
 Rough effort: 1.5 h.
+
+## Result (2026-11-18)
+
+| Check | Result |
+| --- | --- |
+| Fixture | recorded from the real base: 5 records, 0 email values to scrub, 1 distinct `createdTime`, which is exactly the same-millisecond case the `>=` cursor exists for |
+| `deploy.sh` | `34 passed, 1 deselected` in 0.9 s; green on the first run |
+| Live test | `docker compose run --rm test pytest -m live`: 1 passed in 2.9 s; five items, inclusive boundary confirmed, `fetch_by_refs` returns the asked record |
+| `scheduler` | exits 0 with the three new keys |
+| Lint | two docstring findings slipped past the first deploy (a long line, a missing `__init__` docstring): the chain did not stop on ruff's exit code; fixed, redeployed |
+| Removed | `scripts/airtable_fetch_check.py`; the live test replaces it |
+| Configuration | `AIRTABLE_TABLE_ID` added to `private/.env` and the server `.env` (one `scp`) |
+| Documents | LLD §2, §3, §14; Test book |

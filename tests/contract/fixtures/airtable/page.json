@@ -1,0 +1,69 @@
+{
+  "records": [
+    {
+      "id": "recbfKfPXRwPavIDf",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Pro",
+        "author_name": "Léa",
+        "comment": "Il nous manque une vue Gantt pour voir les dépendances entre tâches. On exporte vers un autre outil chaque semaine, c'est pénible.",
+        "area": "Gantt / planning",
+        "role": "Product manager",
+        "nps_score": 7,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    },
+    {
+      "id": "rechQ734Ce7vyiLk2",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Pro",
+        "author_name": "Inès",
+        "comment": "Trop de notifications, je reçois un mail à chaque commentaire. Comment on règle ça ?",
+        "area": "Notifications",
+        "role": "Product manager",
+        "nps_score": 6,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    },
+    {
+      "id": "reciwjvlgYGppB3lj",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Pro",
+        "author_name": "Marc",
+        "comment": "Le tableau met 10 secondes à charger quand on a plus de 300 cartes. Ça arrive tous les matins.",
+        "area": "Performance",
+        "role": "Agency owner",
+        "nps_score": 5,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    },
+    {
+      "id": "recktuRdw8OLNv1c5",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Free",
+        "author_name": "Sophie",
+        "comment": "Super outil ! Juste un export PDF du tableau serait top pour nos revues.",
+        "area": "Export",
+        "role": "Designer",
+        "nps_score": 8,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    },
+    {
+      "id": "recnaTG7gkDYFwvlc",
+      "createdTime": "2026-11-18T15:43:36.000Z",
+      "fields": {
+        "plan": "Enterprise",
+        "author_name": "Karim",
+        "comment": "Impossible de restreindre l'accès par projet. Tout le monde voit tout, c'est bloquant pour nos clients, on envisage de partir.",
+        "area": "Permissions",
+        "role": "Dev lead",
+        "nps_score": 4,
+        "created_time": "2026-11-18T15:43:36.000Z"
+      }
+    }
+  ]
+}

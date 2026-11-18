@@ -12,6 +12,7 @@ dependencies = [
     "sqlmodel>=0.0.22",          # tables and queries (SQLAlchemy 2 + pydantic underneath)
     "psycopg[binary]>=3.2",      # Postgres driver, libpq bundled
     "pydantic-settings>=2.5",    # configuration from the environment
+    "httpx>=0.28.1",
 ]
 
 [dependency-groups]
@@ -29,7 +30,8 @@ packages = ["backend"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -p no:cacheprovider"   # no cache: tests run in the image as a non-root user
+addopts = "-q -p no:cacheprovider -m 'not live'"   # no cache (non-root in the image); live tests on demand
+markers = ["live: talks to a real external service with the server's credentials; run with -m live"]
 
 [tool.ruff]
 line-length = 100
