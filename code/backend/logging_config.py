@@ -7,7 +7,9 @@ every field passed with `extra=` (run id, step, counts), then `exception` when
 one is attached.
 
 Rule (HLD §8.1): the logger receives identifiers and counts, never customer
-text. Nothing here can enforce it; every call site is responsible for it.
+text. Every call site is responsible for it. The one guard here is for a library:
+the Claude SDK logs each request it sends, prompt included, at DEBUG, so its
+logger never goes below INFO, even when `LOG_LEVEL` is DEBUG.
 
 Extra keys must not reuse a LogRecord attribute name (`process`, `name`,
 `module`, `message`, ...): the standard library raises `KeyError` at the call
@@ -24,6 +26,9 @@ from datetime import UTC, datetime
 _STANDARD_ATTRIBUTES = frozenset(
     vars(logging.LogRecord("", 0, "", 0, "", (), None)) | {"message": None, "asctime": None}
 )
+
+# Library loggers that write request bodies at DEBUG.
+_LOGGERS_THAT_LOG_PROMPTS = ("anthropic",)
 
 
 class JsonFormatter(logging.Formatter):
@@ -49,10 +54,12 @@ def configure_logging(level: str) -> None:
     """Send every record of the process to stdout as JSON, from `level` upwards.
 
     Replaces the root handlers instead of adding one, so calling it twice never
-    duplicates lines.
+    duplicates lines. The loggers that would write prompts stay at INFO or above.
     """
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    for name in _LOGGERS_THAT_LOG_PROMPTS:
+        logging.getLogger(name).setLevel(max(root.level, logging.INFO))

@@ -8,7 +8,8 @@ credential lives in code (CLAUDE.md rule 3). The class is `Config`, not
 configures at run time (HLD §8.2, §10).
 
 Each module adds the keys it uses when it arrives: M1 the database URL and the
-log level, M3 the Airtable source, M4 the pseudonym secret. Source credentials
+log level, M3 the Airtable source, M4 the pseudonym secret, M5 the Claude API
+key. Source credentials
 move to the encrypted `settings` table in the admin part (HLD §10).
 """
 
@@ -38,6 +39,9 @@ class Config(BaseSettings):
     pseudonym_secret: SecretStr = Field(
         min_length=32,
         description="Key of the customer HMAC (HLD-119); changing it gives every customer a new key",
+    )
+    anthropic_api_key: SecretStr = Field(
+        description="Claude API key from the Console, for the agents' calls; a SecretStr never prints"
     )
 
 

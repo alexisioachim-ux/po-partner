@@ -46,6 +46,20 @@ def test_exception_is_attached():
     assert "ValueError: boom" in event["exception"]
 
 
+def test_the_claude_sdk_logger_never_goes_below_info():
+    root, sdk = logging.getLogger(), logging.getLogger("anthropic")
+    saved = root.handlers[:], root.level, sdk.level
+    try:
+        configure_logging("DEBUG")
+        assert sdk.level == logging.INFO  # its DEBUG lines carry the prompt
+        configure_logging("WARNING")
+        assert sdk.level == logging.WARNING
+    finally:
+        root.handlers[:] = saved[0]
+        root.setLevel(saved[1])
+        sdk.setLevel(saved[2])
+
+
 def test_configure_twice_keeps_one_handler():
     root = logging.getLogger()
     saved_handlers, saved_level = root.handlers[:], root.level

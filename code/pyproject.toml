@@ -12,7 +12,8 @@ dependencies = [
     "sqlmodel>=0.0.22",          # tables and queries (SQLAlchemy 2 + pydantic underneath)
     "psycopg[binary]>=3.2",      # Postgres driver, libpq bundled
     "pydantic-settings>=2.5",    # configuration from the environment
-    "httpx>=0.28.1",
+    "httpx>=0.28.1",             # Airtable source
+    "anthropic>=2.10",           # Claude Python SDK, called directly (HLD-101)
 ]
 
 [dependency-groups]

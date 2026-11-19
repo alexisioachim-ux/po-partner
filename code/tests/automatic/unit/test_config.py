@@ -8,6 +8,7 @@ from backend.config import load_config
 
 URL = "postgresql+psycopg://po_partner:secret@postgres:5432/po_partner"
 PSEUDONYM_SECRET = "unit-test-secret-of-at-least-32-characters"
+ANTHROPIC_API_KEY = "sk-ant-unit-test-key"
 
 
 @pytest.fixture(autouse=True)
@@ -16,6 +17,7 @@ def required_environment(monkeypatch):
     monkeypatch.setenv("AIRTABLE_BASE_ID", "appTEST")
     monkeypatch.setenv("AIRTABLE_TABLE_ID", "tblTEST")
     monkeypatch.setenv("PSEUDONYM_SECRET", PSEUDONYM_SECRET)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", ANTHROPIC_API_KEY)
 
 
 def test_reads_database_url_and_log_level(monkeypatch):
@@ -78,5 +80,20 @@ def test_missing_pseudonym_secret_fails(monkeypatch):
 def test_short_pseudonym_secret_fails(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.setenv("PSEUDONYM_SECRET", "change-me")
+    with pytest.raises(ValidationError):
+        load_config()
+
+
+def test_anthropic_api_key_is_a_secret_that_never_prints(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    config = load_config()
+    assert config.anthropic_api_key.get_secret_value() == ANTHROPIC_API_KEY
+    assert ANTHROPIC_API_KEY not in repr(config)
+    assert ANTHROPIC_API_KEY not in str(config.anthropic_api_key)
+
+
+def test_missing_anthropic_api_key_fails(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
     with pytest.raises(ValidationError):
         load_config()

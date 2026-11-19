@@ -190,8 +190,9 @@ class SchedulerRun(SQLModel, table=True):
 class AiCall(SQLModel, table=True):
     """One row per Claude call: usage, cost, latency, outcome and the typed output.
 
-    Written by the agent runtime (M5). Holds the output, never the prompt. A
-    conversation foreign key comes with the chat part.
+    Built by the agent runtime (M5), written by the service that made the call,
+    which sets `output` to what it keeps after its guardrails and links the run
+    (HLD §5.1). Never the prompt. A conversation foreign key comes with the chat part.
     """
 
     __tablename__ = "ai_call"
@@ -199,7 +200,7 @@ class AiCall(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     scheduler_run_id: UUID | None = Field(default=None, foreign_key="scheduler_run.id", index=True)
     agent: str
-    model: str
+    model: str = Field(description="The model that answered: the fallback model after a refusal")
     effort: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0

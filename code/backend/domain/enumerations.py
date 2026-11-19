@@ -1,5 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""Enumerations shared across layers: channels, statuses, outcomes.
+"""Enumerations shared across layers: channels, statuses, outcomes, effort levels.
 
 `StrEnum` in code, plain `varchar` in the database (see `backend.repository.tables`).
 They live in the domain layer because sources, services and the repository all
@@ -57,6 +57,16 @@ class AiCallOutcome(StrEnum):
     ERROR = "error"
     REFUSAL = "refusal"
     INVALID_OUTPUT = "invalid_output"
+
+
+class Effort(StrEnum):
+    """How much Claude thinks in one call (`output_config.effort`); set per agent in settings."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    XHIGH = "xhigh"
+    MAX = "max"
 
 
 class SchedulerRunStatus(StrEnum):

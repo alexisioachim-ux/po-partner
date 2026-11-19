@@ -26,6 +26,8 @@ x-backend-environment: &backend-environment
   AIRTABLE_TABLE_ID: ${AIRTABLE_TABLE_ID:?set AIRTABLE_TABLE_ID in .env}
   # Key of the pseudonymous customer key (M4, HLD-119). Never changes once data exists.
   PSEUDONYM_SECRET: ${PSEUDONYM_SECRET:?set PSEUDONYM_SECRET in .env}
+  # Claude API key for the agents' calls (M5).
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
 
 services:
   postgres:
