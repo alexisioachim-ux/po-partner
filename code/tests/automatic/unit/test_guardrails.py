@@ -157,3 +157,16 @@ def test_blank_highlights_are_dropped_and_the_rest_capped():
     guarded = guard(report(highlights=["Un.", " ", "Deux.", "Trois."]))
     assert guarded.report.highlights == ["Un.", "Deux."]
     assert guarded.corrections == {"highlights_dropped": 1}
+
+
+def test_a_highlight_cites_no_batch_ref_and_keeps_its_other_brackets():
+    highlights = [
+        "Deux bugs (F01, F02) et une demande (F01 et F02).",
+        "Un compte (Enterprise) attend.",
+    ]
+    guarded = guard(report(highlights=highlights))
+    assert guarded.report.highlights == [
+        "Deux bugs et une demande.",
+        "Un compte (Enterprise) attend.",
+    ]
+    assert guarded.corrections == {"ref_removed": 2}

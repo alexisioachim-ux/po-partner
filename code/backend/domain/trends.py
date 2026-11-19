@@ -21,6 +21,11 @@ from pydantic import BaseModel, ConfigDict, PositiveInt
 
 from backend.domain.enumerations import ThemeTrend
 
+WINDOW_WEEKS_SETTING = (
+    "trend.window_weeks"  # the settings keys, read by analyse and the read models
+)
+MIN_CHANGE_SETTING = "trend.min_change"
+
 
 class TrendRule(BaseModel):
     """The two numbers the PO sets (`trend.*` settings)."""
@@ -42,11 +47,24 @@ def counts_by_week(days: Iterable[date]) -> dict[str, int]:
     return dict(sorted(Counter(week_label(day) for day in days).items()))
 
 
+def recent_weeks(today: date, rule: TrendRule) -> list[str]:
+    """The weeks the trend compares, oldest first: the previous window, then the window.
+
+    The portal draws a theme's sparkline over these weeks (M15), so the curve shows
+    exactly what the trend is computed from.
+    """
+    current = week_start(today)
+    return [
+        week_label(current - timedelta(weeks=back))
+        for back in reversed(range(2 * rule.window_weeks))
+    ]
+
+
 def theme_trend(days: Sequence[date], today: date, rule: TrendRule) -> ThemeTrend:
     """The trend of a theme whose feedbacks were written on `days`."""
     if not days:
         return ThemeTrend.STABLE
-    window_start = _monday_of(today) - timedelta(weeks=rule.window_weeks - 1)
+    window_start = week_start(today) - timedelta(weeks=rule.window_weeks - 1)
     previous_start = window_start - timedelta(weeks=rule.window_weeks)
     if min(days) >= window_start:
         return ThemeTrend.NEW
@@ -59,6 +77,6 @@ def theme_trend(days: Sequence[date], today: date, rule: TrendRule) -> ThemeTren
     return ThemeTrend.STABLE
 
 
-def _monday_of(day: date) -> date:
-    """The first day of the ISO week of `day`."""
+def week_start(day: date) -> date:
+    """The Monday of the ISO week of `day`; "cette semaine" starts there (M15)."""
     return day - timedelta(days=day.weekday())

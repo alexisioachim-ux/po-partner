@@ -2,8 +2,8 @@
 # PO Partner — compose file for the home server (infrastructure: docs/ARCHITECTURE.md).
 #
 # One project, one private network, a memory limit on every container so a runaway
-# process cannot touch the other products on the host. Only `portal` will ever
-# publish a port, on the loopback interface, in a later module.
+# process cannot touch the other products on the host. Only `portal` publishes a
+# port, on the loopback interface (ARC-004, M15).
 #
 # Values come from the `.env` next to this file (placed by hand on the server, mode 600).
 # `${VAR:?}` makes compose fail loudly when a value is missing instead of starting
@@ -97,6 +97,31 @@ services:
       resources:
         limits:
           memory: 512M
+    restart: unless-stopped
+
+  # The portal (M15): the React build served by nginx, which proxies /api/ to `api`.
+  # Its image build runs the portal's type-check, lint and unit tests (portal/Dockerfile).
+  # Published on the loopback only; reached from the Mac through an SSH forward, later the tunnel.
+  portal:
+    build:
+      context: ./portal
+    image: po_partner-portal
+    ports:
+      - "127.0.0.1:8300:8080"
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - po_partner
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 64M
     restart: unless-stopped
 
   # Same image, runs the test suite against the compose Postgres. Not started by `up`;

@@ -6,13 +6,15 @@ One call estimates one batch, under the prioritisation lock:
    oldest items never estimated or whose evidence is newer than their estimate,
    so the ranking moves only where something changed (BRD-205);
 2. read what the prioritizer is shown (each item's evidence counted by segment,
-   plan, urgency and sentiment, a few scrubbed quotes, the PO's locked values;
-   the backlog in short; scales; capacity), note the time, commit;
+   plan, urgency and sentiment, a few scrubbed quotes, its origin and roadmap
+   target, the PO's locked values and MoSCoW label; the backlog in short; scales;
+   capacity and the roadmap's reserved points), note the time, commit;
 3. call the prioritizer (no transaction open);
 4. check the answer in code, write the `ai_call` row with what was kept, the
    recommendation and the trade-offs included, commit;
 5. on a usable answer, lock the features, store each accepted estimate, keeping
-   every value the PO locked, even one locked during the call; count an attempt
+   every value and MoSCoW label the PO locked, even one locked during the call
+   (the agent's label is kept apart, so the PO can give it back); count an attempt
    for each refused item, then re-score and re-rank the whole backlog in code;
    commit together.
 
@@ -31,7 +33,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import anthropic
-from pydantic import BaseModel, ConfigDict, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlmodel import Session
 
 from backend.agents.prioritizer.agent import (
@@ -41,18 +43,27 @@ from backend.agents.prioritizer.agent import (
     EvidenceSummary,
     PrioritizerItem,
     PrioritizerRun,
+    Roadmap,
+    SprintCapacity,
     estimate_batch,
 )
 from backend.agents.runtime import load_agent_settings
 from backend.domain.enumerations import (
     AiCallOutcome,
     FeatureKind,
+    FeatureOrigin,
     FeatureStatus,
     Moscow,
     ThemeTrend,
 )
 from backend.domain.estimate_guardrails import GuardedEstimates, guard_estimates
-from backend.domain.scoring import CAPACITY_SETTING, RICE_INPUTS, RiceScales, stored_value
+from backend.domain.scoring import (
+    CAPACITY_SETTING,
+    RICE_INPUTS,
+    ROADMAP_SHARE_SETTING,
+    RiceScales,
+    stored_value,
+)
 from backend.repository.analyse_queries import all_themes
 from backend.repository.feature_queries import (
     all_features,
@@ -61,9 +72,9 @@ from backend.repository.feature_queries import (
     lock_features,
 )
 from backend.repository.locks import prioritisation_lock
-from backend.repository.settings import read_rulebook, read_setting
+from backend.repository.settings import read_rulebook, read_scales, read_setting
 from backend.repository.tables import Feature, utc_now
-from backend.services.ranking import read_scales, rerank_backlog
+from backend.services.ranking import rerank_backlog
 
 log = logging.getLogger("backend.services.prioritise")
 
@@ -83,6 +94,14 @@ class PrioritisationSettings(BaseModel):
     quotes_per_item: PositiveInt
     scales: RiceScales
     capacity_points: PositiveInt
+    roadmap_share: float = Field(ge=0, le=1)
+
+    @property
+    def capacity(self) -> SprintCapacity:
+        """The sprint's points and the roadmap's part of them."""
+        return SprintCapacity(
+            self.capacity_points, round(self.capacity_points * self.roadmap_share)
+        )
 
 
 @dataclass(frozen=True)
@@ -132,15 +151,15 @@ def _prioritise_next_batch(
         return PrioritiseResult()
     read_at = utc_now()
     items = _items(session, rows, settings.quotes_per_item)
-    backlog = _backlog_lines(session)
+    backlog, changeable = _backlog(session)
     agent = load_agent_settings(session, PRIORITIZER)
     rulebooks = {name: read_rulebook(session, name) for name in PRIORITIZER_RULEBOOKS}
     session.commit()  # no transaction stays open during the call
 
     run = estimate_batch(
-        client, agent, rulebooks, settings.scales, settings.capacity_points, backlog, items
+        client, agent, rulebooks, settings.scales, settings.capacity, backlog, items
     )
-    guarded = _guard(run, items, backlog, settings.scales)
+    guarded = _guard(run, items, backlog, changeable, settings.scales)
     row = run.result.ai_call
     row.scheduler_run_id = scheduler_run_id
     row.output = _output(guarded) if guarded else None
@@ -178,6 +197,7 @@ def _read_settings(session: Session) -> PrioritisationSettings:
         quotes_per_item=read_setting(session, QUOTES_PER_ITEM_KEY),
         scales=read_scales(session),
         capacity_points=read_setting(session, CAPACITY_SETTING),
+        roadmap_share=read_setting(session, ROADMAP_SHARE_SETTING),
     )
 
 
@@ -209,10 +229,12 @@ def _items(
                 title=row.title,
                 description=row.description,
                 status=FeatureStatus(row.status),
+                roadmap=_roadmap(row),
                 theme=theme.name if theme else None,
                 theme_trend=ThemeTrend(theme.trend) if theme else None,
                 evidence=summary,
                 locked=_locked_values(row),
+                moscow_locked=row.moscow if row.moscow_locked else None,
             )
         )
     return items
@@ -225,9 +247,19 @@ def _locked_values(feature: Feature) -> dict[str, float]:
     }
 
 
-def _backlog_lines(session: Session) -> list[BacklogLine]:
-    """Every item not discarded, in short."""
+def _roadmap(feature: Feature) -> Roadmap:
+    """Where the item comes from, and its roadmap target."""
+    return Roadmap(
+        origin=FeatureOrigin(feature.origin),
+        roadmap_target=feature.roadmap_target,
+        roadmap_committed=feature.roadmap_committed,
+    )
+
+
+def _backlog(session: Session) -> tuple[list[BacklogLine], dict[str, UUID]]:
+    """Every item not discarded, in short; and the items a trade-off may change, by title."""
     lines = []
+    changeable = {}
     for feature in all_features(session):
         if feature.status == FeatureStatus.DISCARDED:
             continue
@@ -237,18 +269,23 @@ def _backlog_lines(session: Session) -> list[BacklogLine]:
                 title=feature.title,
                 kind=FeatureKind(feature.kind),
                 status=FeatureStatus(feature.status),
+                roadmap=_roadmap(feature),
                 moscow=feature.moscow,
+                moscow_locked=feature.moscow_locked,
                 effort=effort["value"] if effort else None,
                 score=feature.score,
             )
         )
-    return lines
+        if not feature.moscow_locked:
+            changeable[feature.title] = feature.id
+    return lines, changeable
 
 
 def _guard(
     run: PrioritizerRun,
     items: Sequence[PrioritizerItem],
     backlog: Sequence[BacklogLine],
+    changeable: dict[str, UUID],
     scales: RiceScales,
 ) -> GuardedEstimates | None:
     """The guardrails on a typed answer; None when the call gave none."""
@@ -258,7 +295,8 @@ def _guard(
     by_id = {item.feature_id: item for item in items}
     titles = {ref: by_id[feature_id].title for ref, feature_id in run.feature_ids.items()}
     locked = {ref: by_id[feature_id].locked for ref, feature_id in run.feature_ids.items()}
-    guarded = guard_estimates(report, titles, locked, scales, {line.title for line in backlog})
+    backlog_titles = {line.title for line in backlog}
+    guarded = guard_estimates(report, titles, locked, scales, backlog_titles, changeable)
     if guarded.corrections:
         log.info("prioritizer answer corrected", extra={"corrections": guarded.corrections})
     return guarded
@@ -270,7 +308,20 @@ def _output(guarded: GuardedEstimates) -> dict:
         "estimates": [estimate.model_dump(mode="json") for estimate in guarded.accepted.values()],
         "refused": guarded.refused,
         "recommendation": guarded.recommendation,
-        "trade_offs": guarded.trade_offs,
+        "trade_offs": [
+            {
+                "summary": trade_off.summary,
+                "changes": [
+                    {
+                        "feature_id": str(change.feature_id),
+                        "title": change.title,
+                        "moscow": change.moscow,
+                    }
+                    for change in trade_off.changes
+                ],
+            }
+            for trade_off in guarded.trade_offs
+        ],
     }
 
 
@@ -298,7 +349,9 @@ def _store_estimates(
                 "locked": False,
             }
         feature.rice = rice
-        feature.moscow = Moscow(estimate.moscow)
+        feature.moscow_by_agent = Moscow(estimate.moscow)
+        if not feature.moscow_locked:
+            feature.moscow = feature.moscow_by_agent
         feature.moscow_rationale = estimate.moscow_rationale
         feature.risks = estimate.risks
         feature.dependencies = estimate.dependencies

@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from backend.domain.scoring import SCALES_SETTING, RiceScales
 from backend.repository.tables import Setting, utc_now
 
 RULEBOOK_PREFIX = "rulebook."
@@ -73,3 +74,8 @@ def seed_default_settings(session: Session, defaults_dir: Path) -> int:
             session.add(Setting(key=key, value=value))
             inserted += 1
     return inserted
+
+
+def read_scales(session: Session) -> RiceScales:
+    """The RICE scales the PO set (M11; here since M15, for the services and the read models)."""
+    return RiceScales.model_validate(read_setting(session, SCALES_SETTING))

@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.6, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 0.7, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -67,7 +67,7 @@ flowchart LR
 flowchart LR
   subgraph PORTAL["portal image · front-end"]
     direction TB
-    UI["screens<br/>Boîte de réception · Backlog · User stories · Admin"]
+    UI["screens<br/>Tableau de bord · Feedbacks · Backlog · User stories · Admin"]
     DR[assistant drawer]
     NG[nginx]
     UI --- DR --- NG
@@ -161,7 +161,7 @@ flowchart LR
 | Agent | Flow | Input | Output | Does not |
 | --- | --- | --- | --- | --- |
 | analyst | A | a batch of feedbacks (the batch size is a setting), never their author or email; theme vocabulary, existing feature titles, product context, analysis rules | per feedback: summary, sentiment, urgency, language, themes, requests with short quotes; across the batch: candidates of kind feature or bug, linked to an existing feature when it is the same thing; highlights | decide; dedup against the database; judge trends (code counts them, §7.6) |
-| prioritizer | A | changed candidates with evidence, locked overrides, judgement rules, product context | RICE inputs with a rationale each, MoSCoW with rationale, risks, dependencies, recommendation, trade-offs | compute scores or ranks; move a locked field |
+| prioritizer | A | changed candidates with evidence, their origin and roadmap target, locked overrides and MoSCoW labels, the points reserved for the roadmap, judgement rules, product context | RICE inputs with a rationale each, MoSCoW with rationale, risks, dependencies, recommendation, trade-offs each with the MoSCoW changes that would settle it | compute scores or ranks; move a locked field; propose a change to a locked label |
 | writer | A | one feature with evidence, story standards, optional PO instruction | story, acceptance criteria, complexity with rationale, assumptions, open questions, INVEST, split suggestion | choose which feature gets a story |
 | assistant | B | the PO's question, conversation, judgement rules | streamed answer; tool calls to read data or send a command | produce product data |
 
@@ -182,7 +182,7 @@ Léa, PM at an agency on the Pro plan, writes to support@ asking for a Gantt vie
 | 5 | Guardrails and merge | domain | coverage and enum checks; quotes scrubbed; "Vue Gantt" matched to an existing feature, evidence +1; the bug joins its cluster | `feedback.analysis`, `theme` counts and trend, `feature` evidence; `ai_call` row |
 | 6 | Prioritise | services, if anything changed | prioritizer re-estimates only the features never estimated or whose evidence changed, up to 10 per run, locked overrides respected; every value needs its reason or the item waits for the next run; score, rank, capacity recomputed in code for all | `feature` RICE, score, rank, MoSCoW, risks, dependencies; `ai_call` row with the recommendation and trade-offs |
 | 7 | Automatic story | services, if the switch is on | "Vue Gantt" is Must without a current story → writer | `story` v1; `ai_call` row |
-| 8 | Portal | api | Inbox shows the summary with a link to Gmail; Backlog shows the new rank | nothing |
+| 8 | Portal | api | Tableau de bord counts it as new and shows its theme; the theme's feedbacks show the summary with a link to Gmail; Backlog shows the new rank and its move | nothing |
 
 Mailbox to analysed: about 90 seconds. Cost for this mail: a few cents. The scheduler interval, the batch size and the portal refresh are settings; the numbers in this document are their defaults.
 
@@ -192,7 +192,7 @@ Stability: estimates of a feature are re-run only when its evidence changes, so 
 
 ### 7.2 The PO disagrees on effort
 
-PO edits effort on a feature → `api` command `override` → service locks the field, re-ranks in code, stores → portal refreshes. Instant, no Claude call. The lock survives every later prioritisation.
+PO edits effort on a feature in « Pourquoi ? » → the portal stages it and asks the `simulation` read: the same edit code and the same scoring as the save run in memory, nothing written, and the ranking and capacity come back at once (dashed « modifié »). Other edits join the set: values, MoSCoW, status, roadmap target, a value given back. « Enregistrer » sends the whole set as one command `save edits` → the service applies it with that code, locks each value set by the PO, re-ranks in code, stores in one transaction → portal refreshes. Instant, no Claude call. The locks survive every later prioritisation; the agent's value is kept beside the PO's, so « Rendre à l'agent » can restore it.
 
 ### 7.3 The PO asks for a story with an instruction
 
@@ -219,6 +219,14 @@ Code, not the analyst, gives the trend, from counts per ISO week of the date eac
 - **stable:** otherwise.
 
 A difference rather than a ratio, which over-reacts at the counts of a young product. Both numbers are settings. Counts and trends are recomputed for every theme at each analysis that stores something.
+
+### 7.7 Plan or feedback
+
+The roadmap is in the backlog: the PO's plan enters as items of origin `roadmap`, each with its target (a sprint or a quarter, committed or planned), and is scored by the same formula as the items born from feedback. A share of the sprint capacity is kept for the roadmap; the capacity shows the Must points of each origin and what is free. The prioritizer sees origins, targets and the reserved points; where demand contradicts the plan it writes the trade-off with the MoSCoW changes that would settle it. Code keeps only changes the PO can make (a known item, a label not locked). The PO answers « Appliquer » (the proposed labels) or « Garder le plan » (the current labels), both staged as edits and locked on save: a trade-off is settled once every item it names has a label the PO locked. Nothing else is stored, and the next run never proposes a change to a locked label.
+
+### 7.8 What changed, what waits
+
+The browser keeps the time of the PO's last visit; every screen counts « new » from it, else from Monday. The overview read counts what changed since then (feedbacks, themes, rank moves, stories), gathers the highlights of every analyst call since then, and builds « À décider » in code from stored facts: the timer failing or late, open trade-offs, capacity exceeded, new themes (one card, the most discussed named), feedbacks or items waiting, feedbacks not analysed. Most urgent first, cut at a maximum the PO sets; a card goes when its cause goes. No Claude call.
 
 ## 8. Data
 
@@ -271,7 +279,7 @@ erDiagram
 | `feedback` | one row per source item: source, `source_ref`, link, the date its author wrote it (the arrival time when the source has none) and received_at, status (`ingested`, `analysed`, `failed`), failed attempts, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
-| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW with its rationale, risks, dependencies, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté). The starting backlog, the items the PO had before (BRD-404), enters as retenu, without theme or evidence | analyse (merge), the starting backlog, prioritise, override |
+| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`) with the roadmap target and whether it is committed, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence; so does a roadmap item the PO adds | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, complexity, assumptions, questions, the PO instruction | write_story |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
@@ -285,11 +293,19 @@ Rules visible in the keys: a feedback belongs to one customer and may carry seve
 
 ### 8.3 The API, one surface
 
-Reads: feedbacks, themes, features, stories, runs, settings. Commands: override, write story, prioritise now, analyse now. Chat: one SSE endpoint. Admin: settings and rulebooks. Health. Exact routes in the LLD.
+Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, prioritise now, analyse now. Chat: one SSE endpoint. Admin: settings and rulebooks. Health. Exact routes in the LLD.
 
 ## 9. Portal
 
-Four screens and a drawer, French labels: Boîte de réception (feedbacks, themes panel, highlights), Backlog (ranked table, "Pourquoi ?", inline edits, capacity bar, recommendation), User stories (story card, criteria, complexity, regenerate with instruction, copy as Markdown), Admin (credentials, switches, rulebooks), Assistant drawer on every screen. The portal refreshes every 10 seconds and shows the cost and latency panel from the `ai_call` rows.
+Four workflow screens, an administration screen and a drawer, French labels (owner's changes of 2026-11-19):
+
+- **Tableau de bord**: what changed since the last visit, « À décider » with one action per card, highlights, themes with their weekly line and trend; a chosen theme opens its latest feedbacks and the items it feeds (§7.8).
+- **Feedbacks**: the list, new since the last visit by default, filters, the detail with its link to the source.
+- **Backlog**: roadmap and feedback under one score; the sprint card (recommendation, « Plan ou retours ? », capacity by origin); the ranked table with moves; « Pourquoi ? » as a side panel, every edit simulated then saved together (§7.2, §7.7).
+- **User stories**: readiness, story and criteria, versions, regenerate with an instruction, copy as Markdown.
+- **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen.
+
+Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; the rest in the next step.
 
 ## 10. Product administration
 
@@ -333,7 +349,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-106 | Three channels polled from the sources: Gmail IMAP, Jira REST, Airtable REST | agreed |
 | HLD-107 | One public API; the scheduler is a second process of the same image | agreed |
 | HLD-108 | Postgres with JSONB; no embeddings in this phase | agreed |
-| HLD-109 | React + Vite + TypeScript portal | proposed |
+| HLD-109 | React + Vite + TypeScript portal; TanStack Query (polling and refresh after commands, no websocket), React Router (deep links); the mockup's stylesheet ported as one CSS file, no CSS framework; ESLint and Vitest in the image's build; Node at build time only | agreed (owner, 2026-11-19) |
 | HLD-110 | One model, effort per agent, both from settings | agreed |
 | HLD-111 | English for engineering and these documents; French for everything the PO sees (BRD-310); prompts in English, agent outputs in French | agreed |
 | HLD-112 | The PO has the last word; nothing leaves automatically | agreed |
@@ -367,7 +383,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-014 | Advisory locks between the two processes; short row locks for every backlog writer | §5.1 | BRD-302, BRD-306, BRD-307 |
 | HLD-015 | API routes, the single door; chat and portal share reads and commands | §6 | BRD-131, BRD-307 |
 | HLD-020 | Analyst agent | §6 | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-107 |
-| HLD-021 | Prioritizer agent | §6 | BRD-110, BRD-111, BRD-116, BRD-206 |
+| HLD-021 | Prioritizer agent | §6 | BRD-110, BRD-111, BRD-116, BRD-164, BRD-206 |
 | HLD-022 | Writer agent | §6 | BRD-120, BRD-121, BRD-122, BRD-123 |
 | HLD-023 | Assistant agent, read and command tools | §6 | BRD-130, BRD-131, BRD-132 |
 | HLD-024 | Merge, guardrails and scoring in code | §5.1, §6 | BRD-105, BRD-112, BRD-113, BRD-204 |
@@ -395,12 +411,16 @@ The register of this document: every design item and decision, where it is descr
 | HLD-060 | Table `settings` | §8.2 | BRD-140, BRD-141, BRD-142, BRD-143 |
 | HLD-061 | Table `source_cursor` | §8.2 | BRD-101 |
 | HLD-062 | One API surface: reads, commands, chat, admin, health | §8.3 | BRD-131, BRD-307 |
-| HLD-070 | Screen Boîte de réception | §9 | BRD-102, BRD-104, BRD-107, BRD-108, BRD-308 |
-| HLD-071 | Screen Backlog | §9 | BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-308 |
+| HLD-070 | Screen Tableau de bord (formerly Boîte de réception; the list moved to HLD-076) | §9 | BRD-104, BRD-106, BRD-107, BRD-160, BRD-161, BRD-308 |
+| HLD-071 | Screen Backlog | §9 | BRD-110, BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-118, BRD-162, BRD-163, BRD-164, BRD-165, BRD-166, BRD-308 |
 | HLD-072 | Screen User stories | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-308 |
 | HLD-073 | Screen Admin | §9, §10 | BRD-140, BRD-142, BRD-143 |
 | HLD-074 | Assistant drawer on every screen | §9 | BRD-130, BRD-308 |
 | HLD-075 | Refresh from stored data; cost and latency panel | §9 | BRD-150, BRD-303, BRD-306 |
+| HLD-076 | Screen Feedbacks | §9 | BRD-102, BRD-103, BRD-108, BRD-109 |
+| HLD-077 | Roadmap in the backlog: origin and target, reserved share, plan-or-feedback trade-offs with changes, settled by the PO's locks | §7.7 | BRD-162, BRD-163, BRD-164, BRD-206 |
+| HLD-078 | Staged edits: a simulation read and one save command on the same edit code; the agent's values kept | §7.2 | BRD-117, BRD-165, BRD-166, BRD-201, BRD-302 |
+| HLD-079 | What changed since the last visit and « À décider », from stored facts | §7.8 | BRD-160, BRD-161 |
 | HLD-080 | Rulebook product-context | §10 | BRD-113, BRD-140, BRD-206 |
 | HLD-081 | Rulebook judgement-rules | §10 | BRD-110, BRD-111, BRD-206 |
 | HLD-082 | Rulebook analysis-rules | §10 | BRD-103, BRD-104 |
@@ -422,7 +442,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-106 | Three channels polled from the sources | BRD-101, BRD-203, BRD-803 |
 | HLD-107 | One public API; the scheduler is a second process | BRD-301, BRD-307 |
 | HLD-108 | Postgres with JSONB, no embeddings | BRD-801 |
-| HLD-109 | React, Vite, TypeScript portal (proposed) | BRD-308 |
+| HLD-109 | React, Vite, TypeScript portal, mockup stylesheet | BRD-308 |
 | HLD-110 | One model, effort per agent, from settings | BRD-143, BRD-303 |
 | HLD-111 | Languages | BRD-310, BRD-811 |
 | HLD-112 | The PO has the last word; nothing leaves automatically | BRD-201, BRD-203 |
@@ -437,6 +457,6 @@ The register of this document: every design item and decision, where it is descr
 
 ### Gaps
 
-- Not designed yet: BRD-109 (inbox filters), BRD-127 (story edited in place), BRD-128 (drift flag); in part: BRD-132 (the sprint proposal itself).
+- Not designed yet: BRD-127 (story edited in place), BRD-128 (drift flag); in part: BRD-132 (the sprint proposal itself). BRD-109 is designed (HLD-076) and built with the Feedbacks screen, next step.
 - Infrastructure only: BRD-305 (ARCHITECTURE Traceability).
 - Verified, not designed: BRD-406 (TEST_BOOK).

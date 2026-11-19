@@ -35,9 +35,23 @@ class ItemEstimate(BaseModel):
     dependencies: list[str] = Field(description="Exact titles from `backlog`; may be empty")
 
 
+class ProposedChange(BaseModel):
+    """A MoSCoW label the prioritizer proposes for one backlog item, to settle a trade-off (M15)."""
+
+    title: str = Field(description="The exact title of an item from `backlog`")
+    moscow: MoscowLabel
+
+
+class TradeOff(BaseModel):
+    """One trade-off, and the changes that would settle it."""
+
+    summary: str = Field(description="What is weighed against what, and who gains; in French")
+    changes: list[ProposedChange] = Field(description="May be empty when nothing needs to change")
+
+
 class PrioritizationReport(BaseModel):
     """The prioritizer's answer for one batch."""
 
     estimates: list[ItemEstimate] = Field(description="One per item of `items`")
     recommendation: str = Field(description="The next sprint within capacity, in French")
-    trade_offs: list[str] = Field(description="Each trade-off made, in French")
+    trade_offs: list[TradeOff] = Field(description="Each trade-off made")

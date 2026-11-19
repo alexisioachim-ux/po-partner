@@ -7,7 +7,14 @@ import pytest
 from pydantic import ValidationError
 
 from backend.domain.enumerations import ThemeTrend
-from backend.domain.trends import TrendRule, counts_by_week, theme_trend, week_label
+from backend.domain.trends import (
+    TrendRule,
+    counts_by_week,
+    recent_weeks,
+    theme_trend,
+    week_label,
+    week_start,
+)
 
 TODAY = date(2026, 11, 19)  # a Thursday of 2026-W47: the window starts on Monday 9 November
 RULE = TrendRule(window_weeks=2, min_change=2)
@@ -55,3 +62,19 @@ def test_the_window_starts_on_a_monday():
 def test_the_rule_refuses_zero():
     with pytest.raises(ValidationError):
         TrendRule(window_weeks=0, min_change=2)
+
+
+def test_recent_weeks_are_the_two_windows_oldest_first():
+    rule = TrendRule(window_weeks=2, min_change=2)
+    assert recent_weeks(date(2026, 11, 19), rule) == [
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+    ]
+    assert recent_weeks(date(2026, 1, 1), rule)[0] == "2025-W50"  # across the new year
+
+
+def test_the_week_starts_on_monday():
+    assert week_start(date(2026, 11, 19)) == date(2026, 11, 16)
+    assert week_start(date(2026, 11, 16)) == date(2026, 11, 16)

@@ -22,6 +22,7 @@ def create_app(config: Config) -> FastAPI:
         claude=create_claude_client(config),
         connectors=connectors_from(config),
         pseudonym_secret=config.pseudonym_secret.get_secret_value(),
+        scheduler_interval_seconds=config.scheduler_interval_seconds,
     )
 
     @asynccontextmanager

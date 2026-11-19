@@ -1,0 +1,229 @@
+# Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
+"""The dashboard's read model, and the top bar's state on every screen (M15).
+
+Everything is counted from a reference time `since`: the PO's last visit, kept by
+the browser, else the Monday of the current week. It holds:
+
+- what changed since then: new feedbacks, new themes, items whose rank moved;
+- « À décider »: the cards of `backend.domain.decisions`, from stored facts only;
+- the highlights of every analyst call since then (else the latest call's),
+  newest first, each once: the week's highlights without a new table or AI call;
+- the scheduler's state for the top bar (last run, interval, stale or failing,
+  the channels read) and what the AI cost today (UTC day);
+- the portal's own settings: refresh interval, product and PO names.
+"""
+
+from datetime import UTC, datetime, time, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel
+from sqlalchemy import func
+from sqlmodel import Session, col, select
+
+from backend.domain.decisions import DecisionFacts, NewTheme, cards_to_decide
+from backend.domain.enumerations import FeatureStatus, FeedbackStatus, SchedulerRunStatus
+from backend.repository.backlog_read_model import backlog
+from backend.repository.read_models import (
+    list_runs,
+    list_themes,
+    reference_time,
+    successful_calls,
+)
+from backend.repository.settings import read_setting
+from backend.repository.tables import AiCall, Feature, Feedback, Theme, utc_now
+
+ANALYST = "analyst"
+REFRESH_SECONDS_SETTING = "portal.refresh_seconds"
+STALE_AFTER_RUNS_SETTING = "portal.stale_after_runs"
+MAX_DECISION_CARDS_SETTING = "portal.max_decision_cards"
+WORKSPACE_SETTING = "portal.workspace"
+
+
+class WorkspaceView(BaseModel):
+    """The product and its PO, as the portal greets them."""
+
+    product: str
+    po_name: str
+
+
+class FiguresView(BaseModel):
+    """What changed since the reference time."""
+
+    new_feedbacks: int
+    new_themes: int
+    rank_changes: int
+
+
+class DecisionCardView(BaseModel):
+    """One card of « À décider »; the portal words it from its kind."""
+
+    kind: str
+    count: int
+    subject_id: UUID | None
+    subject: str | None
+    details: list[str]
+
+
+class HighlightsView(BaseModel):
+    """The analyst's highlights since the reference time, and what they cost."""
+
+    items: list[str]
+    calls: int
+    feedbacks: int
+    cost_usd: Decimal
+    latest_at: datetime | None
+
+
+class SchedulerStatusView(BaseModel):
+    """The top bar's « À jour »: the last run, when the next is due, the channels."""
+
+    last_run_at: datetime | None
+    last_run_status: str | None
+    interval_seconds: int
+    stale: bool
+    sources: list[str]
+    feedbacks_waiting: int
+    feedbacks_failed: int
+
+
+class OverviewView(BaseModel):
+    """The dashboard, and the top bar of every screen."""
+
+    since: datetime
+    since_last_visit: bool
+    workspace: WorkspaceView
+    figures: FiguresView
+    to_decide: list[DecisionCardView]
+    highlights: HighlightsView
+    scheduler: SchedulerStatusView
+    cost_today_usd: Decimal
+    refresh_seconds: int
+
+
+def overview(
+    session: Session, since: datetime | None, interval_seconds: int, sources: list[str]
+) -> OverviewView:
+    """The dashboard since `since` (else since Monday); `sources` are the channels read."""
+    now = utc_now()
+    reference = reference_time(since)
+    scheduler = _scheduler_status(session, now, interval_seconds, sources)
+    return OverviewView(
+        since=reference,
+        since_last_visit=since is not None,
+        workspace=WorkspaceView(**read_setting(session, WORKSPACE_SETTING)),
+        figures=_figures(session, reference),
+        to_decide=_to_decide(session, reference, scheduler),
+        highlights=_highlights(session, reference),
+        scheduler=scheduler,
+        cost_today_usd=_cost_since(session, datetime.combine(now.date(), time(), tzinfo=UTC)),
+        refresh_seconds=read_setting(session, REFRESH_SECONDS_SETTING),
+    )
+
+
+def _figures(session: Session, since: datetime) -> FiguresView:
+    """New feedbacks, new themes, items whose rank moved, since `since`."""
+    return FiguresView(
+        new_feedbacks=_count(session, Feedback, col(Feedback.ingested_at) >= since),
+        new_themes=_count(session, Theme, col(Theme.created_at) >= since),
+        rank_changes=_count(
+            session,
+            Feature,
+            col(Feature.rank_changed_at) >= since,
+            col(Feature.rank).is_not(None),
+        ),
+    )
+
+
+def _to_decide(
+    session: Session, since: datetime, scheduler: SchedulerStatusView
+) -> list[DecisionCardView]:
+    """The cards of « À décider », from what is stored."""
+    sprint = backlog(session, since)
+    recommendation = sprint.recommendation
+    open_trade_offs = [
+        trade_off.summary
+        for trade_off in (recommendation.trade_offs if recommendation else [])
+        if trade_off.changes and not trade_off.settled
+    ]
+    runs = list_runs(session, 1)
+    failed_run = bool(runs) and runs[0].status == SchedulerRunStatus.FAILED
+    facts = DecisionFacts(
+        scheduler_stale=scheduler.stale,
+        last_run_errors=runs[0].errors if failed_run else [],
+        open_trade_offs=open_trade_offs,
+        capacity_excess_points=sprint.capacity.must_points - sprint.capacity.capacity_points,
+        new_themes=[
+            NewTheme(theme.id, theme.name, theme.feedbacks)
+            for theme in list_themes(session)
+            if theme.created_at >= since
+        ],
+        feedbacks_waiting=scheduler.feedbacks_waiting,
+        items_not_estimated=sum(
+            1
+            for item in sprint.items
+            if item.rank is None and item.status != FeatureStatus.DISCARDED
+        ),
+        feedbacks_failed=scheduler.feedbacks_failed,
+    )
+    cards = cards_to_decide(facts, read_setting(session, MAX_DECISION_CARDS_SETTING))
+    return [
+        DecisionCardView(
+            kind=card.kind,
+            count=card.count,
+            subject_id=card.subject_id,
+            subject=card.subject,
+            details=card.details,
+        )
+        for card in cards
+    ]
+
+
+def _highlights(session: Session, since: datetime) -> HighlightsView:
+    """The highlights of the analyst calls since `since`, else of the latest call; each once."""
+    calls = successful_calls(session, ANALYST, since=since) or successful_calls(
+        session, ANALYST, limit=1
+    )
+    items = list(
+        dict.fromkeys(text for call in calls for text in (call.output or {}).get("highlights", []))
+    )
+    return HighlightsView(
+        items=items,
+        calls=len(calls),
+        feedbacks=sum(len((call.output or {}).get("analyses", [])) for call in calls),
+        cost_usd=sum((call.cost_usd for call in calls), Decimal(0)),
+        latest_at=calls[0].created_at if calls else None,
+    )
+
+
+def _scheduler_status(
+    session: Session, now: datetime, interval_seconds: int, sources: list[str]
+) -> SchedulerStatusView:
+    """The last run, and whether the scheduler missed more runs than the PO tolerates."""
+    runs = list_runs(session, 1)
+    last = runs[0] if runs else None
+    tolerance = timedelta(
+        seconds=interval_seconds * read_setting(session, STALE_AFTER_RUNS_SETTING)
+    )
+    return SchedulerStatusView(
+        last_run_at=last.started_at if last else None,
+        last_run_status=last.status if last else None,
+        interval_seconds=interval_seconds,
+        stale=last is None or now - last.started_at > tolerance,
+        sources=sources,
+        feedbacks_waiting=_count(session, Feedback, Feedback.status == FeedbackStatus.INGESTED),
+        feedbacks_failed=_count(session, Feedback, Feedback.status == FeedbackStatus.FAILED),
+    )
+
+
+def _cost_since(session: Session, start: datetime) -> Decimal:
+    """What the Claude calls made since `start` cost."""
+    total = session.exec(
+        select(func.sum(AiCall.cost_usd)).where(col(AiCall.created_at) >= start)
+    ).one()
+    return total or Decimal(0)
+
+
+def _count(session: Session, table: type, *conditions) -> int:
+    """How many rows of `table` meet every condition."""
+    return session.exec(select(func.count()).select_from(table).where(*conditions)).one()

@@ -15,12 +15,20 @@ from backend.agents.prioritizer.agent import (
     BacklogLine,
     EvidenceSummary,
     PrioritizerItem,
+    Roadmap,
+    SprintCapacity,
     estimate_batch,
 )
 from backend.agents.prioritizer.schema import PrioritizationReport
 from backend.agents.runtime import MODEL_PRICES_KEY, AgentSettings, load_agent_settings
 from backend.defaults import DEFAULTS_DIR
-from backend.domain.enumerations import Effort, FeatureKind, FeatureStatus, ThemeTrend
+from backend.domain.enumerations import (
+    Effort,
+    FeatureKind,
+    FeatureOrigin,
+    FeatureStatus,
+    ThemeTrend,
+)
 from backend.domain.scoring import CAPACITY_SETTING, SCALES_SETTING, RiceScales
 from backend.repository.settings import RULEBOOK_PREFIX, load_defaults, read_rulebook
 
@@ -48,27 +56,40 @@ EVIDENCE = EvidenceSummary(
     by_sentiment={"negative": 2},
     quotes=["une citation"],
 )
+ROADMAP = Roadmap(FeatureOrigin.ROADMAP, "T1 2027", False)
 ITEM = PrioritizerItem(
     feature_id=uuid4(),
     kind=FeatureKind.FEATURE,
     title="Intégration témoin",
     description="Une description.",
     status=FeatureStatus.SELECTED,
+    roadmap=ROADMAP,
     theme="Thème témoin",
     theme_trend=ThemeTrend.RISING,
     evidence=EVIDENCE,
     locked={"effort": 8},
+    moscow_locked="should",
 )
 BACKLOG = [
     BacklogLine(
-        "Intégration témoin", FeatureKind.FEATURE, FeatureStatus.SELECTED, "should", 8, 25.0
+        "Intégration témoin",
+        FeatureKind.FEATURE,
+        FeatureStatus.SELECTED,
+        ROADMAP,
+        "should",
+        True,
+        8,
+        25.0,
     )
 ]
 ANSWER = prioritizer_answer(item_estimate("P01", effort=8))
 
 
 def run(claude: FakeClaude, items=(ITEM,)):
-    return estimate_batch(claude.client(), SETTINGS, RULEBOOKS, SCALES, 40, BACKLOG, list(items))
+    capacity = SprintCapacity(points=40, roadmap_reserved_points=20)
+    return estimate_batch(
+        claude.client(), SETTINGS, RULEBOOKS, SCALES, capacity, BACKLOG, list(items)
+    )
 
 
 def sent_body(claude: FakeClaude) -> dict:
@@ -93,12 +114,17 @@ def test_the_user_content_holds_scales_capacity_backlog_and_items_under_refs():
     content = json.loads(sent_body(claude)["messages"][0]["content"])
     assert content["scales"] == SCALES.model_dump()
     assert content["sprint_capacity_points"] == 40
+    assert content["roadmap_reserved_points"] == 20
     assert content["backlog"] == [
         {
             "title": "Intégration témoin",
             "kind": "feature",
             "status": "selected",
+            "origin": "roadmap",
+            "roadmap_target": "T1 2027",
+            "roadmap_committed": False,
             "moscow": "should",
+            "moscow_locked": True,
             "effort": 8,
             "score": 25.0,
         }
@@ -110,6 +136,9 @@ def test_the_user_content_holds_scales_capacity_backlog_and_items_under_refs():
             "title": "Intégration témoin",
             "description": "Une description.",
             "status": "selected",
+            "origin": "roadmap",
+            "roadmap_target": "T1 2027",
+            "roadmap_committed": False,
             "theme": "Thème témoin",
             "theme_trend": "rising",
             "evidence": {
@@ -122,6 +151,7 @@ def test_the_user_content_holds_scales_capacity_backlog_and_items_under_refs():
                 "quotes": ["une citation"],
             },
             "locked": {"effort": 8},
+            "moscow_locked": "should",
         }
     ]
 

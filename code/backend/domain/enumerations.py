@@ -32,6 +32,13 @@ class FeatureKind(StrEnum):
     BUG = "bug"
 
 
+class FeatureOrigin(StrEnum):
+    """Where a backlog item comes from: the PO's plan, or customer feedback (M15)."""
+
+    ROADMAP = "roadmap"
+    FEEDBACK = "feedback"
+
+
 class FeatureStatus(StrEnum):
     """Backlog status; the portal shows candidat, retenu, écarté."""
 
@@ -47,6 +54,18 @@ class Moscow(StrEnum):
     SHOULD = "should"
     COULD = "could"
     WONT = "wont"
+
+
+class DecisionKind(StrEnum):
+    """A card of the dashboard's « À décider » list, in priority order (M15)."""
+
+    SCHEDULER_FAILING = "scheduler_failing"
+    PLAN_OR_FEEDBACK = "plan_or_feedback"
+    CAPACITY_EXCEEDED = "capacity_exceeded"
+    NEW_THEME = "new_theme"
+    FEEDBACKS_WAITING = "feedbacks_waiting"
+    ITEMS_NOT_ESTIMATED = "items_not_estimated"
+    FEEDBACKS_FAILED = "feedbacks_failed"
 
 
 class ThemeTrend(StrEnum):

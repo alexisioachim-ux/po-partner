@@ -17,7 +17,7 @@ from backlog_data import (
 )
 from recorded_claude import FakeClaude, message, text
 from sqlalchemy import update
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from backend.domain.enumerations import AiCallOutcome
 from backend.domain.scoring import rice_score
@@ -86,7 +86,13 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
 
     assert (result.batch, result.estimated, result.refused, result.outcome) == (2, 2, 0, "ok")
     sent = sent_content(claude)
-    assert set(sent) == {"scales", "sprint_capacity_points", "backlog", "items"}
+    assert set(sent) == {
+        "scales",
+        "sprint_capacity_points",
+        "roadmap_reserved_points",
+        "backlog",
+        "items",
+    }
     assert [item["title"] for item in sent["items"]] == [new.title, changed.title]
     evidence = sent["items"][1]["evidence"]
     assert (evidence["customers"], evidence["feedbacks"], evidence["by_role"]) == (
@@ -111,7 +117,7 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
     assert stable.prioritised_at == stable_estimate_time
     [row] = session.exec(select(AiCall).where(AiCall.scheduler_run_id == run.id)).all()
     assert row.output["recommendation"] == "Recommandation témoin."
-    assert row.output["trade_offs"] == ["Arbitrage témoin."]
+    assert row.output["trade_offs"] == [{"summary": "Arbitrage témoin.", "changes": []}]
 
 
 def test_a_value_locked_before_is_sent_and_kept(backlog_session):
@@ -225,3 +231,56 @@ def test_a_second_prioritisation_is_busy_while_the_lock_is_held(backlog_session,
         assert held
         assert prioritise_pending(backlog_session, claude.client()) == PrioritiseResult(busy=True)
     assert claude.requests == []
+
+
+def test_a_moscow_label_the_po_locked_is_sent_and_kept_and_the_agents_stored(backlog_session):
+    session = backlog_session
+    feature = add_feature(
+        session, "Élément témoin au libellé fixé", moscow="wont", moscow_locked=True
+    )
+    claude = FakeClaude(prioritizer_answer(item_estimate("P01", moscow="must")))
+
+    prioritise_pending(session, claude.client())
+
+    assert sent_content(claude)["items"][0]["moscow_locked"] == "wont"
+    session.refresh(feature)
+    assert (feature.moscow, feature.moscow_locked, feature.moscow_by_agent) == (
+        "wont",
+        True,
+        "must",
+    )
+
+
+def test_trade_off_changes_are_stored_with_their_items_and_locked_ones_dropped(backlog_session):
+    session = backlog_session
+    estimated = add_feature(session, "Élément témoin à arbitrer")
+    other = add_feature(session, "Élément témoin du plan", rice=rice(10, 1, 0.5, 8))
+    fixed = add_feature(
+        session, "Élément témoin figé", rice=rice(10, 1, 0.5, 8), moscow_locked=True
+    )
+    for feature in (other, fixed):
+        feature.prioritised_at = utc_now()
+    session.commit()
+    trade_off = {
+        "summary": "La demande contre le plan.",
+        "changes": [
+            {"title": estimated.title, "moscow": "must"},
+            {"title": other.title, "moscow": "should"},
+            {"title": fixed.title, "moscow": "could"},
+        ],
+    }
+    claude = FakeClaude(prioritizer_answer(item_estimate("P01"), trade_offs=[trade_off]))
+
+    result = prioritise_pending(session, claude.client())
+
+    [row] = session.exec(select(AiCall).order_by(col(AiCall.created_at).desc()).limit(1)).all()
+    assert row.output["trade_offs"] == [
+        {
+            "summary": "La demande contre le plan.",
+            "changes": [
+                {"feature_id": str(estimated.id), "title": estimated.title, "moscow": "must"},
+                {"feature_id": str(other.id), "title": other.title, "moscow": "should"},
+            ],
+        }
+    ]
+    assert result.corrections == 1

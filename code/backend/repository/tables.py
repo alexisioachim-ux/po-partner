@@ -24,6 +24,7 @@ from sqlmodel import Field, SQLModel
 from backend.domain.enumerations import (
     AiCallOutcome,
     FeatureKind,
+    FeatureOrigin,
     FeatureStatus,
     FeedbackStatus,
     Moscow,
@@ -134,10 +135,12 @@ class Feature(SQLModel, table=True):
     """A candidate or backlog item, of kind feature or bug, with its evidence, estimates and rank.
 
     Written by analyse (M7: kind, title, description, theme, evidence), by the
-    starting backlog (M9), by prioritise (M11: `rice`, `score`, `rank`, `moscow`,
-    `risks`, `dependencies`, `prioritization_attempts`) and by override (M11:
-    locks). `rice` holds one entry per input (reach, impact, confidence, effort)
-    with `value`, `rationale` and `locked`; its schema is owned by the domain.
+    starting backlog (M9) and the PO's roadmap items (M15: origin `roadmap`, target),
+    by prioritise (M11: `rice`, `score`, `rank`, `moscow`, `risks`, `dependencies`,
+    `prioritization_attempts`; M15: `moscow_by_agent`, rank movement) and by the
+    PO's edits (M11, M15: locks, MoSCoW, status, target). `rice` holds one entry per
+    input (reach, impact, confidence, effort) with `value`, `rationale`, `locked`,
+    and `agent_value` once the PO locked it; its schema is owned by the domain.
     """
 
     __tablename__ = "feature"
@@ -145,14 +148,27 @@ class Feature(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     theme_id: UUID | None = Field(default=None, foreign_key="theme.id", index=True)
     kind: FeatureKind = Field(default=FeatureKind.FEATURE, sa_column=enum_column())
+    origin: FeatureOrigin = Field(default=FeatureOrigin.FEEDBACK, sa_column=enum_column())
+    roadmap_target: str | None = Field(
+        default=None, description="A roadmap item's sprint or quarter, e.g. « T1 2027 »"
+    )
+    roadmap_committed: bool = Field(default=False, description="Committed, not only planned")
     title: str
     description: str | None = None
     status: FeatureStatus = Field(default=FeatureStatus.CANDIDATE, sa_column=enum_column())
     rice: dict[str, Any] | None = Field(default=None, sa_column=jsonb_column())
     score: float | None = None
     rank: int | None = None
+    previous_rank: int | None = Field(default=None, description="The rank before its last move")
+    rank_changed_at: datetime | None = Field(
+        default=None, sa_column=timestamp_column(nullable=True)
+    )
     moscow: Moscow | None = Field(default=None, sa_column=Column(String(32), nullable=True))
     moscow_rationale: str | None = None
+    moscow_locked: bool = Field(default=False, description="Set by the PO; kept by every run")
+    moscow_by_agent: Moscow | None = Field(
+        default=None, sa_column=Column(String(32), nullable=True)
+    )
     risks: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
     dependencies: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
     prioritization_attempts: int = Field(default=0, description="Estimates that were refused")

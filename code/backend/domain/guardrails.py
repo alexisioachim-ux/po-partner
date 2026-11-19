@@ -10,7 +10,8 @@ The answer is a proposal; these rules hold whatever it says:
 - candidates: evidence only from the feedbacks analysed in this answer, one entry
   per feedback; a candidate left without title or evidence is dropped;
   `same_as_existing` is kept only when it is exactly an existing title;
-- highlights: blank ones dropped, at most the limit;
+- highlights: a bracket that only cites refs of the batch, « (F03, F06) », removed (M15:
+  the PO never sees refs); blank ones dropped, at most the limit;
 - every text the analyst wrote goes through the batch's scrubber (`scrub.py`).
 
 Every correction is counted, never silent. Works on the analyst's answer schema,
@@ -37,6 +38,8 @@ from backend.domain.text import comparable
 ELLIPSIS = "…"
 QUOTE_MARKS = "«»\"“”'‘’"  # what may wrap a quote without being part of it
 LANGUAGE_CODE = re.compile(r"[a-z]{2}")
+BRACKET = re.compile(r"\s*\(([^()]*)\)")  # a bracket in a highlight, with the space before it
+REF_SEPARATORS = re.compile(r"[\s,;]+|\bet\b|\band\b")  # between refs: « F03, F06 », « F03 et F06 »
 
 
 class GuardrailLimits(BaseModel):
@@ -77,7 +80,7 @@ def guard_report(
         analyses=analyses,
         themes=_guard_themes(report.themes, fix),
         candidates=candidates,
-        highlights=_guard_highlights(report.highlights, fix),
+        highlights=_guard_highlights(report.highlights, set(texts), fix),
     )
     missing = [ref for ref in texts if ref not in analysed]
     corrections = {name: count for name, count in fix.counts.items() if count}
@@ -195,12 +198,29 @@ def _guard_themes(themes: Sequence[ThemeDefinition], fix: _Corrections) -> list[
     return [theme for theme in guarded if theme.name]
 
 
-def _guard_highlights(highlights: Sequence[str], fix: _Corrections) -> list[str]:
-    """The highlights that say something, scrubbed, at most the limit."""
-    kept = [text for text in map(fix.text, highlights) if text]
+def _guard_highlights(
+    highlights: Sequence[str], refs: Collection[str], fix: _Corrections
+) -> list[str]:
+    """The highlights that say something, without batch refs, scrubbed, at most the limit."""
+    kept = [
+        text for text in (fix.text(_without_refs(text, refs, fix)) for text in highlights) if text
+    ]
     limit = fix.limits.max_highlights
     fix.counts["highlights_dropped"] += max(0, len(kept) - limit)
     return kept[:limit]
+
+
+def _without_refs(text: str, refs: Collection[str], fix: _Corrections) -> str:
+    """The text without the brackets that only cite refs of the batch, each removal counted."""
+
+    def drop(bracket: re.Match[str]) -> str:
+        words = [word for word in REF_SEPARATORS.split(bracket.group(1)) if word]
+        if words and all(word in refs for word in words):
+            fix.counts["ref_removed"] += 1
+            return ""
+        return bracket.group(0)
+
+    return BRACKET.sub(drop, text)
 
 
 def _cut(quote: str, max_chars: int) -> str:

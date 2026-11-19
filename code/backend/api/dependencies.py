@@ -21,6 +21,7 @@ class ProcessResources:
     claude: anthropic.Anthropic
     connectors: list[AirtableSource]
     pseudonym_secret: str
+    scheduler_interval_seconds: int  # for the top bar's « prochain passage » (M15)
 
 
 def resources(request: Request) -> ProcessResources:

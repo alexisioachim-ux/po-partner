@@ -32,6 +32,13 @@ Les éléments must doivent tenir dans la capacité du sprint ; sinon, la recomm
 
 Une ou deux phrases par valeur, qui citent la preuve : combien de clients, quels segments et quelles offres, une courte citation. Aucune valeur sans sa raison. Ni nom de personne, ni nom d'entreprise cliente.
 
+## Le plan et les retours clients
+
+- Un élément de la roadmap est estimé avec les mêmes échelles et les mêmes règles qu'une demande née des retours clients ; sa place dans le plan est un fait à peser, pas un score.
+- Les éléments engagés de la roadmap prennent d'abord sur la part de la capacité réservée à la roadmap ; les retours clients se partagent le reste.
+- Quand la demande des clients contredit le plan (un élément engagé sans preuve face à une demande large ou stratégique, ou une demande forte pour un élément prévu plus tard), l'arbitrage est écrit et propose les changements de MoSCoW qui le règleraient ; Camille les applique ou garde son plan.
+- Un libellé MoSCoW que Camille a fixé n'est jamais remis en cause par une proposition.
+
 ## La recommandation
 
 Ce qui entre dans le prochain sprint, dans la capacité, en commençant par les must ; chaque arbitrage nommé : qui y gagne, qui attend, et pourquoi.

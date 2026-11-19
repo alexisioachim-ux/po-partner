@@ -13,7 +13,7 @@ from backlog_data import add_evidence, add_feature, rice
 from backend.domain.enumerations import FeatureStatus
 from backend.services.override import (
     FeatureNotFoundError,
-    InvalidOverrideError,
+    InvalidEditError,
     override_input,
     set_status,
 )
@@ -40,17 +40,22 @@ def test_an_override_locks_the_value_and_reranks_at_once(backlog_session):
     session.refresh(low)
     assert low.rank < high.rank
     assert low.score == 2000
-    assert low.rice["reach"] == {"value": 2000, "rationale": "Raison témoin.", "locked": True}
+    assert low.rice["reach"] == {
+        "value": 2000,
+        "rationale": "Raison témoin.",
+        "locked": True,
+        "agent_value": 10,
+    }
 
 
 def test_a_value_off_its_scale_or_an_unknown_input_changes_nothing(backlog_session):
     session = backlog_session
     feature = add_feature(session, "Témoin intact", rice=rice(10, 1, 1, 1))
-    with pytest.raises(InvalidOverrideError):
+    with pytest.raises(InvalidEditError):
         override_input(session, feature.id, "reach", 2001)
-    with pytest.raises(InvalidOverrideError):
+    with pytest.raises(InvalidEditError):
         override_input(session, feature.id, "effort", 4)
-    with pytest.raises(InvalidOverrideError):
+    with pytest.raises(InvalidEditError):
         override_input(session, feature.id, "speed", 1)
     session.refresh(feature)
     assert feature.rice == rice(10, 1, 1, 1)

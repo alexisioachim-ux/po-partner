@@ -1,66 +1,72 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The PO's own changes to the backlog: a RICE value, a status. Instant, without a Claude call.
+"""The PO's own changes to the backlog, saved together. Instant, without a Claude call.
 
-An override sets the value, marks it locked for every later estimate (BRD-117,
-BRD-201) and re-ranks the backlog in code (HLD-035). A status change moves an item
-between candidat, retenu and écarté (BRD-118); a discarded item leaves the
-ranking. Both lock the features in a short transaction, never during a Claude
-call, so they never wait for one (BRD-302).
+The portal stages a set of edits (RICE values, MoSCoW labels, statuses, values
+given back to the agent, roadmap targets), shows their effect through the
+simulation, then saves the set here in one transaction (BRD-117, M15). Each
+change is applied by `backend.domain.backlog_edits`, the code the simulation
+runs too: a value set by the PO is locked for every later estimate (BRD-201), a
+value given back takes the agent's again. Then the backlog is re-ranked in code
+(HLD-035). The single override and status change of the API and, later, of the
+assistant are one-edit sets. Features are locked in a short transaction, never
+during a Claude call, so a save never waits for one (BRD-302).
 """
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlmodel import Session
 
+from backend.domain.backlog_edits import (
+    FeatureEdit,
+    FeatureNotFoundError,
+    InvalidEditError,
+    apply_edit,
+    check_unique,
+)
 from backend.domain.enumerations import FeatureStatus
-from backend.domain.scoring import RICE_INPUTS, is_on_scale, stored_value
-from backend.repository.feature_queries import lock_features
-from backend.repository.tables import Feature, utc_now
-from backend.services.ranking import read_scales, rerank_backlog
+from backend.domain.scoring import RICE_INPUTS
+from backend.repository.feature_queries import editable, lock_features
+from backend.repository.settings import read_scales
+from backend.repository.tables import utc_now
+from backend.services.ranking import rerank_backlog
 
 
-class FeatureNotFoundError(LookupError):
-    """No feature has this id."""
+def save_backlog_edits(session: Session, edits: Sequence[FeatureEdit]) -> None:
+    """Apply and lock the whole set, re-rank, commit.
+
+    Raises `InvalidEditError` or `FeatureNotFoundError` before any write when one edit fails.
+    """
+    edits = list(edits)
+    check_unique(edits)
+    scales = read_scales(session)
+    features = lock_features(session)
+    edited = []
+    for edit in edits:
+        feature = features.get(edit.feature_id)
+        if feature is None:
+            raise FeatureNotFoundError(str(edit.feature_id))
+        edited.append((feature, apply_edit(editable(feature), edit, scales)))
+    now = utc_now()
+    for feature, state in edited:
+        feature.rice = state.rice or None
+        feature.moscow = state.moscow
+        feature.moscow_locked = state.moscow_locked
+        feature.status = state.status
+        feature.roadmap_target = state.roadmap_target
+        feature.roadmap_committed = state.roadmap_committed
+        feature.updated_at = now
+    rerank_backlog(session)
+    session.commit()
 
 
-class InvalidOverrideError(ValueError):
-    """An override the backlog refuses: an unknown input, or a value off its scale."""
-
-
-def override_input(session: Session, feature_id: UUID, input_name: str, value: float) -> Feature:
-    """Set and lock one RICE input of a feature, re-rank, commit; return the feature."""
+def override_input(session: Session, feature_id: UUID, input_name: str, value: float) -> None:
+    """Set and lock one RICE input of a feature, re-rank, commit."""
     if input_name not in RICE_INPUTS:
-        raise InvalidOverrideError(f"unknown input {input_name!r}; one of {', '.join(RICE_INPUTS)}")
-    if not is_on_scale(read_scales(session), input_name, value):
-        raise InvalidOverrideError(f"{value} is not on the scale of {input_name}")
-    feature = _locked_feature(session, feature_id)
-    rice = dict(feature.rice or {})
-    previous = rice.get(input_name, {})
-    rice[input_name] = {
-        "value": stored_value(value),
-        "rationale": previous.get("rationale", ""),
-        "locked": True,
-    }
-    feature.rice = rice
-    feature.updated_at = utc_now()
-    rerank_backlog(session)
-    session.commit()
-    return feature
+        raise InvalidEditError(f"unknown input {input_name!r}; one of {', '.join(RICE_INPUTS)}")
+    save_backlog_edits(session, [FeatureEdit(feature_id=feature_id, rice={input_name: value})])
 
 
-def set_status(session: Session, feature_id: UUID, status: FeatureStatus) -> Feature:
-    """Mark a feature candidate, selected or discarded, re-rank, commit; return the feature."""
-    feature = _locked_feature(session, feature_id)
-    feature.status = status
-    feature.updated_at = utc_now()
-    rerank_backlog(session)
-    session.commit()
-    return feature
-
-
-def _locked_feature(session: Session, feature_id: UUID) -> Feature:
-    """The feature, with every feature locked by id first."""
-    feature = lock_features(session).get(feature_id)
-    if feature is None:
-        raise FeatureNotFoundError(str(feature_id))
-    return feature
+def set_status(session: Session, feature_id: UUID, status: FeatureStatus) -> None:
+    """Mark a feature candidate, selected or discarded, re-rank, commit."""
+    save_backlog_edits(session, [FeatureEdit(feature_id=feature_id, status=status)])

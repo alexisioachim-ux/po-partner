@@ -14,7 +14,9 @@ from uuid import UUID
 from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 
-from backend.domain.enumerations import FeatureStatus
+from backend.domain.backlog_edits import EditableFeature
+from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
+from backend.domain.scoring import BacklogFacts
 from backend.repository.tables import Customer, Feature, FeatureFeedback, Feedback
 
 
@@ -118,3 +120,36 @@ def evidence_counts(session: Session) -> dict[UUID, tuple[int, int]]:
         feature_id: (customers, feedbacks)
         for feature_id, customers, feedbacks in session.exec(query).all()
     }
+
+
+def editable(feature: Feature) -> EditableFeature:
+    """The fields of a stored item an edit may change, as plain data (M15)."""
+    return EditableFeature(
+        origin=FeatureOrigin(feature.origin),
+        rice={name: dict(entry) for name, entry in (feature.rice or {}).items()},
+        moscow=Moscow(feature.moscow) if feature.moscow else None,
+        moscow_locked=feature.moscow_locked,
+        moscow_by_agent=Moscow(feature.moscow_by_agent) if feature.moscow_by_agent else None,
+        status=FeatureStatus(feature.status),
+        roadmap_target=feature.roadmap_target,
+        roadmap_committed=feature.roadmap_committed,
+    )
+
+
+def backlog_facts(
+    feature: Feature, counts: dict[UUID, tuple[int, int]], state: EditableFeature | None = None
+) -> BacklogFacts:
+    """What scoring needs of an item: as stored, or as `state` says after staged edits.
+
+    `counts` is `evidence_counts`.
+    """
+    state = state or editable(feature)
+    customers, feedbacks = counts.get(feature.id, (0, 0))
+    return BacklogFacts(
+        id=feature.id,
+        rice=state.rice,
+        discarded=state.status == FeatureStatus.DISCARDED,
+        customers=customers,
+        feedbacks=feedbacks,
+        created_at=feature.created_at,
+    )

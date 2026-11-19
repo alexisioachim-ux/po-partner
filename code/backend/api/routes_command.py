@@ -1,13 +1,16 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """The command routes: each one calls the service the scheduler also calls (HLD-105, BRD-307).
 
-Override and status are instant and answer with the item as the backlog now
-shows it. "Analyse now" and "prioritise now" run one batch synchronously (about
-20 seconds with a Claude call) and answer with its counts; `409` when the same
-work is already running, `404` for an unknown item, `422` for a value off its scale.
+The PO's edits are instant: a staged set saved together (M15), or one override or
+status, answered with the backlog or the item as it now stands. A roadmap item
+is added the same way, estimated by the next prioritisation. "Analyse now" and
+"prioritise now" run one batch synchronously (about 20 seconds with a Claude
+call) and answer with its counts; `409` when the same work is already running or
+the item exists, `404` for an unknown item, `422` for a refused edit.
 """
 
 from dataclasses import asdict
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -17,17 +20,15 @@ from sqlmodel import Session
 
 from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
+from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
 from backend.domain.enumerations import FeatureStatus
-from backend.repository import read_models
+from backend.repository import backlog_read_model, read_models
+from backend.repository.backlog_read_model import BacklogView
 from backend.repository.read_models import FeatureDetail
 from backend.services.analyse import analyse_pending
+from backend.services.backlog import BacklogItem, DuplicateItemError, add_roadmap_item
 from backend.services.ingest import ingest_source
-from backend.services.override import (
-    FeatureNotFoundError,
-    InvalidOverrideError,
-    override_input,
-    set_status,
-)
+from backend.services.override import override_input, save_backlog_edits, set_status
 from backend.services.prioritise import prioritise_pending
 
 router = APIRouter()
@@ -48,6 +49,32 @@ class StatusRequest(BaseModel):
     status: FeatureStatus
 
 
+@router.post("/backlog/edits", response_model=BacklogView)
+def save_edits(
+    edits: list[FeatureEdit], request_session: SessionDependency, since: datetime | None = None
+):
+    """Save the staged set together, locked; the backlog re-ranks at once, without a Claude call."""
+    try:
+        save_backlog_edits(request_session, edits)
+    except FeatureNotFoundError as error:
+        raise HTTPException(status_code=404, detail="no such feature") from error
+    except InvalidEditError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return backlog_read_model.backlog(request_session, read_models.reference_time(since))
+
+
+@router.post("/features", response_model=FeatureDetail, status_code=201)
+def add_feature(body: BacklogItem, request_session: SessionDependency):
+    """Add a roadmap item; the next prioritisation estimates it. `409` when the title exists."""
+    try:
+        feature = add_roadmap_item(request_session, body)
+    except DuplicateItemError as error:
+        raise HTTPException(
+            status_code=409, detail="an item of this kind has this title"
+        ) from error
+    return read_models.feature_detail(request_session, feature.id)
+
+
 @router.post("/features/{feature_id}/override", response_model=FeatureDetail)
 def override(feature_id: UUID, body: OverrideRequest, request_session: SessionDependency):
     """Set and lock one value; the backlog re-ranks at once, without a Claude call."""
@@ -55,7 +82,7 @@ def override(feature_id: UUID, body: OverrideRequest, request_session: SessionDe
         override_input(request_session, feature_id, body.input, body.value)
     except FeatureNotFoundError as error:
         raise HTTPException(status_code=404, detail="no such feature") from error
-    except InvalidOverrideError as error:
+    except InvalidEditError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return read_models.feature_detail(request_session, feature_id)
 

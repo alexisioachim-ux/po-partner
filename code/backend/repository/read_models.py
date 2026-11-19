@@ -8,7 +8,8 @@ its theme's trend and its two neighbours in the ranking.
 """
 
 from collections import Counter, defaultdict
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -17,8 +18,23 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
-from backend.domain.enumerations import AiCallOutcome, FeatureStatus, FeedbackStatus, Moscow, Source
-from backend.domain.scoring import CAPACITY_SETTING, capacity
+from backend.domain.enumerations import (
+    AiCallOutcome,
+    FeatureKind,
+    FeatureOrigin,
+    FeatureStatus,
+    FeedbackStatus,
+    Moscow,
+    Source,
+)
+from backend.domain.scoring import CAPACITY_SETTING, ROADMAP_SHARE_SETTING, MustItem, capacity
+from backend.domain.trends import (
+    MIN_CHANGE_SETTING,
+    WINDOW_WEEKS_SETTING,
+    TrendRule,
+    recent_weeks,
+    week_start,
+)
 from backend.repository.feature_queries import evidence_counts
 from backend.repository.settings import read_setting
 from backend.repository.tables import (
@@ -33,6 +49,8 @@ from backend.repository.tables import (
     Theme,
     utc_now,
 )
+
+CUSTOMER_LABEL_LENGTH = 4  # how much of the pseudonymous key a quote shows: enough to tell apart
 
 # --- models ----------------------------------------------------------------------------
 
@@ -65,16 +83,34 @@ class FeedbackView(BaseModel):
     themes: list[str]
 
 
+class ThemeFeatureView(BaseModel):
+    """A backlog item a theme feeds."""
+
+    id: UUID
+    title: str
+    kind: str
+    rank: int | None
+
+
 class ThemeView(BaseModel):
-    """One theme: counts per week, trend, and the segments that raise it."""
+    """One theme: counts per week, trend, the segments that raise it, the items it feeds.
+
+    `weekly_counts` covers the weeks the trend compares, oldest first (M15), and
+    `recent_feedbacks` is their sum: the sparkline and « n sur 4 semaines ».
+    """
 
     id: UUID
     name: str
     description: str | None
     trend: str
     counts_by_week: dict[str, int]
+    weekly_counts: list[int]
+    recent_feedbacks: int
     feedbacks: int
     segments: dict[str, int]
+    features: list[ThemeFeatureView]
+    bug_features: int
+    created_at: datetime
 
 
 class RiceInputView(BaseModel):
@@ -83,6 +119,7 @@ class RiceInputView(BaseModel):
     value: float
     rationale: str
     locked: bool
+    agent_value: float | None = None  # the agent's value, kept while the PO's is locked (M15)
 
 
 class FeatureView(BaseModel):
@@ -90,11 +127,18 @@ class FeatureView(BaseModel):
 
     id: UUID
     rank: int | None
+    previous_rank: int | None
+    rank_changed_at: datetime | None
     score: float | None
     title: str
     kind: str
+    origin: str
+    roadmap_target: str | None
+    roadmap_committed: bool
     status: str
     moscow: str | None
+    moscow_locked: bool
+    moscow_by_agent: str | None
     moscow_rationale: str | None
     rice: dict[str, RiceInputView] | None
     risks: list[str]
@@ -111,6 +155,7 @@ class EvidenceView(BaseModel):
     """One piece of evidence of an item: the quote and who said it, by segment and plan."""
 
     quote: str | None
+    customer_label: str  # the first characters of the pseudonymous key: « Client 7f3a »
     segment: str | None
     tier: str | None
     source: str
@@ -139,10 +184,14 @@ class FeatureDetail(FeatureView):
 
 
 class CapacityView(BaseModel):
-    """The Must items' effort against the sprint capacity (BRD-113)."""
+    """The Must items' effort against the sprint capacity (BRD-113), by origin (M15)."""
 
     must_points: int
+    roadmap_points: int
+    feedback_points: int
+    free_points: int
     capacity_points: int
+    roadmap_reserved_points: int
     exceeded: bool
     unestimated_musts: int
 
@@ -224,6 +273,11 @@ class HealthView(BaseModel):
     last_run_age_seconds: int | None
 
 
+def reference_time(since: datetime | None) -> datetime:
+    """What « new » counts from on every screen: the PO's last visit, else Monday 00:00 UTC (M15)."""
+    return since or datetime.combine(week_start(utc_now().date()), time(), tzinfo=UTC)
+
+
 # --- feedbacks and themes --------------------------------------------------------------
 
 
@@ -233,9 +287,14 @@ def list_feedbacks(
     source: Source | None,
     since: datetime | None,
     limit: int,
+    theme_id: UUID | None = None,
 ) -> list[FeedbackView]:
     """The latest feedbacks by written date, filtered; `failed` ones show as not analysed."""
     query = select(Feedback, Customer).join(Customer, col(Customer.id) == col(Feedback.customer_id))
+    if theme_id is not None:
+        query = query.join(FeedbackTheme, col(FeedbackTheme.feedback_id) == col(Feedback.id)).where(
+            FeedbackTheme.theme_id == theme_id
+        )
     if status is not None:
         query = query.where(Feedback.status == status)
     if source is not None:
@@ -252,7 +311,23 @@ def list_feedbacks(
 
 
 def list_themes(session: Session) -> list[ThemeView]:
-    """Every theme with its counts, trend and the segments that raise it, most discussed first."""
+    """Every theme with its counts, trend, segments and items, most discussed first."""
+    rule = TrendRule(
+        window_weeks=read_setting(session, WINDOW_WEEKS_SETTING),
+        min_change=read_setting(session, MIN_CHANGE_SETTING),
+    )
+    weeks = recent_weeks(utc_now().date(), rule)
+    features: dict[UUID, list[ThemeFeatureView]] = defaultdict(list)
+    for feature in session.exec(
+        select(Feature).where(
+            col(Feature.theme_id).is_not(None), Feature.status != FeatureStatus.DISCARDED
+        )
+    ).all():
+        features[feature.theme_id].append(
+            ThemeFeatureView(
+                id=feature.id, title=feature.title, kind=feature.kind, rank=feature.rank
+            )
+        )
     query = (
         select(FeedbackTheme.theme_id, Customer.segment)
         .join(Feedback, col(Feedback.id) == col(FeedbackTheme.feedback_id))
@@ -261,18 +336,26 @@ def list_themes(session: Session) -> list[ThemeView]:
     segments: dict[UUID, Counter[str]] = defaultdict(Counter)
     for theme_id, segment in session.exec(query).all():
         segments[theme_id][segment or "unknown"] += 1
-    views = [
-        ThemeView(
-            id=theme.id,
-            name=theme.name,
-            description=theme.description,
-            trend=theme.trend,
-            counts_by_week=theme.counts_by_week,
-            feedbacks=sum(segments[theme.id].values()),
-            segments=dict(segments[theme.id]),
+    views = []
+    for theme in session.exec(select(Theme)).all():
+        weekly = [theme.counts_by_week.get(week, 0) for week in weeks]
+        items = sorted(features[theme.id], key=lambda item: (item.rank is None, item.rank or 0))
+        views.append(
+            ThemeView(
+                id=theme.id,
+                name=theme.name,
+                description=theme.description,
+                trend=theme.trend,
+                counts_by_week=theme.counts_by_week,
+                weekly_counts=weekly,
+                recent_feedbacks=sum(weekly),
+                feedbacks=sum(segments[theme.id].values()),
+                segments=dict(segments[theme.id]),
+                features=items,
+                bug_features=sum(1 for item in items if item.kind == FeatureKind.BUG),
+                created_at=theme.created_at,
+            )
         )
-        for theme in session.exec(select(Theme)).all()
-    ]
     return sorted(views, key=lambda view: (-view.feedbacks, view.name))
 
 
@@ -284,13 +367,14 @@ def list_features(session: Session) -> list[FeatureView]:
     features = session.exec(select(Feature)).all()
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
     counts = evidence_counts(session)
-    views = [_feature_view(feature, themes, counts) for feature in features]
+    views = [feature_view(feature, themes, counts) for feature in features]
+    return sorted(views, key=backlog_order)
 
-    def order(view: FeatureView) -> tuple:
-        discarded = view.status == FeatureStatus.DISCARDED
-        return (discarded, view.rank is None, view.rank or 0, -view.evidence_count, view.title)
 
-    return sorted(views, key=order)
+def backlog_order(view: FeatureView) -> tuple:
+    """Ranked items first, then the items not estimated yet, then the discarded ones."""
+    discarded = view.status == FeatureStatus.DISCARDED
+    return (discarded, view.rank is None, view.rank or 0, -view.evidence_count, view.title)
 
 
 def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
@@ -299,9 +383,9 @@ def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
     if feature is None:
         return None
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
-    view = _feature_view(feature, themes, evidence_counts(session))
+    view = feature_view(feature, themes, evidence_counts(session))
     query = (
-        select(FeatureFeedback.quote, Customer.segment, Customer.tier, Feedback)
+        select(FeatureFeedback.quote, Customer.key, Customer.segment, Customer.tier, Feedback)
         .join(Feedback, col(Feedback.id) == col(FeatureFeedback.feedback_id))
         .join(Customer, col(Customer.id) == col(Feedback.customer_id))
         .where(FeatureFeedback.feature_id == feature_id)
@@ -310,13 +394,14 @@ def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
     evidence = [
         EvidenceView(
             quote=quote,
+            customer_label=key[:CUSTOMER_LABEL_LENGTH],
             segment=segment,
             tier=tier,
             source=feedback.source,
             link=feedback.link,
             written_at=feedback.written_at,
         )
-        for quote, segment, tier, feedback in session.exec(query).all()
+        for quote, key, segment, tier, feedback in session.exec(query).all()
     ]
     theme = themes.get(feature.theme_id) if feature.theme_id else None
     return FeatureDetail(
@@ -339,24 +424,46 @@ def summary(session: Session) -> SummaryView:
             Feature.moscow == Moscow.MUST, Feature.status != FeatureStatus.DISCARDED
         )
     ).all()
-    efforts = [(feature.rice or {}).get("effort", {}).get("value") for feature in musts]
-    sprint = capacity(efforts, read_setting(session, CAPACITY_SETTING))
+    sprint = capacity_view(
+        session,
+        [
+            MustItem(
+                (feature.rice or {}).get("effort", {}).get("value"), FeatureOrigin(feature.origin)
+            )
+            for feature in musts
+        ],
+    )
     by_status = session.exec(select(Feedback.status, func.count()).group_by(Feedback.status)).all()
     runs = list_runs(session, 1)
     return SummaryView(
         highlights=analyst[0].get("highlights", []) if analyst else [],
         highlights_at=analyst[1] if analyst else None,
         recommendation=prioritizer[0].get("recommendation") if prioritizer else None,
-        trade_offs=prioritizer[0].get("trade_offs", []) if prioritizer else [],
+        trade_offs=[  # each trade-off's summary; its changes are the backlog's (M15)
+            trade_off["summary"]
+            for trade_off in (prioritizer[0].get("trade_offs", []) if prioritizer else [])
+        ],
         recommendation_at=prioritizer[1] if prioritizer else None,
-        capacity=CapacityView(
-            must_points=sprint.must_points,
-            capacity_points=sprint.capacity_points,
-            exceeded=sprint.exceeded,
-            unestimated_musts=sprint.unestimated_musts,
-        ),
+        capacity=sprint,
         feedbacks_by_status=dict(by_status),
         last_run=runs[0] if runs else None,
+    )
+
+
+def capacity_view(session: Session, musts: Sequence[MustItem]) -> CapacityView:
+    """The capacity of the Must items, against the PO's capacity and roadmap share."""
+    sprint = capacity(
+        musts, read_setting(session, CAPACITY_SETTING), read_setting(session, ROADMAP_SHARE_SETTING)
+    )
+    return CapacityView(
+        must_points=sprint.must_points,
+        roadmap_points=sprint.roadmap_points,
+        feedback_points=sprint.feedback_points,
+        free_points=sprint.free_points,
+        capacity_points=sprint.capacity_points,
+        roadmap_reserved_points=sprint.roadmap_reserved_points,
+        exceeded=sprint.exceeded,
+        unestimated_musts=sprint.unestimated_musts,
     )
 
 
@@ -481,7 +588,7 @@ def _feedback_view(feedback: Feedback, customer: Customer, themes: list[str]) ->
     )
 
 
-def _feature_view(
+def feature_view(
     feature: Feature, themes: dict[UUID, Theme], counts: dict[UUID, tuple[int, int]]
 ) -> FeatureView:
     """One backlog item as the backlog shows it."""
@@ -489,11 +596,18 @@ def _feature_view(
     return FeatureView(
         id=feature.id,
         rank=feature.rank,
+        previous_rank=feature.previous_rank,
+        rank_changed_at=feature.rank_changed_at,
         score=feature.score,
         title=feature.title,
         kind=feature.kind,
+        origin=feature.origin,
+        roadmap_target=feature.roadmap_target,
+        roadmap_committed=feature.roadmap_committed,
         status=feature.status,
         moscow=feature.moscow,
+        moscow_locked=feature.moscow_locked,
+        moscow_by_agent=feature.moscow_by_agent,
         moscow_rationale=feature.moscow_rationale,
         rice={name: RiceInputView(**entry) for name, entry in feature.rice.items()}
         if feature.rice
@@ -522,14 +636,20 @@ def _neighbours(session: Session, feature: Feature) -> list[NeighbourView]:
 
 def _latest_output(session: Session, agent: str) -> tuple[dict[str, Any], datetime] | None:
     """The output of the agent's latest successful call, and when it was made."""
-    call = session.exec(
-        select(AiCall)
-        .where(
-            AiCall.agent == agent,
-            AiCall.outcome == AiCallOutcome.OK,
-            col(AiCall.output).is_not(None),
-        )
-        .order_by(col(AiCall.created_at).desc())
-        .limit(1)
-    ).first()
-    return (call.output, call.created_at) if call else None
+    calls = successful_calls(session, agent, limit=1)
+    return (calls[0].output, calls[0].created_at) if calls else None
+
+
+def successful_calls(
+    session: Session, agent: str, *, since: datetime | None = None, limit: int | None = None
+) -> list[AiCall]:
+    """The agent's calls that gave a kept output, newest first."""
+    query = select(AiCall).where(
+        AiCall.agent == agent, AiCall.outcome == AiCallOutcome.OK, col(AiCall.output).is_not(None)
+    )
+    if since is not None:
+        query = query.where(AiCall.created_at >= since)
+    query = query.order_by(col(AiCall.created_at).desc())
+    if limit is not None:
+        query = query.limit(limit)
+    return list(session.exec(query).all())

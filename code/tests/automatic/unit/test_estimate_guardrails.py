@@ -1,6 +1,8 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """The guardrails on the prioritizer's answer: coverage, the PO's locks, scales, reasons, lists."""
 
+from uuid import uuid4
+
 from backend.agents.prioritizer.schema import PrioritizationReport
 from backend.domain.estimate_guardrails import guard_estimates
 from backend.domain.scoring import RiceScales
@@ -13,6 +15,9 @@ SCALES = RiceScales(
 )
 TITLES = {"P01": "Intégration Slack", "P02": "Tâches récurrentes"}
 BACKLOG = {"Intégration Slack", "Tâches récurrentes", "Champs personnalisés sur les tâches"}
+SLACK, RECURRING = uuid4(), uuid4()
+CHANGEABLE = {"Intégration Slack": SLACK, "Tâches récurrentes": RECURRING}  # the third is locked
+TRADE_OFF = {"summary": "Slack avant les tâches récurrentes.", "changes": []}
 
 
 def value(number, why="Trois clients Pro le demandent."):
@@ -34,7 +39,7 @@ def estimate(ref: str, **fields) -> dict:
     return values | fields
 
 
-def report(*estimates, trade_offs=("Slack avant les tâches récurrentes.",)) -> PrioritizationReport:
+def report(*estimates, trade_offs=(TRADE_OFF,)) -> PrioritizationReport:
     return PrioritizationReport.model_validate(
         {
             "estimates": list(estimates),
@@ -45,7 +50,7 @@ def report(*estimates, trade_offs=("Slack avant les tâches récurrentes.",)) ->
 
 
 def guard(answer: PrioritizationReport, locked=None):
-    return guard_estimates(answer, TITLES, locked or {}, SCALES, BACKLOG)
+    return guard_estimates(answer, TITLES, locked or {}, SCALES, BACKLOG, CHANGEABLE)
 
 
 def test_a_clean_answer_is_accepted_whole():
@@ -54,7 +59,7 @@ def test_a_clean_answer_is_accepted_whole():
     assert guarded.refused == []
     assert guarded.corrections == {}
     assert guarded.recommendation == "Faire Slack ce sprint."
-    assert guarded.trade_offs == ["Slack avant les tâches récurrentes."]
+    assert [trade_off.summary for trade_off in guarded.trade_offs] == [TRADE_OFF["summary"]]
 
 
 def test_unknown_and_repeated_estimates_are_dropped_and_missing_refs_refused():
@@ -93,10 +98,32 @@ def test_dependencies_name_other_backlog_items_once_and_blank_lists_are_cleaned(
     answer = report(
         estimate("P01", dependencies=dependencies, risks=risks),
         estimate("P02"),
-        trade_offs=["", "Un arbitrage."],
+        trade_offs=[{"summary": " ", "changes": []}, {"summary": "Un arbitrage.", "changes": []}],
     )
     guarded = guard(answer)
     assert guarded.accepted["P01"].dependencies == ["Tâches récurrentes"]
     assert guarded.accepted["P01"].risks == ["Dépend de l'API Slack."]
-    assert guarded.trade_offs == ["Un arbitrage."]
+    assert [trade_off.summary for trade_off in guarded.trade_offs] == ["Un arbitrage."]
     assert guarded.corrections == {"dependency_dropped": 3, "trade_off_dropped": 1}
+
+
+def test_a_trade_off_keeps_only_changes_the_po_can_apply():
+    changes = [
+        {"title": "Intégration Slack", "moscow": "must"},
+        {"title": "Intégration Slack", "moscow": "could"},  # the same item twice
+        {"title": "Champs personnalisés sur les tâches", "moscow": "could"},  # locked by the PO
+        {"title": "Inconnue", "moscow": "must"},
+        {"title": "Tâches récurrentes", "moscow": "should"},
+    ]
+    answer = report(
+        estimate("P01"),
+        estimate("P02"),
+        trade_offs=[{"summary": "  Slack contre le plan.  ", "changes": changes}],
+    )
+    [trade_off] = guard(answer).trade_offs
+    assert trade_off.summary == "Slack contre le plan."
+    assert [(change.feature_id, change.moscow) for change in trade_off.changes] == [
+        (SLACK, "must"),
+        (RECURRING, "should"),
+    ]
+    assert guard(answer).corrections == {"trade_off_change_dropped": 3}

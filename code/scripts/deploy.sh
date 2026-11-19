@@ -5,7 +5,8 @@
 # In order:
 #   1. mirror code/ into the server workspace with rsync: the server holds exactly
 #      what runs (build artefacts excluded, the server's .env protected);
-#   2. docker compose build in that workspace;
+#   2. docker compose build in that workspace; the portal image's build stage runs the portal's
+#      type-check, lint and unit tests, so a failing portal stops here (M15);
 #   3. stop the scheduler, so no analysis runs beside the tests, then
 #      docker compose run --rm test: the suite runs inside the backend image; a failure
 #      restarts the scheduler that ran before and stops here, so a broken build never reaches `up`;

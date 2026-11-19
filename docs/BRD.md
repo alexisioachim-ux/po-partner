@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.6, 2026-11-19. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 0.7, 2026-11-19. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -78,7 +78,7 @@ The PO's week with PO Partner (to-be): the inbox is already analysed when the we
 
 - The three blocks of the brief, end to end, on our examples (BRD-101 to BRD-128).
 - Three live channels, read-only: an email mailbox, a ticketing tool, an in-app comment and NPS form.
-- A portal of three screens (Boîte de réception, Backlog, User stories), an administration screen, and an assistant available on every screen.
+- A portal of four workflow screens (Tableau de bord, Feedbacks, Backlog, User stories), an administration screen, and an assistant available on every screen.
 - PO-owned criteria: four rulebooks edited without a developer (BRD-140).
 - Cost and latency of the AI visible to the PO (BRD-150).
 - A synthetic French dataset with planted structure (§9).
@@ -118,7 +118,7 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-106 | Bug reports are kept apart from feature requests and grouped, so an urgent cluster is visible | Should | C1 | agreed |
 | BRD-107 | Highlights: three to five bullets, a 30-second read of what is new | Should | BRD-011 | agreed |
 | BRD-108 | Each feedback opens the original in its source system; the product shows the derived view only (BRD-207) | Must | BRD-011 | agreed |
-| BRD-109 | The inbox filters by channel, segment, period and status; a theme opens its feedbacks | Should | BRD-011 | proposed |
+| BRD-109 | The Feedbacks screen filters by channel, segment, period and status; a theme opens its feedbacks | Should | BRD-011 | proposed |
 
 ### 6.2 Arbitrer — prioritise
 
@@ -166,7 +166,21 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-142 | Credentials of the three channels are entered once in the administration screen and kept secret | Should | BRD-101, owner | agreed |
 | BRD-143 | Switches: automatic story drafting, analysis batch size, AI model and effort per task, so cost and quality are traded without a release | Should | BRD-303, owner | agreed |
 
-### 6.6 Transparency
+### 6.6 Pilotage: what changed, what waits, the plan beside the demand
+
+The owner's changes of 2026-11-19 to the portal, confirmed when the first screens were built.
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-160 | The dashboard says what changed since the PO's last visit: new feedbacks, new themes, items whose rank moved, stories written; without a last visit, since the start of the week | Should | BRD-011, owner | agreed |
+| BRD-161 | « À décider »: the dashboard lists what waits for the PO (a trade-off between the plan and the demand, Must items beyond the capacity, a new theme, feedbacks or items waiting, a channel or the timer failing), each with one action; built from stored data, never by the AI; a card goes when its cause is gone | Must | BRD-011, BRD-012, owner | agreed |
+| BRD-162 | The roadmap lives in the backlog: the items of the PO's plan sit beside those born from feedback, each with its target (a sprint or a quarter, committed or planned), scored with the same formula; the PO adds a roadmap item from the backlog | Should | BRD-012, owner | agreed |
+| BRD-163 | A share of the sprint capacity is reserved for the roadmap; the capacity shows the roadmap's Must points, the feedback's and what is free | Should | BRD-113, owner | agreed |
+| BRD-164 | Plan or feedback: where customer demand contradicts the roadmap, the recommendation names the trade-off and proposes the MoSCoW changes that would settle it; the PO applies them or keeps the plan, and either answer is the PO's decision, kept for every later run | Should | BRD-116, BRD-206, owner | agreed |
+| BRD-165 | The PO's changes to the backlog (RICE inputs, MoSCoW, status, roadmap target) are simulated at once, ranking and capacity recomputed, and saved together; nothing is stored before the PO saves | Must | BRD-117, BRD-302, owner | agreed |
+| BRD-166 | A value the PO locked can be given back to the agent's estimate (« Rendre à l'agent ») | Could | BRD-201 | proposed |
+
+### 6.7 Transparency
 
 | ID | Requirement | Priority | Traces to | Status |
 | --- | --- | --- | --- | --- |
@@ -197,7 +211,7 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-305 | Access: only invited people (the PO, the PoC reviewers) reach the portal; the administration screen needs a second secret; access closes after the PoC review | agreed |
 | BRD-306 | Resilience: every screen renders from stored results when the AI is unreachable; a failed analysis is retried at the next run, one problem feedback never holds back the others, and a feedback that still cannot be analysed after a few attempts is shown as not analysed, with its link to the original: no feedback is lost | agreed (retry rule decided by the owner, 2026-11-19) |
 | BRD-307 | Consistency: the screens and the assistant show the same data and run the same actions | agreed |
-| BRD-308 | Usability: a PO uses it without training; three screens follow the weekly workflow, actions are one click, the assistant is on every screen | agreed |
+| BRD-308 | Usability: a PO uses it without training; four screens follow the weekly workflow, the dashboard first, each opening on what needs a decision; actions are one click, the assistant is on every screen | agreed (four screens: owner's change, 2026-11-19) |
 | BRD-309 | Accountability: every AI call is recorded with what triggered it, its cost and its outcome | agreed |
 | BRD-310 | Language: French for everything the PO sees, AI outputs included | agreed |
 
@@ -302,11 +316,11 @@ The brief is not ours and has no IDs of our own, so this register is keyed by it
 | Capability | Requirements | Acceptance | Depth beyond the minimum |
 | --- | --- | --- | --- |
 | C1 process feedback | BRD-101, BRD-102, BRD-106 | BRD-501, BRD-502 | three live channels; bugs kept apart |
-| C2 patterns and trends | BRD-104 | BRD-501, BRD-502 | weekly trend, segments behind each theme |
+| C2 patterns and trends | BRD-104, BRD-160 | BRD-501, BRD-502 | weekly trend, segments behind each theme; what changed since the last visit |
 | C3 extract requests | BRD-102, BRD-103, BRD-105 | BRD-502 | several requests per message; merge with the existing backlog |
-| C4 score on several criteria | BRD-110, BRD-112 | BRD-503 | AI estimates with a rationale each; score computed (BRD-204) |
-| C5 frameworks | BRD-110, BRD-111, BRD-113 | BRD-503 | RICE and MoSCoW together; capacity check on Must |
-| C6 explain and justify | BRD-114, BRD-115, BRD-116, BRD-130 | BRD-503, BRD-506 | two levels of "Pourquoi ?"; trade-offs named; the assistant compares items |
+| C4 score on several criteria | BRD-110, BRD-112, BRD-162 | BRD-503 | AI estimates with a rationale each; score computed (BRD-204); roadmap and feedback under one score |
+| C5 frameworks | BRD-110, BRD-111, BRD-113, BRD-163 | BRD-503 | RICE and MoSCoW together; capacity check on Must, a share kept for the roadmap |
+| C6 explain and justify | BRD-114, BRD-115, BRD-116, BRD-130, BRD-161, BRD-164, BRD-165 | BRD-503, BRD-504, BRD-506 | two levels of "Pourquoi ?"; trade-offs named with the changes that settle them; what waits for a decision; edits simulated before they are saved |
 | C7 standard stories | BRD-120, BRD-123, BRD-124 | BRD-505 | INVEST check, split suggestion, versions |
 | C8 acceptance criteria | BRD-121 | BRD-505 | Given / When / Then, testable one by one |
 | C9 relative complexity | BRD-122, BRD-128 | BRD-505 | T-shirt and points anchored on reference stories |
@@ -325,3 +339,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 0.4 | 2026-11-19 | Owner's answers to BRD-701 and BRD-702: each feedback carries its original date, which the weekly trend counts by; the starting backlog of about 10 items is in scope. BRD-404 agreed |
 | 0.5 | 2026-11-19 | Owner's correction: the BRD speaks about PO Partner only. Removed whatever concerned how the PoC itself is judged or presented, not the product (§1.1, §2, §5, §8 to §11, Traceability); the people shown the PoC are the PoC reviewers, in the PoC review (§2, glossary) |
 | 0.6 | 2026-11-19 | Owner's decision on the retry rule (M7): BRD-306 now says that one problem feedback never holds back the others, and that a feedback still not analysed after a few attempts is shown as not analysed, with its link |
+| 0.7 | 2026-11-19 | Owner's changes to the portal, confirmed when the first screens were built (M15): four workflow screens (§5.1, BRD-308), the inbox's filters on the Feedbacks screen (BRD-109); new §6.6 with BRD-160 to BRD-165 agreed and BRD-166 proposed; Transparency becomes §6.7 |

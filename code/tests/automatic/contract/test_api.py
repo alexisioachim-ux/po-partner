@@ -6,6 +6,8 @@ replaced, so every route runs the real read models and services.
 """
 
 import json
+from datetime import timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -17,9 +19,17 @@ from backend.api import dependencies
 from backend.api.app import create_app
 from backend.api.dependencies import ProcessResources
 from backend.config import load_config
-from backend.domain.enumerations import Source
+from backend.domain.enumerations import FeatureOrigin, FeedbackStatus, Source
 from backend.repository.locks import analysis_lock, prioritisation_lock
-from backend.repository.tables import utc_now
+from backend.repository.tables import (
+    AiCall,
+    Customer,
+    Feature,
+    Feedback,
+    FeedbackTheme,
+    Theme,
+    utc_now,
+)
 from backend.sources.source_item import FetchResult, SourceItem
 
 SECRET = "api-contract-test-secret-of-at-least-32-characters"
@@ -84,6 +94,7 @@ def api(backlog_session, engine):
             claude=FakeClaude(answer).client(),
             connectors=[FakeSource(items)],
             pseudonym_secret=SECRET,
+            scheduler_interval_seconds=60,
         )
         return TestClient(app)
 
@@ -99,6 +110,8 @@ def test_every_read_answers(api, backlog_session):
         assert isinstance(response.json(), list), path
     assert client.get("/health").json()["database"] == "ok"
     assert set(client.get("/summary").json()) >= {"highlights", "recommendation", "capacity"}
+    for path in ("/overview", "/backlog"):  # M15
+        assert client.get(path).status_code == 200, path
     assert set(client.get("/costs").json()) == {"total_usd", "by_agent", "recent"}
     assert "scoring.scales" in {setting["key"] for setting in client.get("/settings").json()}
     assert feature.title in {item["title"] for item in client.get("/features").json()}
@@ -109,7 +122,12 @@ def test_an_item_shows_its_why_and_an_unknown_one_is_404(api, backlog_session):
     client = api()
     client.post(f"/features/{feature.id}/status", json={"status": "candidate"})  # ranks it
     detail = client.get(f"/features/{feature.id}").json()
-    assert detail["rice"]["reach"] == {"value": 500, "rationale": "Raison témoin.", "locked": False}
+    assert detail["rice"]["reach"] == {
+        "value": 500,
+        "rationale": "Raison témoin.",
+        "locked": False,
+        "agent_value": None,
+    }
     assert detail["rank"] is not None
     assert {"by_segment", "by_plan", "evidence", "neighbours", "theme_counts_by_week"} <= set(
         detail
@@ -126,6 +144,7 @@ def test_an_override_locks_and_answers_with_the_item_or_refuses(api, backlog_ses
         "value": 3,
         "rationale": "Raison témoin.",
         "locked": True,
+        "agent_value": 1,
     }
     assert response.json()["score"] == 166.67
     off_scale = {"input": "effort", "value": 4}
@@ -163,3 +182,231 @@ def test_a_command_already_running_answers_409(api, backlog_session, engine):
         assert client.post("/commands/analyse-now").status_code == 409
     with prioritisation_lock(engine):
         assert client.post("/commands/prioritise-now").status_code == 409
+
+
+# --- the portal's routes (M15) -----------------------------------------------------------
+
+
+def backlog_item(view: dict, feature) -> dict:
+    [item] = [item for item in view["items"] if item["id"] == str(feature.id)]
+    return item
+
+
+def test_a_simulation_reranks_at_once_and_writes_nothing(api, backlog_session):
+    high = add_feature(backlog_session, "Témoin simulé haut", rice=rice(1000, 1, 1, 1))
+    low = add_feature(backlog_session, "Témoin simulé bas", rice=rice(10, 1, 1, 1))
+    client = api()
+    client.post(f"/features/{high.id}/status", json={"status": "candidate"})  # ranks both
+    stored = client.get("/backlog").json()
+    assert backlog_item(stored, high)["rank"] < backlog_item(stored, low)["rank"]
+
+    edits = [{"feature_id": str(low.id), "rice": {"reach": 2000}}]
+    simulated = client.post("/backlog/simulation", json=edits).json()
+
+    assert simulated["simulated"] is True
+    moved = backlog_item(simulated, low)
+    assert moved["rank"] < backlog_item(simulated, high)["rank"]
+    assert (moved["modified"], moved["movement"] > 0, moved["rice"]["reach"]["locked"]) == (
+        True,
+        True,
+        True,
+    )
+    after = client.get("/backlog").json()
+    assert backlog_item(after, low)["rank"] == backlog_item(stored, low)["rank"]
+    backlog_session.refresh(low)
+    assert low.rice["reach"]["value"] == 10
+
+
+def test_a_refused_edit_is_422_and_an_unknown_item_404(api, backlog_session):
+    feature = add_feature(backlog_session, "Témoin refusé", rice=rice(10, 1, 1, 1))
+    client = api()
+    off_scale = [{"feature_id": str(feature.id), "rice": {"effort": 4}}]
+    unknown = [{"feature_id": str(uuid4()), "moscow": "must"}]
+    twice = [{"feature_id": str(feature.id)}, {"feature_id": str(feature.id)}]
+    for path in ("/backlog/simulation", "/backlog/edits"):
+        assert client.post(path, json=off_scale).status_code == 422, path
+        assert client.post(path, json=twice).status_code == 422, path
+        assert client.post(path, json=unknown).status_code == 404, path
+
+
+def test_saved_edits_lock_together_and_can_be_given_back(api, backlog_session):
+    feature = add_feature(
+        backlog_session,
+        "Témoin enregistré",
+        rice=rice(100, 1, 1, 8),
+        moscow="should",
+        moscow_by_agent="should",
+    )
+    client = api()
+    edits = [{"feature_id": str(feature.id), "rice": {"effort": 3}, "moscow": "must"}]
+    saved = backlog_item(client.post("/backlog/edits", json=edits).json(), feature)
+    assert saved["rice"]["effort"] == {
+        "value": 3,
+        "rationale": "Raison témoin.",
+        "locked": True,
+        "agent_value": 8,
+    }
+    assert (saved["moscow"], saved["moscow_locked"], saved["score"]) == ("must", True, 33.33)
+
+    give_back = [{"feature_id": str(feature.id), "unlock": ["effort", "moscow"]}]
+    back = backlog_item(client.post("/backlog/edits", json=give_back).json(), feature)
+    assert (back["rice"]["effort"]["value"], back["rice"]["effort"]["locked"]) == (8, False)
+    assert (back["moscow"], back["moscow_locked"]) == ("should", False)
+
+
+def test_the_capacity_splits_the_must_effort_by_origin(api, backlog_session):
+    plan = add_feature(
+        backlog_session,
+        "Témoin de la roadmap",
+        rice=rice(100, 1, 1, 8),
+        moscow="must",
+        origin=FeatureOrigin.ROADMAP,
+        roadmap_target="Sprint 12",
+        roadmap_committed=True,
+    )
+    demand = add_feature(
+        backlog_session, "Témoin des retours", rice=rice(100, 1, 1, 5), moscow="must"
+    )
+    client = api()
+    stored = client.get("/backlog").json()
+    item = backlog_item(stored, plan)
+    assert (item["origin"], item["roadmap_target"], item["roadmap_committed"]) == (
+        "roadmap",
+        "Sprint 12",
+        True,
+    )
+    edits = [
+        {"feature_id": str(plan.id), "moscow": "could"},
+        {"feature_id": str(demand.id), "moscow": "could"},
+    ]
+    simulated = client.post("/backlog/simulation", json=edits).json()
+    before, after = stored["capacity"], simulated["capacity"]
+    assert before["roadmap_points"] - after["roadmap_points"] == 8
+    assert before["feedback_points"] - after["feedback_points"] == 5
+    assert after["roadmap_reserved_points"] == round(after["capacity_points"] * 0.5)
+
+
+def test_a_trade_off_is_settled_once_every_item_it_names_is_locked(api, backlog_session):
+    feature = add_feature(
+        backlog_session, "Témoin arbitré", rice=rice(100, 1, 1, 8), moscow="should"
+    )
+    output = {
+        "estimates": [],
+        "recommendation": "Recommandation témoin.",
+        "trade_offs": [
+            {
+                "summary": "Arbitrage témoin.",
+                "changes": [
+                    {"feature_id": str(feature.id), "title": feature.title, "moscow": "must"}
+                ],
+            }
+        ],
+    }
+    backlog_session.add(AiCall(agent="prioritizer", model="claude-opus-5-5", output=output))
+    backlog_session.commit()
+    client = api()
+    [open_one] = client.get("/backlog").json()["recommendation"]["trade_offs"]
+    assert open_one["settled"] is False
+    cards = client.get("/overview").json()["to_decide"]
+    assert any(card["details"] == ["Arbitrage témoin."] for card in cards)
+
+    kept = [{"feature_id": str(feature.id), "moscow": "should"}]  # « Garder le plan »
+    simulated = client.post("/backlog/simulation", json=kept).json()
+    assert simulated["recommendation"]["trade_offs"][0]["settled"] is True
+    client.post("/backlog/edits", json=kept)
+    assert client.get("/backlog").json()["recommendation"]["trade_offs"][0]["settled"] is True
+
+
+def test_a_move_shows_since_the_reference_time(api, backlog_session):
+    high = add_feature(backlog_session, "Témoin dépassé", rice=rice(1000, 1, 1, 1))
+    low = add_feature(backlog_session, "Témoin qui monte", rice=rice(10, 1, 1, 1))
+    client = api()
+    client.post(f"/features/{high.id}/status", json={"status": "candidate"})
+    before = utc_now()
+    client.post(f"/features/{low.id}/override", json={"input": "reach", "value": 2000})
+    since_before = client.get("/backlog", params={"since": before.isoformat()}).json()
+    assert backlog_item(since_before, low)["movement"] >= 1
+    assert backlog_item(since_before, high)["movement"] <= -1
+    later = (utc_now() + timedelta(seconds=1)).isoformat()
+    since_later = client.get("/backlog", params={"since": later}).json()
+    assert backlog_item(since_later, low)["movement"] is None
+
+
+def test_a_roadmap_item_is_added_once(api, backlog_session):
+    client = api()
+    body = {
+        "kind": "feature",
+        "title": "Ajout témoin par l'API",
+        "description": "Une idée du PO.",
+        "roadmap_target": "T2 2027",
+        "roadmap_committed": False,
+    }
+    response = client.post("/features", json=body)
+    assert response.status_code == 201
+    assert (response.json()["origin"], response.json()["roadmap_target"]) == ("roadmap", "T2 2027")
+    assert client.post("/features", json=body).status_code == 409
+    assert client.post("/features", json=body | {"title": " "}).status_code == 422
+
+
+def test_the_overview_counts_since_the_reference_time(api, backlog_session):
+    client = api()
+    before = utc_now() - timedelta(seconds=1)
+    theme = Theme(name="Thème témoin du tableau de bord", counts_by_week={})
+    customer = Customer(key=f"overview-test-{uuid4().hex}", segment="PM", tier="Pro")
+    backlog_session.add_all([theme, customer])
+    backlog_session.flush()
+    feedback = Feedback(
+        customer_id=customer.id,
+        source=Source.AIRTABLE,
+        source_ref=f"rec-overview-{uuid4().hex}",
+        received_at=utc_now(),
+        written_at=utc_now(),
+        status=FeedbackStatus.INGESTED,
+    )
+    highlights = {"highlights": ["Point témoin du tableau de bord."], "analyses": [{}, {}]}
+    analyst = AiCall(
+        agent="analyst", model="claude-opus-5-5", output=highlights, cost_usd=Decimal("0.02")
+    )
+    backlog_session.add_all([feedback, analyst])
+    backlog_session.commit()
+
+    view = client.get("/overview", params={"since": before.isoformat()}).json()
+    assert view["since_last_visit"] is True
+    assert view["figures"]["new_feedbacks"] >= 1 and view["figures"]["new_themes"] >= 1
+    assert view["highlights"]["items"][0] == "Point témoin du tableau de bord."
+    assert view["highlights"]["feedbacks"] >= 2
+    assert view["scheduler"]["sources"] == ["airtable"]
+    assert view["scheduler"]["feedbacks_waiting"] >= 1
+    assert view["workspace"] == {"product": "Taskflow", "po_name": "Camille"}
+    assert Decimal(view["cost_today_usd"]) >= Decimal("0.02")
+    assert len(view["to_decide"]) <= 5
+    assert client.get("/overview").json()["since_last_visit"] is False
+
+
+def test_feedbacks_filter_by_theme_and_themes_show_their_weeks_and_items(api, backlog_session):
+    week = f"{utc_now().isocalendar().year}-W{utc_now().isocalendar().week:02d}"
+    theme = Theme(name="Thème témoin filtré", counts_by_week={week: 2})
+    customer = Customer(key=f"theme-test-{uuid4().hex}", segment="PM", tier="Pro")
+    backlog_session.add_all([theme, customer])
+    backlog_session.flush()
+    feedback = Feedback(
+        customer_id=customer.id,
+        source=Source.AIRTABLE,
+        source_ref=f"rec-theme-{uuid4().hex}",
+        received_at=utc_now(),
+        written_at=utc_now(),
+        status=FeedbackStatus.ANALYSED,
+    )
+    bug = Feature(title="Panne témoin du thème", kind="bug", theme_id=theme.id)
+    backlog_session.add_all([feedback, bug])
+    backlog_session.flush()
+    backlog_session.add(FeedbackTheme(feedback_id=feedback.id, theme_id=theme.id))
+    backlog_session.commit()
+    client = api()
+
+    listed = client.get("/feedbacks", params={"theme": str(theme.id)}).json()
+    assert [item["id"] for item in listed] == [str(feedback.id)]
+    [view] = [item for item in client.get("/themes").json() if item["id"] == str(theme.id)]
+    assert len(view["weekly_counts"]) == 4 and view["weekly_counts"][-1] == 2
+    assert (view["recent_feedbacks"], view["bug_features"]) == (2, 1)
+    assert view["features"][0]["title"] == bug.title

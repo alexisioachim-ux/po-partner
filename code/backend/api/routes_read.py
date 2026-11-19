@@ -1,5 +1,9 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The read routes: each one returns a read model as it is (HLD-062). No logic, no SQL here."""
+"""The read routes: each one returns a read model as it is (HLD-062). No logic, no SQL here.
+
+The simulation of staged backlog edits is a read (M15): a `POST` because it
+carries the edits, and it writes nothing.
+"""
 
 from datetime import datetime
 from typing import Annotated
@@ -11,8 +15,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
 from backend.api import dependencies
+from backend.api.dependencies import ProcessResources
+from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
 from backend.domain.enumerations import FeedbackStatus, Source
-from backend.repository import read_models
+from backend.repository import backlog_read_model, overview_read_model, read_models
+from backend.repository.backlog_read_model import BacklogView
+from backend.repository.overview_read_model import OverviewView
 from backend.repository.read_models import (
     CostsView,
     FeatureDetail,
@@ -27,6 +35,7 @@ from backend.repository.read_models import (
 
 router = APIRouter()
 SessionDependency = Annotated[Session, Depends(dependencies.session)]
+ResourcesDependency = Annotated[ProcessResources, Depends(dependencies.resources)]
 PAGE_DEFAULT, PAGE_MAX = 100, 500  # rows per list request: the API's contract, not a business rule
 
 
@@ -46,10 +55,11 @@ def feedbacks(
     status: FeedbackStatus | None = None,
     source: Source | None = None,
     since: datetime | None = None,
+    theme: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_DEFAULT,
 ):
-    """The inbox: the latest feedbacks by written date, filtered by status, channel and date."""
-    return read_models.list_feedbacks(request_session, status, source, since, limit)
+    """The latest feedbacks by written date, filtered by status, channel, date and theme."""
+    return read_models.list_feedbacks(request_session, status, source, since, limit, theme)
 
 
 @router.get("/themes", response_model=list[ThemeView])
@@ -71,6 +81,34 @@ def feature(feature_id: UUID, request_session: SessionDependency):
     if detail is None:
         raise HTTPException(status_code=404, detail="no such feature")
     return detail
+
+
+@router.get("/overview", response_model=OverviewView)
+def overview(
+    request_session: SessionDependency, process: ResourcesDependency, since: datetime | None = None
+):
+    """The dashboard since the PO's last visit (else since Monday), and the top bar's state."""
+    sources = [connector.source.value for connector in process.connectors]
+    return overview_read_model.overview(
+        request_session, since, process.scheduler_interval_seconds, sources
+    )
+
+
+@router.get("/backlog", response_model=BacklogView)
+def backlog(request_session: SessionDependency, since: datetime | None = None):
+    """The backlog screen: items, moves since `since` (else Monday), capacity, the recommendation."""
+    return backlog_read_model.backlog(request_session, read_models.reference_time(since))
+
+
+@router.post("/backlog/simulation", response_model=BacklogView)
+def simulation(edits: list[FeatureEdit], request_session: SessionDependency):
+    """The backlog with the staged edits applied, nothing written; `422` for a refused edit."""
+    try:
+        return backlog_read_model.simulate_backlog(request_session, edits)
+    except FeatureNotFoundError as error:
+        raise HTTPException(status_code=404, detail="no such feature") from error
+    except InvalidEditError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.get("/summary", response_model=SummaryView)

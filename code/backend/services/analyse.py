@@ -49,7 +49,13 @@ from backend.domain.guardrails import GuardedReport, GuardrailLimits, guard_repo
 from backend.domain.merge import KnownFeature, plan_merge
 from backend.domain.scrub import Identity, Scrubber
 from backend.domain.text import normalise_title
-from backend.domain.trends import TrendRule, counts_by_week, theme_trend
+from backend.domain.trends import (
+    MIN_CHANGE_SETTING,
+    WINDOW_WEEKS_SETTING,
+    TrendRule,
+    counts_by_week,
+    theme_trend,
+)
 from backend.repository.analyse_queries import (
     all_themes,
     oldest_ingested,
@@ -77,8 +83,6 @@ MAX_ATTEMPTS_KEY = "analysis.max_attempts"
 QUOTE_MAX_CHARS_KEY = "guardrails.quote_max_chars"
 MAX_HIGHLIGHTS_KEY = "guardrails.max_highlights"
 FREE_MAIL_DOMAINS_KEY = "guardrails.free_mail_domains"
-TREND_WINDOW_WEEKS_KEY = "trend.window_weeks"
-TREND_MIN_CHANGE_KEY = "trend.min_change"
 
 
 class AnalysisSettings(BaseModel):
@@ -236,8 +240,8 @@ def _read_settings(session: Session) -> AnalysisSettings:
             max_highlights=read_setting(session, MAX_HIGHLIGHTS_KEY),
         ),
         trend_rule=TrendRule(
-            window_weeks=read_setting(session, TREND_WINDOW_WEEKS_KEY),
-            min_change=read_setting(session, TREND_MIN_CHANGE_KEY),
+            window_weeks=read_setting(session, WINDOW_WEEKS_SETTING),
+            min_change=read_setting(session, MIN_CHANGE_SETTING),
         ),
     )
 

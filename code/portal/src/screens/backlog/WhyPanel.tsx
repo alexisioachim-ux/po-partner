@@ -1,0 +1,427 @@
+// Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
+// « Pourquoi ? », level a (BRD-114): instant, no AI call. MoSCoW and status; the four RICE inputs, each
+// edited in place next to its reason (BRD-117); the formula; quotes; folded: evidence by plan, the theme's
+// trend, the two neighbours, risks and dependencies. The PO's hand shows: « ajusté par le PO », with the
+// agent's value and « Rendre à l'agent » (BRD-166); a staged change shows dashed until it is saved.
+import { useState, type KeyboardEvent } from "react";
+
+import type { Backlog, BacklogItem, FeatureDetail, FeatureEdit, Moscow, RiceName, Status, Theme } from "../../api/types";
+import { AiMark, Icon } from "../../components/Icon";
+import { Sparkline } from "../../components/Sparkline";
+import type { discard } from "../../lib/edits";
+import { formatNumber, formatScore, plural } from "../../lib/format";
+import { CHANNEL, MOSCOW, MOSCOW_ORDER, RICE, STATUS, STATUS_ORDER, TREND } from "../../lib/labels";
+import { draftOf, formulaOf, readTyped, scaleText, showValue, unitOf } from "./riceDisplay";
+
+const QUOTES_SHOWN = 3;
+
+export interface PanelActions {
+  setValue: (id: string, name: RiceName, value: number, label: string, allowed: string) => Promise<void>;
+  giveBack: (id: string, name: RiceName | "moscow") => void;
+  discard: (id: string, part: Parameters<typeof discard>[2]) => void;
+  setMoscow: (id: string, moscow: Moscow) => void;
+  setStatus: (id: string, status: Status) => void;
+  setRoadmap: (id: string, target: string, committed: boolean) => void;
+}
+
+export function WhyPanel({
+  item,
+  storedItem,
+  detail,
+  detailError,
+  edit,
+  view,
+  themes,
+  actions,
+  onClose,
+}: {
+  item: BacklogItem | null;
+  storedItem: BacklogItem | null;
+  detail: FeatureDetail | null;
+  detailError: boolean;
+  edit: FeatureEdit | null;
+  view: Backlog;
+  themes: Theme[];
+  actions: PanelActions;
+  onClose: () => void;
+}) {
+  if (!item) {
+    return (
+      <aside className="side" aria-label="Pourquoi ce classement">
+        <div className="spread">
+          <span className="muted">Cet élément n'existe plus.</span>
+          <CloseButton onClose={onClose} />
+        </div>
+      </aside>
+    );
+  }
+  const ranked = view.items.filter((row) => row.rank !== null);
+  const above = item.rank ? ranked.find((row) => row.rank === item.rank! - 1) : undefined;
+  const below = item.rank ? ranked.find((row) => row.rank === item.rank! + 1) : undefined;
+  const theme = themes.find((entry) => entry.name === item.theme);
+  const origin = item.origin === "roadmap" ? `Roadmap · ${item.roadmap_target ?? ""}` : "Retours clients";
+
+  return (
+    <aside className="side" aria-label="Pourquoi ce classement">
+      <div className="spread" style={{ alignItems: "flex-start" }}>
+        <div>
+          <span className="label">
+            Pourquoi ? · {item.rank ? `rang ${item.rank}` : item.status === "discarded" ? "écarté" : "non classé"} · {origin}
+          </span>
+          <h2 className="h2" style={{ fontSize: 18, marginTop: 2 }}>
+            {item.title}
+          </h2>
+        </div>
+        <CloseButton onClose={onClose} />
+      </div>
+
+      <div className="row">
+        <Segmented
+          label="MoSCoW"
+          options={MOSCOW_ORDER.map((value) => ({ value, label: MOSCOW[value].label }))}
+          current={item.moscow}
+          staged={edit?.moscow !== undefined || Boolean(edit?.unlock?.includes("moscow"))}
+          onPick={(value) => actions.setMoscow(item.id, value)}
+        />
+        <Segmented
+          label="Statut"
+          options={STATUS_ORDER.map((value) => ({ value, label: STATUS[value].button }))}
+          current={item.status}
+          staged={edit?.status !== undefined}
+          onPick={(value) => actions.setStatus(item.id, value)}
+        />
+      </div>
+
+      {item.origin === "roadmap" && <RoadmapTarget item={item} staged={edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined} actions={actions} />}
+
+      <div className="rice">
+        {RICE.map((field) => (
+          <InputCard key={field.name} field={field} item={item} storedItem={storedItem} edit={edit} scales={view.scales} actions={actions} />
+        ))}
+      </div>
+      <div className="formula" title="Calculé par le code, vérifiable à la main">
+        <strong>Score</strong> = R × I × C ÷ E = <span className="num">{formulaOf(item)}</span>
+      </div>
+
+      <MoscowReason item={item} edit={edit} actions={actions} />
+
+      <div>
+        <span className="label">Ce que disent les clients · {plural(item.evidence_count, "feedback")}</span>
+        {detailError && <p className="muted small">Les citations ne se chargent pas pour l'instant.</p>}
+        {detail && <Quotes detail={detail} roadmap={item.origin === "roadmap"} />}
+      </div>
+
+      <details>
+        <summary>Preuves par offre, tendance, voisins, risques</summary>
+        <div className="stack" style={{ gap: 14, marginTop: 12 }}>
+          {detail && <PlanBars byPlan={detail.by_plan} />}
+          <div className="row" style={{ gap: 14 }}>
+            <div>
+              <span className="label">Tendance du motif</span>
+              <div className="small" style={{ marginTop: 2 }}>
+                {theme ? `${theme.name} · ${TREND[theme.trend].label} · ${theme.weekly_counts.join(" → ")}` : "Pas de motif propre"}
+              </div>
+            </div>
+            {theme && <Sparkline counts={theme.weekly_counts} fixed />}
+          </div>
+          <div className="stack" style={{ gap: 6 }}>
+            <Neighbour label="Au-dessus" item={above} fallback="— (premier du classement)" />
+            <Neighbour label="En dessous" item={below} fallback="— (dernier du classement)" />
+          </div>
+          <div className="small">
+            <strong>Risques</strong> · {item.risks.length ? item.risks.join(" ; ") : "aucun identifié"}
+            <br />
+            <strong>Dépendances</strong> · {item.dependencies.length ? item.dependencies.join(" ; ") : "aucune"}
+          </div>
+        </div>
+      </details>
+    </aside>
+  );
+}
+
+function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button className="btn btn-sm icon-btn" type="button" onClick={onClose} aria-label="Fermer">
+      <Icon name="close" />
+    </button>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  options,
+  current,
+  staged,
+  onPick,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  current: T | null;
+  staged: boolean;
+  onPick: (value: T) => void;
+}) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map((option) => {
+        const on = option.value === current;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            className={on ? (staged ? "pend" : "on") : ""}
+            aria-pressed={on}
+            onClick={() => !on && onPick(option.value)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function InputCard({
+  field,
+  item,
+  storedItem,
+  edit,
+  scales,
+  actions,
+}: {
+  field: (typeof RICE)[number];
+  item: BacklogItem;
+  storedItem: BacklogItem | null;
+  edit: FeatureEdit | null;
+  scales: Backlog["scales"];
+  actions: PanelActions;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const entry = item.rice?.[field.name];
+  const stored = storedItem?.rice?.[field.name];
+  const stagedValue = edit?.rice?.[field.name] !== undefined;
+  const stagedBack = Boolean(edit?.unlock?.includes(field.name));
+  const pending = stagedValue || stagedBack;
+  const locked = Boolean(entry?.locked) && !pending;
+  const agentValue = stored?.locked ? stored.agent_value : stored?.value;
+  const unit = unitOf(field.name, scales);
+
+  function commit() {
+    if (draft === null) return;
+    const typed = readTyped(field.name, draft);
+    setDraft(null);
+    if (typed === null || typed === entry?.value) return;
+    void actions.setValue(item.id, field.name, typed, field.label, scaleText(field.name, scales));
+  }
+
+  function onKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") commit();
+    if (event.key === "Escape") setDraft(null);
+  }
+
+  const rationale = entry?.rationale || (entry ? "Valeur posée par le PO, sans raison de l'agent." : "Pas encore estimé : la prochaine priorisation donnera sa valeur et sa raison.");
+  return (
+    <div className={`input-card ${pending ? "pending" : locked ? "locked" : ""}`}>
+      <span className="label">
+        {field.label} · {unit}
+      </span>
+      {draft !== null ? (
+        <input
+          className="valin"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKey}
+          onBlur={commit}
+          aria-label={`${field.label} en ${unit}`}
+          autoFocus
+        />
+      ) : (
+        <button
+          className="valbtn"
+          type="button"
+          onClick={() => setDraft(draftOf(field.name, entry?.value))}
+          title="Cliquez pour simuler une autre valeur"
+          aria-label={`${field.label} : ${showValue(field.name, entry?.value)} ${unit}, modifier`}
+        >
+          {showValue(field.name, entry?.value)}
+          {entry && !locked && !pending && <AiMark title="Estimé par l'IA, avec sa raison" />}
+        </button>
+      )}
+      {locked && (
+        <span className="row" style={{ gap: 6 }}>
+          <span className="chip chip-po">
+            ajusté par le PO{agentValue !== undefined && agentValue !== null ? ` · l'agent : ${showValue(field.name, agentValue)}` : ""}
+          </span>
+          {entry?.agent_value !== null && entry?.agent_value !== undefined && (
+            <button className="btn btn-sm btn-po" type="button" onClick={() => actions.giveBack(item.id, field.name)}>
+              Rendre à l'agent
+            </button>
+          )}
+        </span>
+      )}
+      {pending && (
+        <span className="row" style={{ gap: 6 }}>
+          <span className="chip chip-pend">
+            {stagedBack
+              ? "rendu à l'agent · non enregistré"
+              : `modifié${agentValue !== undefined && agentValue !== null ? ` · l'agent : ${showValue(field.name, agentValue)}` : ""}`}
+          </span>
+          <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, field.name)}>
+            Annuler
+          </button>
+        </span>
+      )}
+      <p>{(locked || stagedValue) && entry?.rationale ? `L'agent : ${rationale}` : rationale}</p>
+    </div>
+  );
+}
+
+function MoscowReason({ item, edit, actions }: { item: BacklogItem; edit: FeatureEdit | null; actions: PanelActions }) {
+  const stagedLabel = edit?.moscow !== undefined;
+  const stagedBack = Boolean(edit?.unlock?.includes("moscow"));
+  const locked = item.moscow_locked && !stagedLabel && !stagedBack;
+  return (
+    <div>
+      <span className="label">MoSCoW · {item.moscow ? MOSCOW[item.moscow].label : "pas encore classé"}</span>
+      {locked && (
+        <span className="row" style={{ gap: 6, marginTop: 4 }}>
+          <span className="chip chip-po">
+            ajusté par le PO{item.moscow_by_agent ? ` · l'agent : ${MOSCOW[item.moscow_by_agent].label}` : ""}
+          </span>
+          {item.moscow_by_agent && (
+            <button className="btn btn-sm btn-po" type="button" onClick={() => actions.giveBack(item.id, "moscow")}>
+              Rendre à l'agent
+            </button>
+          )}
+        </span>
+      )}
+      {(stagedLabel || stagedBack) && (
+        <span className="row" style={{ gap: 6, marginTop: 4 }}>
+          <span className="chip chip-pend">{stagedBack ? "rendu à l'agent · non enregistré" : "modifié · non enregistré"}</span>
+          <button
+            className="btn btn-sm"
+            type="button"
+            onClick={() => actions.discard(item.id, stagedBack ? "unlock-moscow" : "moscow")}
+          >
+            Annuler
+          </button>
+        </span>
+      )}
+      <p style={{ margin: "4px 0 0", fontSize: 13 }}>
+        {item.moscow_rationale
+          ? `${item.moscow_locked || stagedLabel ? "L'agent : " : ""}${item.moscow_rationale}`
+          : "Pas encore de raison : la prochaine priorisation la donnera."}
+      </p>
+    </div>
+  );
+}
+
+function RoadmapTarget({ item, staged, actions }: { item: BacklogItem; staged: boolean; actions: PanelActions }) {
+  const [target, setTarget] = useState(item.roadmap_target ?? "");
+  const apply = (nextTarget: string, committed: boolean) => {
+    const cleaned = nextTarget.trim();
+    if (!cleaned) {
+      setTarget(item.roadmap_target ?? "");
+      return;
+    }
+    if (cleaned !== item.roadmap_target || committed !== item.roadmap_committed) actions.setRoadmap(item.id, cleaned, committed);
+  };
+  return (
+    <div className={`input-card ${staged ? "pending" : ""}`}>
+      <span className="label">Roadmap · cible</span>
+      <span className="row">
+        <input
+          className="valin"
+          style={{ width: 140, fontSize: 14, fontWeight: 600 }}
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+          onBlur={() => apply(target, item.roadmap_committed)}
+          onKeyDown={(event) => event.key === "Enter" && apply(target, item.roadmap_committed)}
+          aria-label="Cible de la roadmap"
+        />
+        <label className="row small">
+          <input
+            type="checkbox"
+            checked={item.roadmap_committed}
+            onChange={(event) => apply(target, event.target.checked)}
+          />
+          engagé
+        </label>
+        {staged && (
+          <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, "roadmap")}>
+            Annuler
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function Quotes({ detail, roadmap }: { detail: FeatureDetail; roadmap: boolean }) {
+  const quoted = detail.evidence.filter((entry) => entry.quote).slice(0, QUOTES_SHOWN);
+  if (quoted.length === 0) {
+    return (
+      <p className="muted small" style={{ margin: "6px 0 0" }}>
+        {roadmap && detail.evidence_count === 0
+          ? "Aucun feedback : élément issu du plan, sa portée vient du contexte produit."
+          : "Aucune citation pour l'instant."}
+      </p>
+    );
+  }
+  return (
+    <>
+      {quoted.map((entry, index) => {
+        const channel = CHANNEL[entry.source];
+        return (
+          <div className="qrow" key={`${entry.customer_label}-${index}`}>
+            <p className="quote">« {entry.quote} »</p>
+            <span className="muted small">
+              Client {entry.customer_label} · {entry.tier ?? "offre ?"} · {channel?.label ?? entry.source}
+              {entry.link && (
+                <>
+                  {" · "}
+                  <a href={entry.link} target="_blank" rel="noreferrer">
+                    Ouvrir l'original
+                  </a>
+                </>
+              )}
+            </span>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function PlanBars({ byPlan }: { byPlan: Record<string, number> }) {
+  const entries = Object.entries(byPlan).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return <span className="muted small">Aucune preuve par offre.</span>;
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  return (
+    <div className="bars">
+      {entries.map(([plan, count]) => (
+        <div className="barrow" key={plan}>
+          <span>{plan === "unknown" ? "Non renseignée" : plan}</span>
+          <span className="bar">
+            <span style={{ width: `${Math.round((count / total) * 100)}%` }} />
+          </span>
+          <span className="num" style={{ textAlign: "right" }}>
+            {count}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Neighbour({ label, item, fallback }: { label: string; item: BacklogItem | undefined; fallback: string }) {
+  const rice = item?.rice;
+  const values = rice
+    ? ` — R ${formatNumber(rice.reach?.value ?? 0)} · I ${formatNumber(rice.impact?.value ?? 0)} · C ${showValue("confidence", rice.confidence?.value)} · E ${formatNumber(rice.effort?.value ?? 0)}`
+    : "";
+  return (
+    <div className="nb">
+      <span className="muted small">{label}</span>
+      <span>{item ? `${item.rank} · ${item.title} · ${formatScore(item.score)}${values}` : fallback}</span>
+    </div>
+  );
+}

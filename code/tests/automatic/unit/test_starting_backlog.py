@@ -9,6 +9,8 @@ def test_the_shipped_file_is_valid_with_about_ten_items():
     items = read_starting_backlog()
     assert 8 <= len(items) <= 12
     assert all(item.title.strip() and item.description.strip() for item in items)
+    assert all(item.roadmap_target for item in items)
+    assert any(item.roadmap_committed for item in items)
 
 
 def test_no_two_items_share_a_kind_and_a_normalised_title():

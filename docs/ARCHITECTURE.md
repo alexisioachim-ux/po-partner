@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.7, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
+Version 0.8, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -12,7 +12,7 @@ Three images, four processes, one compose file, one Linux host.
 | --- | --- | --- | --- |
 | `backend` | `api` | `uvicorn backend.api.main:app` | the one public API: reads, commands, chat (SSE), admin |
 | `backend` | `scheduler` | `python -m backend.scheduler` | the timer: ingest, batch analysis, automatic follow-ups |
-| `portal` | `portal` | nginx | static React build; proxies `/api` to `api` |
+| `portal` | `portal` | nginx, as its unprivileged user | static React build; proxies `/api` to `api` (since M15) |
 | `pgvector/pgvector:pg16` | `postgres` | postgres | the repository, database `po_partner` |
 
 `api` and `scheduler` are the same image with two commands. Same code, one build, no duplication. The scheduler is the only process that runs the timer loop; `api` may run with several replicas later, the scheduler never does.
@@ -72,9 +72,10 @@ No user accounts in this phase. The tunnel is switched off after the PoC review.
 ## 6. Deployment and operations
 
 - Deploy: `code/scripts/deploy.sh` mirrors `code/` into `/opt/po-partner` with rsync (the server's `.env` protected, refuses a workspace that is not ours) and runs `docker compose build`, stops the scheduler so nothing is analysed beside the tests, runs the automatic tests, then `docker compose up -d`; a failing test restarts the scheduler that ran before. The compose file is `code/compose.yaml`; the server holds exactly what runs. Same pattern as the other products on the box.
+- Portal image: a Node stage (the host's `node:20-alpine`) installs from the lockfile and runs the portal's type-check, lint and unit tests before the build, so a failing portal stops the deploy at `docker compose build`; the final stage is the host's `nginx:1.27-alpine` running as `nginx`, port 8080 inside, published as `127.0.0.1:8300`, healthcheck every 30 s. Node never runs in production.
 - Tests: the automatic tests run on the server inside the `backend` image; `code/scripts/deploy.sh` runs the unit and contract suites between the build and `up`, so a failing test never reaches the running state; live tests and evals run on demand. Functional tests are the owner's. Nothing is installed on the host and nothing of the product runs on the Mac.
 - Schema: created by the application at startup (`create_all`); during the build a schema change means recreating the database volume and re-ingesting from the sources. A migration tool comes with the first schema change that must keep live data.
-- Startup order: postgres (healthcheck) → api, scheduler, portal. Restart policy `unless-stopped`. A stop lets the scheduler finish the run it started (grace period 120 s); a run killed anyway is closed as interrupted at the next start. Since 2026-11-19 `postgres`, `scheduler` and `api` run; `portal` comes with its part.
+- Startup order: postgres (healthcheck) → api, scheduler → portal. Restart policy `unless-stopped`. A stop lets the scheduler finish the run it started (grace period 120 s); a run killed anyway is closed as interrupted at the next start. Since 2026-11-19 `postgres`, `scheduler` and `api` run, and `portal` since M15 (the same day).
 - Health: `api` exposes `/health` (database, and the age of the last run), probed by compose every 30 s; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.
 - Logs: JSON to stdout, read with `docker compose logs`; no raw customer text in logs by rule.
 - Demo switch: `SCHEDULER_INTERVAL_SECONDS=15` for the PoC review, 60 otherwise.
@@ -143,6 +144,7 @@ The register of this document: every infrastructure item and decision, where it 
 | ARC-015 | JSON logs on stdout, no customer text | §6 | BRD-304, HLD-004 |
 | ARC-016 | Demo switch of the scheduler interval | §6 | BRD-301 |
 | ARC-017 | Every Claude call and scheduler run recorded and shown | §7 | BRD-303, BRD-309, HLD-057, HLD-058 |
+| ARC-018 | Portal image: Node build stage as the portal's test gate, nginx unprivileged serving the build and proxying `/api` on the private network | §1, §6 | HLD-070, HLD-071, HLD-109, BRD-305 |
 
 ### Decisions
 

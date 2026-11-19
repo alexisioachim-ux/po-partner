@@ -16,9 +16,9 @@ from backend.agents.runtime import create_claude_client
 from backend.config import load_config
 from backend.domain.enumerations import AiCallOutcome, FeatureStatus
 from backend.domain.scoring import RICE_INPUTS, is_on_scale
+from backend.repository.settings import read_scales
 from backend.repository.tables import AiCall, Feature, SchedulerRun
 from backend.services.prioritise import prioritise_pending
-from backend.services.ranking import read_scales
 
 
 def test_the_real_backlog_is_estimated_with_a_reason_for_every_value(session):
@@ -43,6 +43,21 @@ def test_the_real_backlog_is_estimated_with_a_reason_for_every_value(session):
     assert row.outcome == AiCallOutcome.OK, row.error
     assert (result.estimated, result.refused) == (result.batch, 0)
     assert row.output["recommendation"].strip()
+    trade_offs = row.output["trade_offs"]
+    print(
+        f"trade-offs={len(trade_offs)} "
+        f"with changes={sum(1 for trade_off in trade_offs if trade_off['changes'])}"
+    )
+    known = {str(feature.id) for feature in session.exec(select(Feature)).all()}
+    for trade_off in trade_offs:  # M15: every proposed change names a real item, with a label
+        assert trade_off["summary"].strip()
+        for change in trade_off["changes"]:
+            assert change["feature_id"] in known and change["moscow"] in {
+                "must",
+                "should",
+                "could",
+                "wont",
+            }
 
     scales = read_scales(session)
     estimated = session.exec(select(Feature).where(col(Feature.prioritised_at).is_not(None))).all()

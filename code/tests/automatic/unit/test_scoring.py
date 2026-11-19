@@ -7,11 +7,16 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from backend.domain.enumerations import FeatureOrigin
 from backend.domain.scoring import (
+    BacklogFacts,
+    BacklogPosition,
+    MustItem,
     RankingEntry,
     RiceScales,
     capacity,
     is_on_scale,
+    position_backlog,
     rank,
     rice_score,
     rice_values,
@@ -69,11 +74,42 @@ def test_rank_by_score_then_customers_then_feedbacks_then_the_older():
     assert [ranks[entry.id] for entry in ordered] == [1, 2, 3, 4, 5]
 
 
-def test_capacity_sums_the_must_effort_and_counts_the_unestimated():
-    over = capacity([8, 13, None, 21], 40)
-    assert (over.must_points, over.unestimated_musts, over.exceeded) == (42, 1, True)
-    empty = capacity([], 40)
-    assert (empty.must_points, empty.exceeded) == (0, False)
+def test_capacity_sums_the_must_effort_by_origin_and_counts_the_unestimated():
+    musts = [
+        MustItem(8, FeatureOrigin.ROADMAP),
+        MustItem(13, FeatureOrigin.FEEDBACK),
+        MustItem(None, FeatureOrigin.FEEDBACK),
+        MustItem(21, FeatureOrigin.FEEDBACK),
+    ]
+    over = capacity(musts, 40, 0.5)
+    assert (over.roadmap_points, over.feedback_points, over.must_points) == (8, 34, 42)
+    assert (over.unestimated_musts, over.exceeded, over.free_points) == (1, True, 0)
+    assert over.roadmap_reserved_points == 20
+    empty = capacity([], 40, 0.25)
+    assert (empty.must_points, empty.exceeded, empty.free_points) == (0, False, 40)
+    assert empty.roadmap_reserved_points == 10
+
+
+def test_the_roadmap_share_is_a_fraction():
+    with pytest.raises(ValueError):
+        capacity([], 40, 1.5)
+
+
+def test_position_backlog_scores_every_complete_item_and_ranks_those_kept():
+    kept = BacklogFacts(uuid4(), rice_of(100, 1, 1, 1), False, 1, 1, START)
+    better = BacklogFacts(uuid4(), rice_of(300, 1, 1, 1), False, 1, 1, START)
+    discarded = BacklogFacts(uuid4(), rice_of(900, 1, 1, 1), True, 1, 1, START)
+    incomplete = BacklogFacts(uuid4(), {"reach": {"value": 5}}, False, 1, 1, START)
+    positions = position_backlog([kept, better, discarded, incomplete])
+    assert positions[better.id] == BacklogPosition(300.0, 1)
+    assert positions[kept.id] == BacklogPosition(100.0, 2)
+    assert positions[discarded.id] == BacklogPosition(900.0, None)
+    assert positions[incomplete.id] == BacklogPosition(None, None)
+
+
+def rice_of(reach, impact, confidence, effort):
+    values = {"reach": reach, "impact": impact, "confidence": confidence, "effort": effort}
+    return {name: {"value": number} for name, number in values.items()}
 
 
 def test_whole_values_are_stored_as_integers():
