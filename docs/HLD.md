@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.3, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 0.4, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -324,7 +324,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-108 | Postgres with JSONB; no embeddings in this phase | agreed |
 | HLD-109 | React + Vite + TypeScript portal | proposed |
 | HLD-110 | One model, effort per agent, both from settings | agreed |
-| HLD-111 | English for engineering and these documents; French for the jury-facing material, a deck at the end; prompts in English, agent outputs in French | agreed |
+| HLD-111 | English for engineering and these documents; French for everything the PO sees (BRD-310); prompts in English, agent outputs in French | agreed |
 | HLD-112 | The PO has the last word; nothing leaves automatically | agreed |
 | HLD-113 | Data minimisation: references and derived data only; quotes scrubbed | agreed |
 | HLD-114 | Four PO-owned rulebooks injected into judgment calls | agreed |

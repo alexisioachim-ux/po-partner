@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.5, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
+Version 0.6, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -49,19 +49,19 @@ flowchart LR
 - Exposed to the host: `portal` only, on `127.0.0.1:8300` (free at inventory time; a sibling product already uses the same loopback pattern). `api` and `postgres` have no published ports.
 - Inside: `portal` → `api:8000`; `api` and `scheduler` → `postgres:5432`.
 - Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler` → Gmail IMAP (993), Jira and Airtable over HTTPS. Nothing inbound from the internet; no port opened on the home router.
-- Jury access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's existing Tailscale is an alternative path; it is not modified.
+- PoC reviewer access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's existing Tailscale is an alternative path; it is not modified.
 
 ## 4. Access control
 
 | Who | Reaches | How |
 | --- | --- | --- |
-| Jury | portal | tunnel with identity: Cloudflare Access, one-time code to the jury's email addresses (proposed); alternative Tailscale Funnel with a shared password |
+| PoC reviewers | portal | tunnel with identity: Cloudflare Access, one-time code to the reviewers' email addresses (proposed); alternative Tailscale Funnel with a shared password |
 | PO (you) | portal, admin screen | same path; admin behind a second password |
 | api, scheduler | Claude API | API key from the environment |
 | scheduler | Gmail, Jira, Airtable | tokens stored encrypted in the `settings` table, master key from the environment |
 | anyone | api, postgres | no path; not published, not tunnelled |
 
-No user accounts in this phase. The tunnel is switched off after the session. Containers run as non-root with pinned image versions.
+No user accounts in this phase. The tunnel is switched off after the PoC review. Containers run as non-root with pinned image versions.
 
 ## 5. Configuration and secrets
 
@@ -77,7 +77,7 @@ No user accounts in this phase. The tunnel is switched off after the session. Co
 - Startup order: postgres (healthcheck) → api, scheduler, portal. Restart policy `unless-stopped`.
 - Health: `api` exposes `/health`; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.
 - Logs: JSON to stdout, read with `docker compose logs`; no raw customer text in logs by rule.
-- Demo switch: `SCHEDULER_INTERVAL_SECONDS=15` for the session, 60 otherwise.
+- Demo switch: `SCHEDULER_INTERVAL_SECONDS=15` for the PoC review, 60 otherwise.
 
 ## 7. Observability
 
@@ -93,7 +93,7 @@ The same compose file moves to Railway (region Amsterdam) or an EU VM with only 
 
 The first version is a PoC on a single host. The following are deliberately not built and are listed so nobody assumes they exist:
 
-- Backups and restore of the database (manual `pg_dump` only if needed before the session).
+- Backups and restore of the database (manual `pg_dump` only if needed before the PoC review).
 - Database housekeeping: retention of `ai_call` and `scheduler_run` rows, archiving of old feedback, vacuum schedules.
 - Secret rotation, certificate management beyond what the tunnel provides.
 - Monitoring and alerting (uptime, disk, cost thresholds), log shipping, dashboards.
@@ -110,7 +110,7 @@ Each item has a known shape (the sibling products on the same host run most of t
 | ARC-101 | Three images, four processes: `backend` runs twice (api, scheduler); the scheduler is the only process running the timer | agreed |
 | ARC-102 | Home AI server first; same compose file for the next host | agreed |
 | ARC-103 | Only `portal` exposed, through an outbound-only tunnel; api and postgres never published | agreed |
-| ARC-104 | Jury access by identity (Cloudflare Access) rather than a shared password | proposed |
+| ARC-104 | PoC reviewer access by identity (Cloudflare Access) rather than a shared password | proposed |
 | ARC-105 | pgvector image from day one; embeddings off in this phase | agreed |
 | ARC-106 | No local model, no Ollama, no n8n in this phase; Claude API is the only AI | agreed |
 | ARC-107 | Memory limits per container to protect the other products on the host | proposed |
@@ -131,7 +131,7 @@ The register of this document: every infrastructure item and decision, where it 
 | ARC-003 | Memory limits per container | §2 | CLAUDE.md, development process |
 | ARC-004 | One private network; only `portal` published, on loopback | §3 | BRD-305 |
 | ARC-005 | Outbound only: Claude API, Gmail IMAP, Jira and Airtable over HTTPS | §3 | BRD-101, HLD-010, HLD-090 |
-| ARC-006 | Jury access through an outbound tunnel, with identity | §3, §4 | BRD-305 |
+| ARC-006 | PoC reviewer access through an outbound tunnel, with identity | §3, §4 | BRD-305 |
 | ARC-007 | Administration behind a second password | §4 | BRD-305 |
 | ARC-008 | Source tokens encrypted in `settings`, master key from the environment | §4, §5 | BRD-142, HLD-086 |
 | ARC-009 | Non-root containers, pinned image versions | §4 | BRD-304 |
@@ -151,7 +151,7 @@ The register of this document: every infrastructure item and decision, where it 
 | ARC-101 | Three images, four processes; one scheduler | HLD-012, HLD-107 |
 | ARC-102 | Home AI server first; same compose file next | BRD-801 |
 | ARC-103 | Only `portal` exposed, through an outbound tunnel | BRD-305 |
-| ARC-104 | Jury access by identity (proposed) | BRD-305 |
+| ARC-104 | PoC reviewer access by identity (proposed) | BRD-305 |
 | ARC-105 | pgvector image from day one, embeddings off | HLD-108 |
 | ARC-106 | No local model, no n8n; Claude API only | BRD-802 |
 | ARC-107 | Memory limits per container (proposed) | CLAUDE.md, development process |
