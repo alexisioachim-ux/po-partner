@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.6, 2026-11-19. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
+Version 0.7, 2026-11-19. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
 
 ## 1. How tests run
 
@@ -10,7 +10,7 @@ Two families. **Automatic tests** (`code/tests/automatic/`) are the build's and 
 
 Everything runs on the server, inside the `backend` image, never on the Mac (CLAUDE.md, development process). `code/scripts/deploy.sh` runs the default suite between the image build and `docker compose up`; a failing test stops the deploy. By hand in `/opt/po-partner`: `docker compose run --rm test` (default), `docker compose run --rm test pytest tests/automatic/live` (real Airtable base and five real Claude calls, about 2 minutes, about 30 US cents; `-s` prints usage and cost). Lint inside the image: `docker compose run --rm --no-deps test sh -c 'ruff check --no-cache backend tests && ruff format --check --no-cache backend tests'`.
 
-Current count: 256 automatic tests by default, about 6 s; 6 live tests on demand. The portal's 17 unit tests (Vitest) run in its image build, with its type-check and lint (M15): a failure stops the deploy at the build.
+Current count: 266 automatic tests by default, about 6 s; 7 live tests on demand (M16). The portal's 17 unit tests (Vitest) run in its image build, with its type-check and lint (M15): a failure stops the deploy at the build.
 
 ## 2. Unit tests (`tests/automatic/unit/`)
 
@@ -33,6 +33,7 @@ Current count: 256 automatic tests by default, about 6 s; 6 live tests on demand
 | TST-045 | `test_backlog_edits.py` (M15) | a value set is locked and keeps the agent's, even when set twice; a value given back takes the agent's again; nothing to give back, a value off its scale, an input set and given back at once are refused; a label set is locked and given back; status and roadmap target change, a target only on a roadmap item and never blank; the original is never changed; a set names each item once |
 | TST-046 | `test_decisions.py` (M15) | nothing to decide, no card; every cause its card in priority order; a stale timer is a card without errors; new themes share one card naming the most discussed; the list is cut at the maximum keeping the most urgent |
 | TST-047 | `portal/src/lib/*.test.ts`, Vitest (M15) | French numbers, scores, dollars (a cost under a cent never shown as nothing), percents, seconds, plurals; relative and absolute times; the reference sentence; the last visit absent on a first visit, read once per visit, absent when storage refuses; sparkline points; the staged set: values, give back, undo, trade-off applied or kept, counted |
+| TST-048 | `test_writer_schema.py` (M16) | the SDK's transform accepts the writer's schema and closes every object; a sample story validates; the six INVEST checks are all required; points are whole numbers |
 
 Known limits of the scrub (LLD-018), which no test checks because code cannot meet them: the name of a third person written in a quote (a model would be needed, BRD-705), a name written without its accents, a company behind a two-part suffix such as `co.uk`. The analyst is asked to write no names (LLD-017), and the evaluation set (TST-031) checks quotes for identity.
 
@@ -66,6 +67,8 @@ Known limits of the scrub (LLD-018), which no test checks because code cannot me
 | TST-056 | `test_api.py` (M13) | FastAPI's test client on the real app, the rolled-back session, a fake source, recorded answers | every read answers 200 with its shape, health `ok`; an item shows its why (values with reasons and locks, evidence by segment and plan, neighbours) and an unknown one is 404; an override answers with the locked item and its new score, 422 off scale, 404 unknown; a discard removes the rank; « analyse now » ingests then analyses; « prioritise now » estimates; both answer 409 while their lock is held; `/overview` and `/backlog` answer (M15) |
 | TST-057 | `test_api.py`, the portal's routes (M15) | as TST-056 | a simulation re-ranks at once, marks the item, and writes nothing; a refused edit is 422 and an unknown item 404, for the simulation and the save; saved edits lock together with the agent's value and can be given back, label included; the capacity splits the Must effort by origin against the reserved share; a trade-off is settled once every item it names is locked, « garder le plan » included, and its card shows on the overview until then; a move shows from a reference time and not after; a roadmap item is added once, 409 the second time, 422 for a blank title; the overview counts from the reference time, gathers highlights, names the sources, the workspace and today's cost; feedbacks filter by theme and themes carry their four weeks, their items and their bugs |
 | TST-061 | `live/test_prioritise_live.py` (on demand, by path) | the Claude API, compose Postgres, rolled back | the real backlog marked as never estimated, one batch through the service: outcome `ok`, every item estimated, none refused; every stored value on its scale with a reason (the PO's locks excepted), every MoSCoW label with one, every item scored and ranked; a recommendation; every trade-off has a summary and each change names a real item with a label (M15); prints usage, cost per item and the trade-offs (BRD-002) |
+| TST-058 | `test_writer_agent.py` (M16) | the real SDK on a recorded answer; compose Postgres, rolled back, for the seeded settings | the system blocks are the prompt, the product context and the story standards, cached on the last; the user content holds the rules and the item without id or identity, no previous version and no instruction; a regeneration sends both; the answer is a typed story and its row names the writer; the shipped defaults are valid and priced, the sizes cover the whole effort scale smallest first, the split sizes are sizes, the criteria range is sound; the seeded settings and the two rulebooks load |
+| TST-062 | `live/test_writer_live.py` (on demand, by path) | the Claude API, compose Postgres (read only) | the first item of the starting backlog, without estimate or evidence, gets a story; regenerated with that story and « Découpe en deux »: both `ok`, criteria within the range, points on the scale with a reason, two slices in the second story's split suggestion; prints shape, usage, latency and cost, never content (BRD-122, BRD-124, BRD-302) |
 
 Not tested, stated: two writers of the backlog wait for each other instead of deadlocking. It holds by design, since each locks every feature in id order first (LLD-022), and a test would need two committed transactions on the product database.
 
@@ -136,6 +139,10 @@ TST-031, moved to the dataset part (owner's decision, 2026-11-19): analyst and a
 | TST-115 | M15 | found on screen and fixed in the module: batch refs « (F05) » in the highlights (a prompt line and a guardrail; the call already stored this week keeps them), one card per new theme crowding « À décider » (now one card for all), the sub-line wording, the panel scrolling away (now sticky), the backlog counting moves from the beginning without a last visit (now Monday, like the dashboard) | ok |
 | TST-115 | M15 | tailnet access (ARC-111): `PORTAL_TAILNET_ADDRESS` appended to the server `.env` (mode 600 kept, only that line differs); `compose.yaml` copied alone and `portal` recreated alone; it listens on `100.111.244.102:8300` and `127.0.0.1:8300`; from the Mac without SSH forward `/` and `/api/health` answer 200 by address and by `sceaux-ai-srv`; the LAN address `192.168.25.110:8300` gives no answer | ok |
 | TST-115 | M15 | owner: save, a trade-off applied and kept, a roadmap item added, from the screens (each covered by TST-057); the empty, error and stale states forced once each; the roadmap targets proposed in the starting backlog | pending |
+| TST-116 | M16 | first deploy with the writer: `266 passed` (the portal's 256 and the writer's 10); ruff clean on the new files; `rulebook.story-standards` and the writer's keys seeded on the existing volume, nothing else touched | ok |
+| TST-116 | M16 | live writer (TST-062) at effort `medium`: 32.0 s and 2 995 output tokens for the first story (0.088 USD, cache written), 18.3 s for « Découpe en deux » (0.060 USD): over BRD-302's 10 to 20 s, so `agent.writer` set to `low` on the server through `write_setting` (version 2) and in the defaults, the owner's rule. At `low`: 17.4 s, 1 816 tokens, 0.039 USD, then 12.8 s, 0.046 USD; same shape (6 criteria, 13 points, 4 slices for the XL story, 2 on the instruction) | ok |
+| TST-116 | M16 | second deploy, so the server's defaults match: `266 passed`; it also carried another session's `compose.yaml` change in progress (the portal on the tailnet, TST-115), which the server's `.env` already served: all four services up | ok |
+| TST-116 | M16 | owner: the rulebook `story-standards.md` (format, reference stories and their points, split and bug rules) | pending |
 | TST-113 | M13 | `deploy.sh`: `226 passed` on the first run; ruff clean. Live prioritizer on the real backlog, rolled back: 10 estimated, 0 refused, 0 corrections, 5,730 output tokens (573 per item), 0.147124 USD (0.0147 per item), 50.8 s; the backlog unchanged afterwards | ok |
 
 ## Traceability
@@ -162,6 +169,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-045 | `unit/test_backlog_edits.py` | §2 | LLD-011, LLD-025 |
 | TST-046 | `unit/test_decisions.py` | §2 | LLD-024 |
 | TST-047 | `portal/src/lib/*.test.ts` | §2 | LLD-026 |
+| TST-048 | `unit/test_writer_schema.py` | §2 | LLD-027 |
 | TST-011 | `contract/test_postgres.py` | §3 | LLD-005 |
 | TST-012 | `contract/test_scheduler_main.py` | §3 | LLD-006, LLD-011 |
 | TST-013 | `contract/test_schema.py` | §3 | LLD-005, LLD-012 |
@@ -184,6 +192,8 @@ The register of this document: every test and check, where it is described, and 
 | TST-056 | `contract/test_api.py` | §3 | LLD-011, LLD-015, LLD-023 |
 | TST-057 | `contract/test_api.py`, the portal's routes | §3 | LLD-011, LLD-012, LLD-013, LLD-020, LLD-022, LLD-023, LLD-024, LLD-025 |
 | TST-061 | `live/test_prioritise_live.py` | §3 | LLD-021, LLD-022 |
+| TST-058 | `contract/test_writer_agent.py` | §3 | LLD-013, LLD-016, LLD-027 |
+| TST-062 | `live/test_writer_live.py` | §3 | LLD-027 |
 | TST-031 | analyst eval (pending, dataset part) | §4 | BRD-004, LLD-017, LLD-018 |
 | TST-100 | hand checks of M0 | §6 | LLD-008, LLD-009, ARC-002 |
 | TST-101 | hand checks of M1 | §6 | LLD-001, LLD-002, LLD-004, LLD-006, LLD-007, LLD-009, LLD-010 |
@@ -201,6 +211,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-113 | hand checks of M13 | §6 | LLD-021, LLD-022 |
 | TST-114 | hand checks of M14 | §6 | LLD-008, LLD-019, LLD-022, LLD-023 |
 | TST-115 | hand checks of M15 | §6 | LLD-008, LLD-009, LLD-012, LLD-018, LLD-021, LLD-024, LLD-025, LLD-026 |
+| TST-116 | hand checks of M16 | §6 | LLD-009, LLD-013, LLD-027 |
 
 ### Acceptance checks and objective measures
 

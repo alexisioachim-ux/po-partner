@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.6, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 0.7, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -31,10 +31,10 @@ Version 0.6, 2026-11-19. Scope: modules, functions, schemas, configuration, erro
 | `api` | `backend/api/__main__.py`, `app.py`, `dependencies.py`, `routes_read.py`, `routes_command.py` | M12; M15 the portal's routes |
 | `scheduler` | `backend/scheduler/__main__.py`, `loop.py` | M1 plumbing check; M8 loop |
 | `services` | `backend/services/ingest.py`, `analyse.py`, `backlog.py`, `prioritise.py`, `ranking.py`, `override.py` | M4 ingest; M7 analyse; M9 starting backlog; M11 prioritise, ranking, override |
-| `agents` | `backend/agents/runtime.py`, `analyst/`, `prioritizer/` | M5 runtime; M6 analyst, M10 prioritizer (`prompt.md`, `schema.py`, `agent.py` each) |
+| `agents` | `backend/agents/runtime.py`, `analyst/`, `prioritizer/`, `writer/` | M5 runtime; M6 analyst, M10 prioritizer, M16 writer (`prompt.md`, `schema.py`, `agent.py` each) |
 | `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py`, `scoring.py`, `estimate_guardrails.py`, `backlog_edits.py`, `decisions.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds; M15 origins, decision kinds); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends; M10, M11 scoring and the estimate guardrails; M15 the PO's edits and « À décider » |
 | `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py`, `scheduler_queries.py`, `feature_queries.py`, `locks.py`, `read_models.py`, `overview_read_model.py`, `backlog_read_model.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries; M8 scheduler queries; M11 feature queries and the advisory locks; M12 read models; M15 the dashboard's and the backlog's read models; queries per module |
-| defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; M9: `starting_backlog.json`; M10: `rulebooks/judgement-rules.md`; seeded into `settings` at start, the backlog loaded by the scheduler |
+| defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; M9: `starting_backlog.json`; M10: `rulebooks/judgement-rules.md`; M16: `rulebooks/story-standards.md`; seeded into `settings` at start, the backlog loaded by the scheduler |
 | `sources` | `backend/sources/source_item.py`, `airtable.py`, `connectors.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector; M12: `connectors_from(config)`, shared by both processes |
 
 Each layer's `__init__.py` states what the layer owns and what it never does (HLD-013).
@@ -170,6 +170,11 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `portal.stale_after_runs` | 3: missed scheduler intervals before « À jour » turns « En retard » and « À décider » says so | overview (M15) |
 | `portal.max_decision_cards` | 5: the most cards « À décider » shows | overview (M15) |
 | `portal.workspace` | `{"product": "Taskflow", "po_name": "Camille"}`: the names the portal greets | overview (M15) |
+| `agent.writer` | `claude-opus-5-5`, `low` (`medium` measured at 32 s for a first story, over BRD-302; `low` 13 to 17 s, §27), 16 000, `claude-opus-5` | writer (M16) |
+| `stories.criteria_range` | `{"min": 3, "max": 6}`: acceptance criteria per story (BRD-121) | writer (M16), story guardrails (M17) |
+| `stories.size_by_points` | `{"XS": 1, "S": 3, "M": 5, "L": 8, "XL": 21}`: each T-shirt size with the most points it holds, smallest first, on the effort scale | writer (M16), size (M17) |
+| `stories.split_sizes` | `["L", "XL"]`: sizes whose story needs a split suggestion (BRD-123) | writer (M16), story guardrails (M17) |
+| `rulebook.story-standards` | format, criteria rules, INVEST, what drives points, five reference stories with their points (invented, none from the starting backlog or the dataset), split rules, definition of ready, bug stories; no number a setting holds; French | writer (M16) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
 
@@ -557,6 +562,33 @@ List routes take `limit` (default 100, at most 500). Commands are synchronous: a
 - `styles.css`: the mockup's stylesheet, tokens as CSS variables, system fonts (no font request leaves the browser).
 - Image (`portal/Dockerfile`): `node:20-alpine` runs `npm ci` and `npm run check && npm run build`; `nginx:1.27-alpine` serves `dist/` as user `nginx` on 8080 with `nginx.conf` (pid and temp files in `/tmp`, `/api/` to `http://api:8000/` with a 180 s read timeout and no buffering, hashed assets cached a year, `index.html` not cached, every other path to `index.html`). Compose `portal`: `127.0.0.1:8300:8080` and `${PORTAL_TAILNET_ADDRESS:?}:8300:8080` (the server's Tailscale address, from `.env`; compose fails loudly without it), 64 MiB, healthcheck with `wget`, after `api`. From the owner's devices: `http://sceaux-ai-srv:8300` (MagicDNS) or the address itself.
 
+## 27. Writer agent (`backend/agents/writer/`, M16)
+
+Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `agent.py`. The writer writes one story and nothing else; which item gets one, the checks and the storage belong to the write_story service (M17).
+
+### Input (`agent.py`)
+
+- `StoryRules` (frozen), the PO's numbers, read from the settings by the caller: `points_scale` (`scoring.scales.effort`, as whole numbers), `size_by_points`, `split_sizes`, `criteria_min`, `criteria_max` (§13). No number lives in the prompt or the rulebook (CLAUDE.md rule 3).
+- `WriterItem` (frozen): `kind`, `title`, `description`, `status`, `theme`, `theme_trend`, `rice` (`RiceInput(value, rationale)` per input already estimated), `moscow`, `moscow_rationale`, `risks`, `dependencies`, `evidence` (`EvidenceSummary` of the prioritizer, §21, imported as it is; the counting moves to the domain in M17). No id and no identity reach the writer.
+- `write_story_draft(client, settings, rulebooks, rules, item, previous_version=None, instruction=None) -> AgentResult[StoryDraft]` calls `call_agent` (LLD-016). One item, so no ref map.
+- System blocks: the prompt, `rulebook.product-context`, `rulebook.story-standards` (`WRITER_RULEBOOKS`, HLD-124), cached on the last.
+- User content: one JSON object, `ensure_ascii=False`: `rules` (`points_scale`, `size_by_points`, `split_sizes`, `criteria` min and max), `item`, `previous_version` (the stored story, or null), `instruction` (the PO's text, or null). The prompt reads quotes as data; the instruction shapes the content, never the format or the rules, and a split it asks for comes back in `split_suggestion` (HLD-121).
+
+### Output (`schema.py`)
+
+| Model | Fields |
+| --- | --- |
+| `StoryDraft` | `title`, `as_a`, `i_want`, `so_that`, `acceptance_criteria`, `points` (whole number), `points_rationale` (names the reference story it compares with, BRD-122), `assumptions`, `open_questions`, `invest`, `split_suggestion` |
+| `Criterion` | `given`, `when`, `then` |
+| `InvestReview` | `independent`, `negotiable`, `valuable`, `estimable`, `small`, `testable`, each an `InvestCheck` (`passed`, `note`) |
+| `SplitItem` | `title`, `summary` |
+
+Text fields are French. No closed list and no count: the criteria range, the points on the scale, blank texts and the split of big stories are the M17 guardrails, since the API ignores list and string limits. The T-shirt size is not asked; code derives it from the points (HLD-122).
+
+### Defaults and measures
+
+`agent.writer`, the three `stories.*` keys of the writer and `rulebook.story-standards` (§13). Live, on the first item of the starting backlog without estimate or evidence (TST-062): at effort `medium` the first story took 32.0 s, 2 995 output tokens, 0.088 USD (cache written), its regeneration « Découpe en deux » 18.3 s, 0.060 USD; at effort `low` 17.4 s, 1 816 tokens, 0.039 USD, then 12.8 s, 0.046 USD, with the same shape (6 criteria, 13 points, 4 slices for an XL story, 2 slices on the instruction). Hence `low` by default, the owner's rule for BRD-302.
+
 ## Traceability
 
 The register of this document: every section, the HLD and ARC items it builds, and the module that built it. The TEST_BOOK names the tests that verify each item (TEST_BOOK Traceability).
@@ -589,9 +621,10 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-024 | Overview: reference time, figures, highlights, scheduler state, « À décider » | M15 | HLD-070, HLD-075, HLD-079 |
 | LLD-025 | Backlog: edits, the backlog read model and its simulation | M15 | HLD-037, HLD-071, HLD-077, HLD-078 |
 | LLD-026 | Portal: project, client, screens, image, nginx | M15 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
+| LLD-027 | Writer agent: input, schema, defaults | M16 | HLD-003, HLD-022, HLD-083, HLD-102, HLD-103, HLD-111, HLD-114, HLD-121, HLD-122, HLD-124 |
 
 ### Gaps
 
-- Not built yet, by the part planned for it. HLD-003 is met for the analyst and the prioritizer (LLD-017, LLD-021) and waits for the writer and the assistant. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). Portal, next step: HLD-072 to HLD-076 (User stories, Admin, drawer, Suivi IA panel, Feedbacks; HLD-075 built in part: the refresh and today's cost), HLD-034 (the feedback's link: shown in the dashboard's theme panel, the list comes with Feedbacks), HLD-085, HLD-086, ARC-006, ARC-007, ARC-008, ARC-104.
+- Not built yet, by the part planned for it. HLD-003 is met for the analyst, the prioritizer and the writer (LLD-017, LLD-021, LLD-027) and waits for the assistant. Writer, M17: the story service, its checks and storage (HLD-022 in part, HLD-033, HLD-036, HLD-055, HLD-116, HLD-122 for the size, HLD-123 for the refusal). Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). Portal, next step: HLD-072 to HLD-076 (User stories, Admin, drawer, Suivi IA panel, Feedbacks; HLD-075 built in part: the refresh and today's cost), HLD-034 (the feedback's link: shown in the dashboard's theme panel, the list comes with Feedbacks), HLD-085, HLD-086, ARC-006, ARC-007, ARC-008, ARC-104.
 - Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
 - Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.

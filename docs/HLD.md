@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.7, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 0.8, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -162,7 +162,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | analyst | A | a batch of feedbacks (the batch size is a setting), never their author or email; theme vocabulary, existing feature titles, product context, analysis rules | per feedback: summary, sentiment, urgency, language, themes, requests with short quotes; across the batch: candidates of kind feature or bug, linked to an existing feature when it is the same thing; highlights | decide; dedup against the database; judge trends (code counts them, §7.6) |
 | prioritizer | A | changed candidates with evidence, their origin and roadmap target, locked overrides and MoSCoW labels, the points reserved for the roadmap, judgement rules, product context | RICE inputs with a rationale each, MoSCoW with rationale, risks, dependencies, recommendation, trade-offs each with the MoSCoW changes that would settle it | compute scores or ranks; move a locked field; propose a change to a locked label |
-| writer | A | one feature with evidence, story standards, optional PO instruction | story, acceptance criteria, complexity with rationale, assumptions, open questions, INVEST, split suggestion | choose which feature gets a story |
+| writer | A | one item with its estimates and evidence, the points scale and the story rules, the previous version and the PO's instruction when there are; product context, story standards | one story: narrative, acceptance criteria, points with a rationale against a reference story, assumptions, open questions, INVEST, split suggestion (where a split the PO asks for comes back, HLD-121) | choose which feature gets a story; give the T-shirt size (code derives it, HLD-122) |
 | assistant | B | the PO's question, conversation, judgement rules | streamed answer; tool calls to read data or send a command | produce product data |
 
 Model and effort per agent are settings, not code. One structured call per specialist; the assistant runs a tool loop. No agent calls another agent.
@@ -314,7 +314,7 @@ What the PO configures, apart from what the PO does with the product.
 | Rulebook | Used by | Contains |
 | --- | --- | --- |
 | product-context | all four agents | goals of the quarter, personas, segments, constraints, the product; the sprint capacity is a setting beside it, so code and the agents read one number |
-| judgement-rules | prioritizer, assistant, writer | RICE scales and anchors, MoSCoW, evidence rules, tie-breakers, explanation rules |
+| judgement-rules | prioritizer, assistant (not the writer, HLD-124) | RICE scales and anchors, MoSCoW, evidence rules, tie-breakers, explanation rules |
 | analysis-rules | analyst | theme vocabulary and naming, request vs bug vs praise vs question, urgency, trend meaning |
 | story-standards | writer | story format, criteria rules, INVEST, complexity anchors, split rules, definition of ready |
 
@@ -361,6 +361,10 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-118 | Synthetic dataset with planted traps, reviewed by hand; traps test behaviour and are never referenced by a prompt or a rule | agreed |
 | HLD-119 | Pseudonymous customer key: HMAC-SHA256 of the email, else of the author name, else of the item's reference (an anonymous submission counts as one separate customer), keyed by `PSEUDONYM_SECRET` from the environment; neither email nor name stored. Limit accepted: two people with the same name and no email become one customer | agreed |
 | HLD-120 | A request declined by Claude's safety classifiers falls back server-side to a model named per agent in settings and priced in the price table, so every call keeps an exact cost; alternatives: Anthropic's per-category routing (the model it picks may be unpriced), no fallback (the same batch would be declined at every run) | agreed |
+| HLD-121 | One story per version; a split the PO asks for (« découpe en deux ») comes back as slices in that story's split suggestion, as the design session had it; alternatives: two complete stories in one version, each slice a new backlog item (touches ranking and evidence) | agreed |
+| HLD-122 | The writer gives story points on the RICE effort scale, the unit of the sprint capacity; code derives the T-shirt size from a PO setting, so size and points never disagree; alternative: both from the writer | agreed |
+| HLD-123 | A story that breaks a story rule is refused whole, the broken rules named and the call kept; never repaired in silence | agreed |
+| HLD-124 | The writer reads the product context and the story standards only; the points scale and the item's effort rationale travel with the item, so the judgement rules are not sent | agreed |
 
 ## Traceability
 
@@ -454,9 +458,13 @@ The register of this document: every design item and decision, where it is descr
 | HLD-118 | Synthetic dataset with planted traps | BRD-401, BRD-403, BRD-405 |
 | HLD-119 | Pseudonymous customer key | BRD-207, BRD-208 |
 | HLD-120 | Server-side fallback on a declined request | BRD-303, BRD-306 |
+| HLD-121 | A split comes back as slices of the one story | BRD-123, BRD-124 |
+| HLD-122 | Points from the writer, size from code | BRD-122, BRD-204 |
+| HLD-123 | A story breaking a rule is refused whole | BRD-121, BRD-123, BRD-309 |
+| HLD-124 | Writer's rulebooks: product context and story standards | BRD-140 |
 
 ### Gaps
 
-- Not designed yet: BRD-127 (story edited in place), BRD-128 (drift flag); in part: BRD-132 (the sprint proposal itself). BRD-109 is designed (HLD-076) and built with the Feedbacks screen, next step.
+- Dropped for this phase in the BRD (owner, 2026-11-19), so not designed: BRD-127 (story edited in place), BRD-128 (drift flag). Not designed yet, in part: BRD-132 (the sprint proposal itself). BRD-109 is designed (HLD-076) and built with the Feedbacks screen, next step.
 - Infrastructure only: BRD-305 (ARCHITECTURE Traceability).
 - Verified, not designed: BRD-406 (TEST_BOOK).

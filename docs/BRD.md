@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.7, 2026-11-19. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 0.8, 2026-11-19. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -146,8 +146,8 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-124 | Regenerate with a free-text instruction from the PO ("découpe en deux", "mobile seulement"); every version is kept | Must | BRD-013 | agreed |
 | BRD-125 | Copy a story as Markdown, ready to paste into Jira or Linear | Must | BRD-013 | agreed |
 | BRD-126 | Stories are drafted on their own for Must items that have none, behind a switch the PO controls | Should | BRD-013, owner | agreed |
-| BRD-127 | The PO edits a story in place | Could | BRD-013 | proposed |
-| BRD-128 | A story's points that drift more than one size from the RICE effort are flagged | Could | C9 | proposed |
+| BRD-127 | The PO edits a story in place | Could | BRD-013 | dropped for this phase (owner, 2026-11-19, BRD-703): an instruction plus the kept versions cover it |
+| BRD-128 | A story's points that drift more than one size from the RICE effort are flagged | Could | C9 | dropped for this phase (owner, 2026-11-19): first Could cut, nothing depends on it |
 
 ### 6.4 The assistant
 
@@ -283,7 +283,7 @@ Two more hypotheses of the design session (one capable model with structured out
 | --- | --- | --- |
 | BRD-701 | Answered 2026-11-19 by the owner: each synthetic item carries its original date. Moved into BRD-404 | BRD-104, BRD-404, BRD-501 |
 | BRD-702 | Answered 2026-11-19 by the owner: the starting backlog of about 10 items is in scope. Moved into BRD-404 | BRD-105, BRD-404 |
-| BRD-703 | Editing a story in place (BRD-127): this phase, or read-only plus copy as Markdown? | BRD-127 |
+| BRD-703 | Answered 2026-11-19 by the owner: not in this phase; read-only, regenerated with an instruction, copied as Markdown. Moved into BRD-127 | BRD-127 |
 | BRD-704 | Confirm or change the proposed targets: BRD-001, BRD-003, BRD-004, BRD-301, BRD-303 | §4, §8 |
 | BRD-705 | The cherry on the cake, decided last: privacy gate (an EU-hosted model scrubs text before Claude sees it), what-if prioritisation, or push to Jira with approval | §5.3 |
 
@@ -340,3 +340,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 0.5 | 2026-11-19 | Owner's correction: the BRD speaks about PO Partner only. Removed whatever concerned how the PoC itself is judged or presented, not the product (§1.1, §2, §5, §8 to §11, Traceability); the people shown the PoC are the PoC reviewers, in the PoC review (§2, glossary) |
 | 0.6 | 2026-11-19 | Owner's decision on the retry rule (M7): BRD-306 now says that one problem feedback never holds back the others, and that a feedback still not analysed after a few attempts is shown as not analysed, with its link |
 | 0.7 | 2026-11-19 | Owner's changes to the portal, confirmed when the first screens were built (M15): four workflow screens (§5.1, BRD-308), the inbox's filters on the Feedbacks screen (BRD-109); new §6.6 with BRD-160 to BRD-165 agreed and BRD-166 proposed; Transparency becomes §6.7 |
+| 0.8 | 2026-11-19 | Owner's decisions on the writer plan: BRD-703 answered, BRD-127 (edit in place) and BRD-128 (drift flag) dropped for this phase |
