@@ -1,5 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""Scoring in code: the scales, the published formula, the rank and its ties, capacity."""
+"""Scoring in code: the scales, the formula, the rank and its ties, the next sprint (M18)."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -11,15 +11,17 @@ from backend.domain.enumerations import FeatureOrigin
 from backend.domain.scoring import (
     BacklogFacts,
     BacklogPosition,
-    MustItem,
     RankingEntry,
     RiceScales,
+    SprintCandidate,
     capacity,
+    feedback_budget,
     is_on_scale,
     position_backlog,
     rank,
     rice_score,
     rice_values,
+    sprint_lines,
     stored_value,
 )
 
@@ -74,20 +76,54 @@ def test_rank_by_score_then_customers_then_feedbacks_then_the_older():
     assert [ranks[entry.id] for entry in ordered] == [1, 2, 3, 4, 5]
 
 
-def test_capacity_sums_the_must_effort_by_origin_and_counts_the_unestimated():
-    musts = [
-        MustItem(8, FeatureOrigin.ROADMAP),
-        MustItem(13, FeatureOrigin.FEEDBACK),
-        MustItem(None, FeatureOrigin.FEEDBACK),
-        MustItem(21, FeatureOrigin.FEEDBACK),
+def roadmap(points, committed=True, closed=False):
+    return SprintCandidate(uuid4(), FeatureOrigin.ROADMAP, points, committed, False, None, closed)
+
+
+def request(points, rank_, must=True, closed=False):
+    return SprintCandidate(uuid4(), FeatureOrigin.FEEDBACK, points, False, must, rank_, closed)
+
+
+def test_the_sprint_takes_the_committed_roadmap_then_the_must_requests_by_rank():
+    sso, planned = roadmap(8), roadmap(13, committed=False)
+    second, first, should = request(5, 2), request(3, 1), request(2, 3, must=False)
+    lines = sprint_lines([second, planned, sso, should, first], 40)
+    assert [line.id for line in lines] == [sso.id, first.id, second.id]
+    assert all(line.fits for line in lines)
+
+
+def test_the_cut_line_falls_at_the_first_line_over_the_capacity_and_stays():
+    committed, big, small = roadmap(21), request(21, 1), request(1, 2)
+    lines = sprint_lines([committed, big, small], 40)
+    assert [line.fits for line in lines] == [True, False, False]  # small would fit, after the cut
+
+
+def test_closed_items_leave_the_sprint_and_lines_without_points_take_none():
+    delivered, discarded = roadmap(8, closed=True), request(5, 1, closed=True)
+    unsized, sized = roadmap(None), request(40, 2)
+    lines = sprint_lines([delivered, discarded, unsized, sized], 40)
+    assert [(line.id, line.points, line.fits) for line in lines] == [
+        (unsized.id, None, True),
+        (sized.id, 40, True),
     ]
-    over = capacity(musts, 40, 0.5)
-    assert (over.roadmap_points, over.feedback_points, over.must_points) == (8, 34, 42)
-    assert (over.unestimated_musts, over.exceeded, over.free_points) == (1, True, 0)
-    assert over.roadmap_reserved_points == 20
+
+
+def test_capacity_is_checked_on_the_total_and_the_share_is_only_shown():
+    lines = sprint_lines([roadmap(30), request(13, 1), request(None, 2)], 40)
+    over = capacity(lines, 40, 0.5)
+    assert (over.roadmap_points, over.feedback_points, over.sprint_points) == (30, 13, 43)
+    assert (over.lines_without_points, over.exceeded, over.free_points) == (1, True, 0)
+    assert over.roadmap_share_points == 20  # beyond its share, the roadmap is not flagged
+    within = capacity(sprint_lines([roadmap(30), request(8, 1)], 40), 40, 0.5)
+    assert (within.sprint_points, within.exceeded, within.free_points) == (38, False, 2)
     empty = capacity([], 40, 0.25)
-    assert (empty.must_points, empty.exceeded, empty.free_points) == (0, False, 40)
-    assert empty.roadmap_reserved_points == 10
+    assert (empty.sprint_points, empty.exceeded, empty.free_points) == (0, False, 40)
+    assert empty.roadmap_share_points == 10
+
+
+def test_the_feedback_budget_is_the_capacity_less_the_committed_roadmap():
+    assert feedback_budget(sprint_lines([roadmap(16), roadmap(5, committed=False)], 40), 40) == 24
+    assert feedback_budget(sprint_lines([roadmap(21), roadmap(21)], 40), 40) == 0
 
 
 def test_the_roadmap_share_is_a_fraction():
@@ -95,16 +131,18 @@ def test_the_roadmap_share_is_a_fraction():
         capacity([], 40, 1.5)
 
 
-def test_position_backlog_scores_every_complete_item_and_ranks_those_kept():
-    kept = BacklogFacts(uuid4(), rice_of(100, 1, 1, 1), False, 1, 1, START)
-    better = BacklogFacts(uuid4(), rice_of(300, 1, 1, 1), False, 1, 1, START)
-    discarded = BacklogFacts(uuid4(), rice_of(900, 1, 1, 1), True, 1, 1, START)
-    incomplete = BacklogFacts(uuid4(), {"reach": {"value": 5}}, False, 1, 1, START)
-    positions = position_backlog([kept, better, discarded, incomplete])
+def test_position_backlog_scores_every_complete_item_and_ranks_the_open_requests():
+    kept = BacklogFacts(uuid4(), rice_of(100, 1, 1, 1), True, 1, 1, START)
+    better = BacklogFacts(uuid4(), rice_of(300, 1, 1, 1), True, 1, 1, START)
+    closed = BacklogFacts(uuid4(), rice_of(900, 1, 1, 1), False, 1, 1, START)
+    incomplete = BacklogFacts(uuid4(), {"reach": {"value": 5}}, True, 1, 1, START)
+    roadmap_points = BacklogFacts(uuid4(), {"effort": {"value": 8}}, False, 0, 0, START)
+    positions = position_backlog([kept, better, closed, incomplete, roadmap_points])
     assert positions[better.id] == BacklogPosition(300.0, 1)
     assert positions[kept.id] == BacklogPosition(100.0, 2)
-    assert positions[discarded.id] == BacklogPosition(900.0, None)
+    assert positions[closed.id] == BacklogPosition(900.0, None)  # keeps its score, unranked
     assert positions[incomplete.id] == BacklogPosition(None, None)
+    assert positions[roadmap_points.id] == BacklogPosition(None, None)
 
 
 def rice_of(reach, impact, confidence, effort):

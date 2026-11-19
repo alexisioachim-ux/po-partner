@@ -7,7 +7,7 @@ import {
   countChanges,
   discard,
   giveBack,
-  keepPlan,
+  keepAsIs,
   setStatus,
   setValue,
 } from "./edits";
@@ -49,7 +49,7 @@ describe("staged edits", () => {
       { feature_id: B, moscow: "should" },
     ]);
     const current = { [A]: "should", [B]: "must" } as const;
-    expect(asList(keepPlan({}, changes, (id) => current[id as keyof typeof current]))).toEqual([
+    expect(asList(keepAsIs({}, changes, (id) => current[id as keyof typeof current]))).toEqual([
       { feature_id: A, moscow: "should" },
       { feature_id: B, moscow: "must" },
     ]);

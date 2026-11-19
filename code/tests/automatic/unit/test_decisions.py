@@ -76,6 +76,6 @@ def test_the_list_is_cut_at_the_maximum_keeping_the_most_urgent():
     )
     assert [card.kind for card in cards] == [
         DecisionKind.SCHEDULER_FAILING,
-        DecisionKind.PLAN_OR_FEEDBACK,
+        DecisionKind.TRADE_OFF,
         DecisionKind.CAPACITY_EXCEEDED,
     ]

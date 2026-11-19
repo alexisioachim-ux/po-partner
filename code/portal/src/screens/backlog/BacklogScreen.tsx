@@ -1,7 +1,8 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// Backlog (HLD-071, BRD-162 to BRD-166): roadmap and customer feedback under one score. Every edit is
-// staged and simulated at once (ranking and capacity from POST /backlog/simulation), then saved together
-// with « Enregistrer »; nothing is stored before. « Pourquoi ? » is a side panel, closed by default.
+// Backlog (HLD-071, BRD-162 to BRD-168): customer requests ranked by the AI's estimates, the roadmap
+// decided by the PO, and the next sprint with its budget and cut line. Every edit is staged and simulated
+// at once (ranking and sprint from POST /backlog/simulation), then saved together with « Enregistrer »;
+// nothing is stored before. The side panel (« Pourquoi ? », or the roadmap item's) is closed by default.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -19,7 +20,7 @@ import {
   countChanges,
   discard,
   giveBack,
-  keepPlan,
+  keepAsIs,
   setStatus,
   setValue,
   stage,
@@ -146,7 +147,9 @@ export function BacklogScreen() {
         <div className="head">
           <div>
             <h1 className="h1">Backlog</h1>
-            <p className="sub">Roadmap et retours clients, au même score. Ouvrez un élément pour voir pourquoi et l'ajuster.</p>
+            <p className="sub">
+              La roadmap, décidée par vous ; les retours clients, classés par l'IA. Ouvrez un élément pour l'ajuster.
+            </p>
           </div>
           <div className="row">
             <Legend open={legend} toggle={() => setLegend(!legend)} />
@@ -167,7 +170,7 @@ export function BacklogScreen() {
           </div>
         </div>
 
-        {adding && <RoadmapItemForm onDone={() => setAdding(false)} />}
+        {adding && <RoadmapItemForm scales={storedView.scales} onDone={() => setAdding(false)} />}
 
         <SprintCard
           view={view}
@@ -176,7 +179,7 @@ export function BacklogScreen() {
           onApply={(proposed) => void restage(applyTradeOff(edits, proposed), plainRefusal)}
           onKeep={(proposed) =>
             void restage(
-              keepPlan(edits, proposed, (id) => storedView.items.find((row) => row.id === id)?.moscow ?? null),
+              keepAsIs(edits, proposed, (id) => storedView.items.find((row) => row.id === id)?.moscow ?? null),
               plainRefusal,
             )
           }
@@ -188,7 +191,7 @@ export function BacklogScreen() {
           <div className="savebar" role="region" aria-label="Modifications non enregistrées">
             <span className="t">
               <strong>{plural(changes, "modification non enregistrée", "modifications non enregistrées")}</strong> · classement et
-              capacité recalculés en simulation. Rien n'est enregistré tant que vous ne validez pas.
+              sprint recalculés en simulation. Rien n'est enregistré tant que vous ne validez pas.
             </span>
             <button className="btn btn-sm btn-ghost-dark" type="button" onClick={cancelAll} disabled={save.isPending}>
               Annuler

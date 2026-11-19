@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlmodel import Session, col, select
 
-from backend.domain.enumerations import FeatureStatus, FeedbackStatus, Source
+from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, FeedbackStatus, Source
 from backend.repository.tables import Feature, Feedback, FeedbackTheme, Theme
 
 
@@ -40,10 +40,17 @@ def all_themes(session: Session) -> list[Theme]:
 
 
 def open_features(session: Session) -> list[Feature]:
-    """The features not discarded, oldest first: the ones a candidate may join."""
+    """The open customer requests, oldest first: the ones a candidate may join.
+
+    Never a roadmap item (HLD-125): a request about it becomes its own item, beside
+    it. Never a closed one: a request about a delivered feature is a new item.
+    """
     query = (
         select(Feature)
-        .where(Feature.status != FeatureStatus.DISCARDED)
+        .where(
+            Feature.origin == FeatureOrigin.FEEDBACK,
+            col(Feature.status).not_in(CLOSED_STATUSES),
+        )
         .order_by(Feature.created_at, Feature.id)
     )
     return list(session.exec(query).all())

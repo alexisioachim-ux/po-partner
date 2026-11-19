@@ -18,6 +18,7 @@ from sqlmodel import Session, col, func, select
 from backend.domain.enumerations import (
     AiCallOutcome,
     FeatureKind,
+    FeatureOrigin,
     FeatureStatus,
     FeedbackStatus,
     Source,
@@ -251,6 +252,33 @@ def test_a_candidate_joins_the_existing_feature_it_names(analyse_session):
     assert existing.evidence_count == 2
     assert existing.evidence_changed_at is not None
     assert evidence_of(session, existing.id) == {ids[1]: "une fonction témoin"}
+
+
+def test_the_analyst_never_sees_the_roadmap_nor_a_closed_item(analyse_session):
+    """HLD-125: a request about a roadmap item becomes its own item, beside it."""
+    session = analyse_session
+    plan = Feature(
+        title="Feuille de route témoin",
+        origin=FeatureOrigin.ROADMAP,
+        status=FeatureStatus.SELECTED,
+    )
+    delivered = Feature(title="Fonction livrée témoin", status=FeatureStatus.DELIVERED)
+    session.add_all([plan, delivered])
+    add_feedbacks(session, 1)
+    claude = FakeClaude(
+        answer([analysis("F01")], [candidate(plan.title, {"F01": "une fonction témoin"})])
+    )
+
+    result = analyse(session, claude, FakeSource(session, [source_item(1)]))
+
+    request = json.loads(json.loads(claude.requests[0].content)["messages"][0]["content"])
+    roadmap = set(
+        session.exec(select(Feature.title).where(Feature.origin == FeatureOrigin.ROADMAP)).all()
+    )
+    assert not set(request["existing_features"]) & (roadmap | {delivered.title})
+    assert result.new_features == 1
+    session.refresh(plan)
+    assert plan.evidence_count == 0
 
 
 def test_a_theme_is_reused_by_its_normalised_name(analyse_session):

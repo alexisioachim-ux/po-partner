@@ -6,7 +6,7 @@ export type Iso = string;
 export type Usd = string;
 export type RiceName = "reach" | "impact" | "confidence" | "effort";
 export type Moscow = "must" | "should" | "could" | "wont";
-export type Status = "candidate" | "selected" | "discarded";
+export type Status = "candidate" | "selected" | "discarded" | "delivered";
 export type Origin = "roadmap" | "feedback";
 
 export interface RiceInput {
@@ -50,14 +50,26 @@ export interface BacklogItem extends FeatureView {
 }
 
 export interface Capacity {
-  must_points: number;
+  sprint_points: number;
   roadmap_points: number;
   feedback_points: number;
   free_points: number;
   capacity_points: number;
-  roadmap_reserved_points: number;
+  roadmap_share_points: number; // the roadmap's share, a marker, never checked (BRD-210)
   exceeded: boolean;
-  unestimated_musts: number;
+  lines_without_points: number;
+}
+
+/** One line of the next sprint: the committed roadmap first, then the Must requests by rank (BRD-167). */
+export interface SprintLine {
+  feature_id: string;
+  points: number | null;
+  fits: boolean;
+}
+
+export interface Sprint {
+  lines: SprintLine[];
+  capacity: Capacity;
 }
 
 export interface ProposedChange {
@@ -89,7 +101,7 @@ export interface Scales {
 
 export interface Backlog {
   items: BacklogItem[];
-  capacity: Capacity;
+  sprint: Sprint;
   recommendation: Recommendation | null;
   scales: Scales;
   simulated: boolean;
@@ -124,12 +136,13 @@ export interface FeatureEdit {
   roadmap_committed?: boolean;
 }
 
+/** A roadmap item the PO adds: always a feature, sized by the PO, never estimated (HLD-125). */
 export interface RoadmapItemInput {
-  kind: "feature" | "bug";
   title: string;
   description: string;
   roadmap_target: string;
   roadmap_committed: boolean;
+  effort: number | null;
 }
 
 export interface Theme {
@@ -166,7 +179,7 @@ export interface Feedback {
 
 export type DecisionKind =
   | "scheduler_failing"
-  | "plan_or_feedback"
+  | "trade_off"
   | "capacity_exceeded"
   | "new_theme"
   | "feedbacks_waiting"

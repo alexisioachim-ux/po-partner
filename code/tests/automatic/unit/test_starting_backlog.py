@@ -1,8 +1,10 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The shipped starting backlog (BRD-404): valid, about a dozen roadmap features, one per kind and title."""
+"""The shipped starting backlog (BRD-404): about a dozen roadmap features with the PO's points."""
 
-from backend.domain.enumerations import FeatureKind
+from backend.defaults import DEFAULTS_DIR
+from backend.domain.scoring import CAPACITY_SETTING, SCALES_SETTING, RiceScales, is_on_scale
 from backend.domain.text import normalise_title
+from backend.repository.settings import load_defaults
 from backend.services.backlog import read_starting_backlog
 
 
@@ -14,11 +16,16 @@ def test_the_shipped_file_is_valid_with_about_a_dozen_items():
     assert any(item.roadmap_committed for item in items)
 
 
-def test_the_roadmap_holds_features_only():
-    """Bugs are customer requests, never roadmap items (BRD §1.4)."""
-    assert all(item.kind == FeatureKind.FEATURE for item in read_starting_backlog())
+def test_every_item_has_points_on_the_default_effort_scale():
+    """The roadmap is sized by the PO, never by the AI (HLD-125)."""
+    scales = RiceScales(**load_defaults(DEFAULTS_DIR)[SCALES_SETTING])
+    items = read_starting_backlog()
+    assert all(item.effort and is_on_scale(scales, "effort", item.effort) for item in items)
+    committed = sum(item.effort for item in items if item.roadmap_committed)
+    capacity = load_defaults(DEFAULTS_DIR)[CAPACITY_SETTING]
+    assert committed <= capacity  # the committed roadmap fits the default sprint
 
 
-def test_no_two_items_share_a_kind_and_a_normalised_title():
-    keys = [(item.kind, normalise_title(item.title)) for item in read_starting_backlog()]
-    assert len(keys) == len(set(keys))
+def test_no_two_items_share_a_normalised_title():
+    titles = [normalise_title(item.title) for item in read_starting_backlog()]
+    assert len(titles) == len(set(titles))

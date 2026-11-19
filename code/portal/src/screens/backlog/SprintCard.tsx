@@ -1,11 +1,14 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The sprint card (BRD-113, BRD-116, BRD-163, BRD-164): the recommendation, « Plan ou retours ? » with its
-// two answers, and the Must items against the capacity, split roadmap / customer feedback / free.
+// The sprint card (BRD-113, BRD-116, BRD-163, BRD-167): the next sprint's budget first (the committed roadmap
+// and the customer requests marked Must against the capacity, the roadmap's share as a marker), the
+// trade-offs between customer requests with their two answers, and the AI's recommendation folded under
+// « Pourquoi ? ». The roadmap stays outside the AI: the PO decides it (HLD-125).
 import type { Backlog, ProposedChange, TradeOff } from "../../api/types";
 import { AiMark, Icon } from "../../components/Icon";
 import type { StagedEdits } from "../../lib/edits";
 import { absoluteTime, formatUsd, plural } from "../../lib/format";
 import { MOSCOW } from "../../lib/labels";
+import { barSegments } from "../../lib/sprint";
 
 export function SprintCard({
   view,
@@ -29,41 +32,46 @@ export function SprintCard({
 
   return (
     <section className="card">
-      <div className="row">
-        <h2 className="h2">Prochain sprint</h2>
-        {recommendation && (
-          <AiMark
-            title={`Recommandation de la priorisation · ${absoluteTime(recommendation.made_at)} · ${plural(
-              recommendation.items_estimated,
-              "élément estimé",
-              "éléments estimés",
-            )} · ${formatUsd(recommendation.cost_usd)}`}
-          />
-        )}
-      </div>
+      <h2 className="h2">Prochain sprint</h2>
       <div className="sprint">
+        <BudgetBlock view={view} />
         <div style={{ flex: "2 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-          <p>{recommendation?.text || "Pas encore de recommandation : elle arrive avec la première priorisation."}</p>
-          {stated.length > 0 && (
-            <ul className="hl" style={{ marginTop: 0 }}>
-              {stated.map((tradeOff) => (
-                <li key={tradeOff.summary}>
-                  <span className="b" />
-                  <span className="small">{tradeOff.summary}</span>
-                </li>
-              ))}
-            </ul>
-          )}
           {toSettle.length > 0 && (
             <div className="stack" style={{ gap: 8 }}>
-              <span className="label">Plan ou retours ? · à arbitrer</span>
+              <span className="label">Arbitrages entre retours clients · à décider</span>
               {toSettle.map(({ tradeOff }) => (
                 <Signal key={tradeOff.summary} tradeOff={tradeOff} edits={edits} onApply={onApply} onKeep={onKeep} />
               ))}
             </div>
           )}
+          <details>
+            <summary className="row" style={{ gap: 6 }}>
+              Pourquoi ? · la recommandation de l'IA pour les retours clients
+              {recommendation && (
+                <AiMark
+                  title={`Recommandation de la priorisation · ${absoluteTime(recommendation.made_at)} · ${plural(
+                    recommendation.items_estimated,
+                    "élément estimé",
+                    "éléments estimés",
+                  )} · ${formatUsd(recommendation.cost_usd)}`}
+                />
+              )}
+            </summary>
+            <div className="stack" style={{ gap: 10, marginTop: 10 }}>
+              <p>{recommendation?.text || "Pas encore de recommandation : elle arrive avec la première priorisation."}</p>
+              {stated.length > 0 && (
+                <ul className="hl" style={{ marginTop: 0 }}>
+                  {stated.map((tradeOff) => (
+                    <li key={tradeOff.summary}>
+                      <span className="b" />
+                      <span className="small">{tradeOff.summary}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </details>
         </div>
-        <CapacityBlock view={view} />
       </div>
     </section>
   );
@@ -91,7 +99,7 @@ function Signal({
       </span>
       {staged ? (
         <span className="small" style={{ color: "var(--po)", fontWeight: 500 }}>
-          {applied ? "Appliqué en simulation" : "Plan gardé en simulation"} : enregistrez pour confirmer.
+          {applied ? "Appliqué en simulation" : "Gardé tel quel en simulation"} : enregistrez pour confirmer.
         </span>
       ) : (
         <span className="row" style={{ gap: 6 }}>
@@ -99,7 +107,7 @@ function Signal({
             Appliquer en simulation
           </button>
           <button className="btn btn-sm" type="button" onClick={() => onKeep(tradeOff.changes)}>
-            Garder le plan
+            Garder tel quel
           </button>
         </span>
       )}
@@ -107,29 +115,35 @@ function Signal({
   );
 }
 
-function CapacityBlock({ view }: { view: Backlog }) {
-  const capacity = view.capacity;
-  const scale = Math.max(capacity.capacity_points, capacity.must_points, 1);
-  const percent = (points: number) => `${Math.round((points / scale) * 100)}%`;
-  const aria = `Must : ${capacity.must_points} points sur ${capacity.capacity_points}, dont ${capacity.roadmap_points} de roadmap et ${capacity.feedback_points} de retours clients`;
+function BudgetBlock({ view }: { view: Backlog }) {
+  const capacity = view.sprint.capacity;
+  const segments = barSegments(capacity);
+  const aria = `Prochain sprint : ${capacity.sprint_points} points sur ${capacity.capacity_points}, dont ${capacity.roadmap_points} de roadmap engagée et ${capacity.feedback_points} de retours clients Must`;
   return (
-    <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-      <span className="label">Capacité · Must du sprint</span>
-      <span className="capbig num" title="Calculé par le code · capacité et réserve : réglages du PO">
-        {capacity.must_points} / {capacity.capacity_points} pts
+    <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+      <span className="label">Budget · {plural(view.sprint.lines.length, "élément", "éléments")}</span>
+      <span className="capbig num" title="Calculé par le code · capacité et part de la roadmap : réglages du PO">
+        {capacity.sprint_points} / {capacity.capacity_points} pts
       </span>
-      <div className={capacity.exceeded ? "cap over" : "cap"} role="img" aria-label={aria}>
-        <span className="r" style={{ width: percent(capacity.roadmap_points) }} />
-        <span className="f" style={{ width: percent(capacity.feedback_points) }} />
+      <div className="capwrap">
+        <div className={capacity.exceeded ? "cap over" : "cap"} role="img" aria-label={aria}>
+          <span className="r" style={{ width: `${segments.roadmap}%` }} />
+          <span className="f" style={{ width: `${segments.feedback}%` }} />
+        </div>
+        <span
+          className="capmark"
+          style={{ left: `${segments.share}%` }}
+          title={`Part de la roadmap : ${capacity.roadmap_share_points} pts, indicative`}
+        />
       </div>
       <span className="legrow">
         <span className="sq" style={{ background: "var(--ink)" }} />
-        Roadmap <strong className="num">{capacity.roadmap_points}</strong>
-        <span className="muted small">sur {capacity.roadmap_reserved_points} réservés</span>
+        Roadmap engagée <strong className="num">{capacity.roadmap_points}</strong>
+        <span className="muted small">part indicative {capacity.roadmap_share_points}</span>
       </span>
       <span className="legrow">
         <span className="sq" style={{ background: "var(--faint)" }} />
-        Retours clients <strong className="num">{capacity.feedback_points}</strong>
+        Retours clients Must <strong className="num">{capacity.feedback_points}</strong>
       </span>
       <span className="legrow">
         <span className="sq" style={{ background: "var(--line-2)" }} />
@@ -138,11 +152,16 @@ function CapacityBlock({ view }: { view: Backlog }) {
       {capacity.exceeded && (
         <p className="warn">
           <Icon name="alert" small />
-          <span>Les Must dépassent la capacité de {capacity.must_points - capacity.capacity_points} pts : à arbitrer.</span>
+          <span>
+            Le sprint dépasse la capacité de {capacity.sprint_points - capacity.capacity_points} pts : décochez un élément
+            engagé ou passez un Must en Should.
+          </span>
         </p>
       )}
-      {capacity.unestimated_musts > 0 && (
-        <span className="muted small">{plural(capacity.unestimated_musts, "Must sans effort estimé", "Must sans effort estimé")}, hors total.</span>
+      {capacity.lines_without_points > 0 && (
+        <span className="muted small">
+          {plural(capacity.lines_without_points, "élément sans points", "éléments sans points")}, hors total.
+        </span>
       )}
     </div>
   );

@@ -14,9 +14,9 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 
 from backend.domain.backlog_edits import EditableFeature
-from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
+from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, FeatureStatus, Moscow
 from backend.domain.evidence import EvidenceRow
-from backend.domain.scoring import BacklogFacts
+from backend.domain.scoring import BacklogFacts, SprintCandidate
 from backend.repository.tables import Customer, Feature, FeatureFeedback, Feedback
 
 
@@ -39,7 +39,7 @@ def lock_features(session: Session) -> dict[UUID, Feature]:
 def features_to_estimate(
     session: Session, limit: int, max_attempts: int, *, retries_only: bool
 ) -> list[Feature]:
-    """Features not discarded, never estimated or with evidence newer than their estimate.
+    """Open customer requests never estimated, or with evidence newer than their estimate.
 
     Oldest first; those out of attempts are left out; `retries_only` keeps those
     whose estimate was refused at least once.
@@ -49,7 +49,8 @@ def features_to_estimate(
         col(Feature.evidence_changed_at) > col(Feature.prioritised_at),
     )
     query = select(Feature).where(
-        Feature.status != FeatureStatus.DISCARDED,
+        Feature.origin == FeatureOrigin.FEEDBACK,  # the roadmap stays outside the AI (HLD-125)
+        col(Feature.status).not_in(CLOSED_STATUSES),
         Feature.prioritization_attempts < max_attempts,
         changed,
     )
@@ -135,8 +136,21 @@ def backlog_facts(
     return BacklogFacts(
         id=feature.id,
         rice=state.rice,
-        discarded=state.status == FeatureStatus.DISCARDED,
+        ranked=state.origin == FeatureOrigin.FEEDBACK and state.status not in CLOSED_STATUSES,
         customers=customers,
         feedbacks=feedbacks,
         created_at=feature.created_at,
+    )
+
+
+def sprint_candidate(feature_id: UUID, state: EditableFeature, rank: int | None) -> SprintCandidate:
+    """What the next sprint needs of an item: as stored, or as `state` says after staged edits."""
+    return SprintCandidate(
+        id=feature_id,
+        origin=state.origin,
+        points=(state.rice.get("effort") or {}).get("value"),
+        committed=state.roadmap_committed,
+        must=state.moscow == Moscow.MUST,
+        rank=rank,
+        closed=state.status in CLOSED_STATUSES,
     )

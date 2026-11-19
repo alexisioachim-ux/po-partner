@@ -19,15 +19,19 @@ from sqlalchemy import func
 from sqlmodel import Session, col, select
 
 from backend.domain.enumerations import (
+    CLOSED_STATUSES,
     AiCallOutcome,
     FeatureKind,
-    FeatureOrigin,
-    FeatureStatus,
     FeedbackStatus,
-    Moscow,
     Source,
 )
-from backend.domain.scoring import CAPACITY_SETTING, ROADMAP_SHARE_SETTING, MustItem, capacity
+from backend.domain.scoring import (
+    CAPACITY_SETTING,
+    ROADMAP_SHARE_SETTING,
+    SprintCandidate,
+    capacity,
+    sprint_lines,
+)
 from backend.domain.trends import (
     MIN_CHANGE_SETTING,
     WINDOW_WEEKS_SETTING,
@@ -35,7 +39,12 @@ from backend.domain.trends import (
     recent_weeks,
     week_start,
 )
-from backend.repository.feature_queries import evidence_counts
+from backend.repository.feature_queries import (
+    all_features,
+    editable,
+    evidence_counts,
+    sprint_candidate,
+)
 from backend.repository.settings import read_setting
 from backend.repository.story_queries import latest_story_versions
 from backend.repository.tables import (
@@ -186,16 +195,31 @@ class FeatureDetail(FeatureView):
 
 
 class CapacityView(BaseModel):
-    """The Must items' effort against the sprint capacity (BRD-113), by origin (M15)."""
+    """The next sprint's points against its capacity (BRD-113), by source of work (BRD-163)."""
 
-    must_points: int
+    sprint_points: int
     roadmap_points: int
     feedback_points: int
     free_points: int
     capacity_points: int
-    roadmap_reserved_points: int
+    roadmap_share_points: int  # the roadmap's share, a marker, never checked (BRD-210)
     exceeded: bool
-    unestimated_musts: int
+    lines_without_points: int
+
+
+class SprintLineView(BaseModel):
+    """One line of the next sprint: the item, its points, and whether it fits (BRD-167)."""
+
+    feature_id: UUID
+    points: int | None
+    fits: bool
+
+
+class SprintView(BaseModel):
+    """The next sprint: the committed roadmap, then the Must requests by rank; its budget."""
+
+    lines: list[SprintLineView]
+    capacity: CapacityView
 
 
 class RunView(BaseModel):
@@ -322,7 +346,7 @@ def list_themes(session: Session) -> list[ThemeView]:
     features: dict[UUID, list[ThemeFeatureView]] = defaultdict(list)
     for feature in session.exec(
         select(Feature).where(
-            col(Feature.theme_id).is_not(None), Feature.status != FeatureStatus.DISCARDED
+            col(Feature.theme_id).is_not(None), col(Feature.status).not_in(CLOSED_STATUSES)
         )
     ).all():
         features[feature.theme_id].append(
@@ -365,7 +389,7 @@ def list_themes(session: Session) -> list[ThemeView]:
 
 
 def list_features(session: Session) -> list[FeatureView]:
-    """The ranked backlog first, then the items not estimated yet, then the discarded ones."""
+    """The ranked backlog first, then the unranked items, then the closed ones."""
     features = session.exec(select(Feature)).all()
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
     counts = evidence_counts(session)
@@ -375,9 +399,9 @@ def list_features(session: Session) -> list[FeatureView]:
 
 
 def backlog_order(view: FeatureView) -> tuple:
-    """Ranked items first, then the items not estimated yet, then the discarded ones."""
-    discarded = view.status == FeatureStatus.DISCARDED
-    return (discarded, view.rank is None, view.rank or 0, -view.evidence_count, view.title)
+    """Ranked items first, then the unranked ones (the roadmap among them), then the closed ones."""
+    closed = view.status in CLOSED_STATUSES
+    return (closed, view.rank is None, view.rank or 0, -view.evidence_count, view.title)
 
 
 def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
@@ -422,18 +446,11 @@ def summary(session: Session) -> SummaryView:
     """What the PO reads first: highlights, recommendation, capacity, the inbox, the last run."""
     analyst = _latest_output(session, "analyst")
     prioritizer = _latest_output(session, "prioritizer")
-    musts = session.exec(
-        select(Feature).where(
-            Feature.moscow == Moscow.MUST, Feature.status != FeatureStatus.DISCARDED
-        )
-    ).all()
-    sprint = capacity_view(
+    sprint = sprint_view(
         session,
         [
-            MustItem(
-                (feature.rice or {}).get("effort", {}).get("value"), FeatureOrigin(feature.origin)
-            )
-            for feature in musts
+            sprint_candidate(feature.id, editable(feature), feature.rank)
+            for feature in all_features(session)
         ],
     )
     by_status = session.exec(select(Feedback.status, func.count()).group_by(Feedback.status)).all()
@@ -447,26 +464,31 @@ def summary(session: Session) -> SummaryView:
             for trade_off in (prioritizer[0].get("trade_offs", []) if prioritizer else [])
         ],
         recommendation_at=prioritizer[1] if prioritizer else None,
-        capacity=sprint,
+        capacity=sprint.capacity,
         feedbacks_by_status=dict(by_status),
         last_run=runs[0] if runs else None,
     )
 
 
-def capacity_view(session: Session, musts: Sequence[MustItem]) -> CapacityView:
-    """The capacity of the Must items, against the PO's capacity and roadmap share."""
-    sprint = capacity(
-        musts, read_setting(session, CAPACITY_SETTING), read_setting(session, ROADMAP_SHARE_SETTING)
-    )
-    return CapacityView(
-        must_points=sprint.must_points,
-        roadmap_points=sprint.roadmap_points,
-        feedback_points=sprint.feedback_points,
-        free_points=sprint.free_points,
-        capacity_points=sprint.capacity_points,
-        roadmap_reserved_points=sprint.roadmap_reserved_points,
-        exceeded=sprint.exceeded,
-        unestimated_musts=sprint.unestimated_musts,
+def sprint_view(session: Session, candidates: Sequence[SprintCandidate]) -> SprintView:
+    """The next sprint's lines and budget, against the PO's capacity and roadmap share."""
+    capacity_points = read_setting(session, CAPACITY_SETTING)
+    lines = sprint_lines(candidates, capacity_points)
+    budget = capacity(lines, capacity_points, read_setting(session, ROADMAP_SHARE_SETTING))
+    return SprintView(
+        lines=[
+            SprintLineView(feature_id=line.id, points=line.points, fits=line.fits) for line in lines
+        ],
+        capacity=CapacityView(
+            sprint_points=budget.sprint_points,
+            roadmap_points=budget.roadmap_points,
+            feedback_points=budget.feedback_points,
+            free_points=budget.free_points,
+            capacity_points=budget.capacity_points,
+            roadmap_share_points=budget.roadmap_share_points,
+            exceeded=budget.exceeded,
+            lines_without_points=budget.lines_without_points,
+        ),
     )
 
 

@@ -68,5 +68,5 @@ def override_input(session: Session, feature_id: UUID, input_name: str, value: f
 
 
 def set_status(session: Session, feature_id: UUID, status: FeatureStatus) -> None:
-    """Mark a feature candidate, selected or discarded, re-rank, commit."""
+    """Mark a feature candidate, selected, discarded or delivered, re-rank, commit."""
     save_backlog_edits(session, [FeatureEdit(feature_id=feature_id, status=status)])

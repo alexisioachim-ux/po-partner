@@ -1,5 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The PO's staged edits on plain data: locks, values given back, labels, statuses, targets."""
+"""The PO's staged edits on plain data: locks, values given back, labels, statuses, roadmap."""
 
 from uuid import uuid4
 
@@ -11,6 +11,7 @@ from backend.domain.backlog_edits import (
     InvalidEditError,
     apply_edit,
     check_unique,
+    roadmap_points,
 )
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
 from backend.domain.scoring import RiceScales
@@ -98,6 +99,39 @@ def test_status_and_a_roadmap_target_change():
         apply_edit(feature(), edit(roadmap_target="Sprint 13"), SCALES)  # not a roadmap item
     with pytest.raises(InvalidEditError):
         apply_edit(roadmap, edit(roadmap_target="  "), SCALES)
+
+
+def roadmap_item(**fields) -> EditableFeature:
+    values = {
+        "origin": FeatureOrigin.ROADMAP,
+        "rice": roadmap_points(8, SCALES),
+        "moscow": None,
+        "moscow_by_agent": None,
+        "status": FeatureStatus.SELECTED,
+        "roadmap_target": "T1 2027",
+    }
+    return feature(**(values | fields))
+
+
+def test_a_roadmap_items_points_are_a_locked_effort_without_an_agent_value():
+    assert roadmap_points(8, SCALES) == {"effort": {"value": 8, "rationale": "", "locked": True}}
+    with pytest.raises(InvalidEditError):
+        roadmap_points(4, SCALES)  # not on the effort scale
+    edited = apply_edit(roadmap_item(), edit(rice={"effort": 13}), SCALES)
+    assert edited.rice["effort"] == {"value": 13, "rationale": "", "locked": True}
+
+
+def test_a_roadmap_item_takes_points_target_commitment_and_status_only():
+    delivered = apply_edit(roadmap_item(), edit(status=FeatureStatus.DELIVERED), SCALES)
+    assert delivered.status == FeatureStatus.DELIVERED
+    for refused in (
+        edit(rice={"reach": 300}),
+        edit(moscow=Moscow.MUST),
+        edit(unlock=["effort"]),
+        edit(unlock=["moscow"]),
+    ):
+        with pytest.raises(InvalidEditError):
+            apply_edit(roadmap_item(), refused, SCALES)
 
 
 def test_an_edit_leaves_the_original_untouched():

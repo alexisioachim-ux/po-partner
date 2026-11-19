@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import exists, func
 from sqlmodel import Session, col, select
 
-from backend.domain.enumerations import FeatureStatus, Moscow
+from backend.domain.enumerations import CLOSED_STATUSES, Moscow
 from backend.domain.scoring import RiceScales
 from backend.domain.story_rules import (
     CRITERIA_RANGE_SETTING,
@@ -56,12 +56,12 @@ def latest_story_versions(session: Session) -> dict[UUID, int]:
 
 
 def musts_without_story(session: Session, limit: int, max_attempts: int) -> list[Feature]:
-    """Must items not discarded, without a story and under the attempt limit, in rank order."""
+    """Open Must items without a story and under the attempt limit, in rank order."""
     has_story = exists().where(col(Story.feature_id) == col(Feature.id))
     query = (
         select(Feature)
         .where(
-            Feature.status != FeatureStatus.DISCARDED,
+            col(Feature.status).not_in(CLOSED_STATUSES),
             Feature.moscow == Moscow.MUST,
             Feature.story_attempts < max_attempts,
             ~has_story,

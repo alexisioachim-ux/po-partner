@@ -30,9 +30,9 @@ export function DecisionList({ overview, onShowTheme }: { overview: Overview; on
           tone: "bad",
           action: { label: "Analyser maintenant", busyLabel: "Analyse en cours…", run: () => analyse.mutate(), busy: analyse.isPending },
         };
-      case "plan_or_feedback":
+      case "trade_off":
         return {
-          title: card.count > 1 ? `Plan ou retours ? ${card.count} arbitrages` : "Plan ou retours ?",
+          title: card.count > 1 ? `${card.count} arbitrages entre retours clients` : "Un arbitrage entre retours clients",
           text: card.details[0] ?? "",
           icon: "scale",
           tone: "warn",
@@ -40,8 +40,8 @@ export function DecisionList({ overview, onShowTheme }: { overview: Overview; on
         };
       case "capacity_exceeded":
         return {
-          title: `Les Must dépassent la capacité de ${card.count} pts`,
-          text: "À arbitrer avant le sprint : retirer un Must ou en découper un.",
+          title: `Le prochain sprint dépasse la capacité de ${card.count} pts`,
+          text: "À arbitrer avant le sprint : décocher un élément engagé, passer un Must en Should ou en découper un.",
           icon: "alert",
           tone: "warn",
           action: { label: "Ouvrir le backlog", run: toBacklog },

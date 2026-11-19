@@ -1,14 +1,17 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""Prioritise: backlog items get estimates with their reasons, then a score and a rank (HLD-032).
+"""Prioritise: customer requests get estimates and reasons, then a score and a rank (HLD-032).
 
-One call estimates one batch, under the prioritisation lock:
+The roadmap stays outside the AI (HLD-125): only open customer requests are
+estimated, shown as context or named in a trade-off. One call estimates one
+batch, under the prioritisation lock:
 1. choose the batch: an item whose estimate was refused once goes alone; else the
    oldest items never estimated or whose evidence is newer than their estimate,
    so the ranking moves only where something changed (BRD-205);
 2. read what the prioritizer is shown (each item's evidence counted by segment,
-   plan, urgency and sentiment, a few scrubbed quotes, its origin and roadmap
-   target, the PO's locked values and MoSCoW label; the backlog in short; scales;
-   capacity and the roadmap's reserved points), note the time, commit;
+   plan, urgency and sentiment, a few scrubbed quotes, the PO's locked values and
+   MoSCoW label; the open customer requests in short; scales; the feedback
+   budget, the capacity less the committed roadmap's points), note the time,
+   commit;
 3. call the prioritizer (no transaction open);
 4. check the answer in code, write the `ai_call` row with what was kept, the
    recommendation and the trade-offs included, commit;
@@ -32,7 +35,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import anthropic
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, PositiveInt
 from sqlmodel import Session
 
 from backend.agents.prioritizer.agent import (
@@ -41,12 +44,11 @@ from backend.agents.prioritizer.agent import (
     BacklogLine,
     PrioritizerItem,
     PrioritizerRun,
-    Roadmap,
-    SprintCapacity,
     estimate_batch,
 )
 from backend.agents.runtime import load_agent_settings
 from backend.domain.enumerations import (
+    CLOSED_STATUSES,
     AiCallOutcome,
     FeatureKind,
     FeatureOrigin,
@@ -59,16 +61,19 @@ from backend.domain.evidence import summarise_evidence
 from backend.domain.scoring import (
     CAPACITY_SETTING,
     RICE_INPUTS,
-    ROADMAP_SHARE_SETTING,
     RiceScales,
+    feedback_budget,
+    sprint_lines,
     stored_value,
 )
 from backend.repository.analyse_queries import all_themes
 from backend.repository.feature_queries import (
     all_features,
+    editable,
     evidence_rows,
     features_to_estimate,
     lock_features,
+    sprint_candidate,
 )
 from backend.repository.locks import prioritisation_lock
 from backend.repository.settings import read_rulebook, read_scales, read_setting
@@ -92,14 +97,6 @@ class PrioritisationSettings(BaseModel):
     quotes_per_item: PositiveInt
     scales: RiceScales
     capacity_points: PositiveInt
-    roadmap_share: float = Field(ge=0, le=1)
-
-    @property
-    def capacity(self) -> SprintCapacity:
-        """The sprint's points and the roadmap's part of them."""
-        return SprintCapacity(
-            self.capacity_points, round(self.capacity_points * self.roadmap_share)
-        )
 
 
 @dataclass(frozen=True)
@@ -149,14 +146,14 @@ def _prioritise_next_batch(
         return PrioritiseResult()
     read_at = utc_now()
     items = _items(session, rows, settings.quotes_per_item)
-    backlog, changeable = _backlog(session)
+    features = all_features(session)
+    backlog, changeable = _backlog(features)
+    budget = _feedback_budget(features, settings.capacity_points)
     agent = load_agent_settings(session, PRIORITIZER)
     rulebooks = {name: read_rulebook(session, name) for name in PRIORITIZER_RULEBOOKS}
     session.commit()  # no transaction stays open during the call
 
-    run = estimate_batch(
-        client, agent, rulebooks, settings.scales, settings.capacity, backlog, items
-    )
+    run = estimate_batch(client, agent, rulebooks, settings.scales, budget, backlog, items)
     guarded = _guard(run, items, backlog, changeable, settings.scales)
     row = run.result.ai_call
     row.scheduler_run_id = scheduler_run_id
@@ -195,7 +192,6 @@ def _read_settings(session: Session) -> PrioritisationSettings:
         quotes_per_item=read_setting(session, QUOTES_PER_ITEM_KEY),
         scales=read_scales(session),
         capacity_points=read_setting(session, CAPACITY_SETTING),
-        roadmap_share=read_setting(session, ROADMAP_SHARE_SETTING),
     )
 
 
@@ -219,7 +215,6 @@ def _items(
                 title=row.title,
                 description=row.description,
                 status=FeatureStatus(row.status),
-                roadmap=_roadmap(row),
                 theme=theme.name if theme else None,
                 theme_trend=ThemeTrend(theme.trend) if theme else None,
                 evidence=summary,
@@ -237,21 +232,18 @@ def _locked_values(feature: Feature) -> dict[str, float]:
     }
 
 
-def _roadmap(feature: Feature) -> Roadmap:
-    """Where the item comes from, and its roadmap target."""
-    return Roadmap(
-        origin=FeatureOrigin(feature.origin),
-        roadmap_target=feature.roadmap_target,
-        roadmap_committed=feature.roadmap_committed,
-    )
+def _feedback_budget(features: Sequence[Feature], capacity_points: int) -> int:
+    """The capacity less the committed roadmap's points, from the sprint code (BRD-167)."""
+    candidates = [sprint_candidate(feature.id, editable(feature), None) for feature in features]
+    return feedback_budget(sprint_lines(candidates, capacity_points), capacity_points)
 
 
-def _backlog(session: Session) -> tuple[list[BacklogLine], dict[str, UUID]]:
-    """Every item not discarded, in short; and the items a trade-off may change, by title."""
+def _backlog(features: Sequence[Feature]) -> tuple[list[BacklogLine], dict[str, UUID]]:
+    """The open customer requests in short; and those a trade-off may change, by title."""
     lines = []
     changeable = {}
-    for feature in all_features(session):
-        if feature.status == FeatureStatus.DISCARDED:
+    for feature in features:
+        if feature.origin != FeatureOrigin.FEEDBACK or feature.status in CLOSED_STATUSES:
             continue
         effort = (feature.rice or {}).get("effort")
         lines.append(
@@ -259,7 +251,6 @@ def _backlog(session: Session) -> tuple[list[BacklogLine], dict[str, UUID]]:
                 title=feature.title,
                 kind=FeatureKind(feature.kind),
                 status=FeatureStatus(feature.status),
-                roadmap=_roadmap(feature),
                 moscow=feature.moscow,
                 moscow_locked=feature.moscow_locked,
                 effort=effort["value"] if effort else None,

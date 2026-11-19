@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.8, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 0.9, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -116,7 +116,7 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - Override (M11): `InvalidOverrideError` (a `ValueError`) for an unknown input or a value off its scale, `FeatureNotFoundError` (a `LookupError`) for an unknown item; nothing is written.
 - API (M12): `404` for an unknown item, `422` for an invalid override or request body, `409` when the lock of a command is held, `503` from `/health` when the database does not answer. Any other exception is a `500` and the request's unit of work rolls back.
 - Backlog edits (M15): `InvalidEditError` (a `ValueError`, `backend/domain/backlog_edits.py`) for a value off its scale, an unknown input, nothing to give back, a target on an item that is not a roadmap item, or a set naming an item twice; `FeatureNotFoundError` (a `LookupError`, same module) for an unknown item. Raised before any write; the API answers `422` and `404`. A roadmap item whose kind and normalised title exist raises `DuplicateItemError` (`409`).
-- Write story (M17): `FeatureNotFoundError` for an unknown item, `InvalidStoryRequestError` (a `ValueError`) for a discarded one; raised before any call or write, the API answers `404` and `422`. Story rules that do not fit together raise `ValidationError` when read, before any call. What the writer answers never raises: a refusal, a cut answer, an answer outside the schema, an API error or a story the guardrails refuse is an outcome on the `ai_call` row and in the result (§28). An automatic draft counts one attempt on the item for every outcome but `error`; at `stories.max_attempts` the item gets no automatic draft until a story is stored for it; a command counts none.
+- Write story (M17): `FeatureNotFoundError` for an unknown item, `InvalidStoryRequestError` (a `ValueError`) for a closed one (discarded or delivered, M18); raised before any call or write, the API answers `404` and `422`. Story rules that do not fit together raise `ValidationError` when read, before any call. What the writer answers never raises: a refusal, a cut answer, an answer outside the schema, an API error or a story the guardrails refuse is an outcome on the `ai_call` row and in the result (§28). An automatic draft counts one attempt on the item for every outcome but `error`; at `stories.max_attempts` the item gets no automatic draft until a story is stored for it; a command counts none.
 - Later modules add their rules here.
 
 ## 12. Schema (`backend/repository/tables.py`, M2)
@@ -129,7 +129,7 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `feedback` | `id`, `customer_id` uuid, `source` varchar (`airtable` `gmail` `jira`), `source_ref` varchar, `link` varchar?, `received_at`, `written_at` timestamptz, `language` varchar?, `status` varchar (`ingested` `analysed` `failed`), `analysis` jsonb?, `analysis_attempts` int, `ingested_at`, `analysed_at`? timestamptz | PK `id`; FK `customer_id`; unique (`source`, `source_ref`) `feedback_source_ref_unique` |
 | `theme` | `id`, `name` varchar, `description` varchar?, `trend` varchar (`new` `rising` `stable` `declining`), `counts_by_week` jsonb, `created_at`, `updated_at` | PK `id`; unique `name` |
 | `feedback_theme` | `feedback_id`, `theme_id` uuid | PK both; FKs |
-| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `origin` varchar (`roadmap` `feedback`), `roadmap_target` varchar?, `roadmap_committed` bool, `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `previous_rank` int?, `rank_changed_at`?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `moscow_locked` bool, `moscow_by_agent` varchar?, `risks` jsonb, `dependencies` jsonb, `prioritization_attempts` int, `story_attempts` int, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
+| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `origin` varchar (`roadmap` `feedback`), `roadmap_target` varchar?, `roadmap_committed` bool, `title`, `description`?, `status` varchar (`candidate` `selected` `discarded` `delivered`; the last two close the item, `CLOSED_STATUSES`, M18), `rice` jsonb? (a roadmap item: only `effort`, the PO's points, locked, M18), `score` float?, `rank` int?, `previous_rank` int?, `rank_changed_at`?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `moscow_locked` bool, `moscow_by_agent` varchar?, `risks` jsonb, `dependencies` jsonb, `prioritization_attempts` int, `story_attempts` int, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
 | `feature_feedback` | `feature_id`, `feedback_id` uuid, `quote` varchar?, `created_at` | PK both; FKs |
 | `story` | `id`, `feature_id` uuid, `version` int, `trigger` varchar (`automatic` `command`), `instruction` varchar?, `content` jsonb, `ai_call_id` uuid, `created_at` | PK `id`; FKs `feature_id` (indexed), `ai_call_id`; unique (`feature_id`, `version`) `story_version_unique` |
 | `scheduler_run` | `id`, `started_at`, `finished_at`?, `status` varchar (`running` `ok` `failed`), `counts` jsonb, `errors` jsonb | PK `id` |
@@ -167,7 +167,7 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `rulebook.judgement-rules` | how to choose on each scale, MoSCoW, evidence rules, rationales, the recommendation; no number a setting holds; French | prioritizer (M10) |
 | `rulebook.product-context` | Taskflow, its plans, the PO and the two squads (the capacity number lives in `planning.sprint_capacity_points` since M10), the roles and product areas of the form, quarter goals (invented defaults, the owner replaces them), constraints; French | analyst (M6), prioritizer (M10), later every agent |
 | `rulebook.analysis-rules` | theme naming, the six request kinds, urgency, what makes one candidate, quotes, and the trend rule in words without its numbers (M7); French | analyst (M6) |
-| `planning.roadmap_share` | 0.5: the fraction of the sprint capacity reserved for the roadmap | prioritizer, capacity (M15) |
+| `planning.roadmap_share` | 0.5: the roadmap's share of the sprint capacity, shown as a marker, never checked (M18, BRD-210) | the next sprint's capacity (§29) |
 | `portal.refresh_seconds` | 10: how often each screen reads again | portal, through the overview (M15) |
 | `portal.stale_after_runs` | 3: missed scheduler intervals before « À jour » turns « En retard » and « À décider » says so | overview (M15) |
 | `portal.max_decision_cards` | 5: the most cards « À décider » shows | overview (M15) |
@@ -351,7 +351,7 @@ Enumerations need no check: the schema enforces them. An empty value is stored a
 
 ### Merge (`backend/domain/merge.py`)
 
-`plan_merge(report, known_theme_keys, known_features) -> MergePlan`, pure. `KnownFeature(id, title, kind)` describes a feature that is not discarded.
+`plan_merge(report, known_theme_keys, known_features) -> MergePlan`, pure. `KnownFeature(id, title, kind)` describes an open customer request (M18: never a roadmap item, never a closed one).
 
 - `theme_keys_by_ref`: each analysis's theme names, normalised, each once, blanks left out.
 - `new_themes`: the used names, from analyses and candidates, whose key is not known; each spelled and described as in the answer's `themes`, else as first used with no description.
@@ -385,7 +385,7 @@ No transaction is open during the source reads or the Claude call. The `ai_call`
 ### Queries (`backend/repository/analyse_queries.py`)
 
 - The analysis lock is `analysis_lock(engine)` in `repository/locks.py` since M11 (§22). The service gets the engine from `session.get_bind().engine`, which also works in the tests, where the session is bound to a connection.
-- `oldest_ingested(session, sources, limit, *, retries_only)`, `all_themes`, `open_features` (not discarded, oldest first), `written_dates_by_theme` (theme id → the UTC days its feedbacks were written).
+- `oldest_ingested(session, sources, limit, *, retries_only)`, `all_themes`, `open_features` (M18: open customer requests only, origin `feedback`, status not closed; oldest first), `written_dates_by_theme` (theme id → the UTC days its feedbacks were written).
 
 ## 19. Scheduler loop (`backend/scheduler/loop.py`, M8)
 
@@ -410,14 +410,14 @@ No transaction is open during the source reads or the Claude call. The `ai_call`
 
 ## 20. Starting backlog (`backend/services/backlog.py`, M9)
 
-- `read_starting_backlog(path)` validates `backend/defaults/starting_backlog.json` as `BacklogItem(kind, title, description, roadmap_target, roadmap_committed)` (whitespace stripped, title and target not blank): 10 items in French, 8 features and 2 bugs, written for Taskflow (BRD-404), each with a proposed target (since M15: 3 committed to « Sprint 12 », the rest planned for « Sprint 13 », « T1 2027 » or « T2 2027 », for the owner to review).
+- `read_starting_backlog(path)` validates `backend/defaults/starting_backlog.json` as `BacklogItem(title, description, roadmap_target, roadmap_committed, effort)` (whitespace stripped, title and target not blank, `effort` a positive whole number or null; extra fields such as `kind` refused, M18): 13 roadmap features in French, written for Taskflow (BRD-404), no bug, each with a target (a label for information), whether it is committed to the next sprint (2 items, 16 points) and the PO's points (M18, the plan's open point 4).
 - `load_starting_backlog(session, items) -> int | None`, under the analysis lock, which the merge shares:
-  - it inserts each item whose kind and normalised title (`normalise_title`) no feature has, whatever that feature's status;
-  - an inserted item gets origin `roadmap`, its target, status `selected` (retenu), no theme, no evidence;
+  - it inserts each item whose normalised title (`normalise_title`) no feature of kind `feature` has, whatever that feature's status;
+  - an inserted item is a `feature` of origin `roadmap`, its target and commitment, status `selected` (retenu), no theme, no evidence, and `rice` = `roadmap_points(effort, scales)` (§25): the PO's points as a locked effort with no agent value, checked on `scoring.scales`; without points, `rice` is null;
   - it commits and returns the count; when the lock is taken it does nothing and returns `None`.
 
-  So a second load inserts nothing, and an item the PO discarded never returns. The scheduler calls it at start (§19).
-- `add_roadmap_item(session, item) -> Feature` (M15): the same item shape from the PO; it locks the features, refuses an existing kind and normalised title with `DuplicateItemError`, inserts as above, commits. The next prioritisation estimates it (`prioritised_at` is null).
+  So a second load inserts nothing, and an item the PO discarded or delivered never returns. The scheduler calls it at start (§19).
+- `add_roadmap_item(session, item) -> Feature` (M15, M18): the same item shape from the PO; points off the effort scale raise `InvalidEditError` before any lock; it locks the features, refuses a feature with the same normalised title with `DuplicateItemError`, inserts as above, commits. Never estimated (HLD-125).
 
 ## 21. Prioritizer agent (`backend/agents/prioritizer/`, M10)
 
@@ -425,12 +425,12 @@ Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `
 
 ### Input (`agent.py`)
 
-- `PrioritizerItem` (frozen), built by the prioritise service: `feature_id`, `kind`, `title`, `description`, `status`, `roadmap` (`Roadmap(origin, roadmap_target, roadmap_committed)`, M15), `theme`, `theme_trend`, `evidence`, `locked` (input → the PO's value) and `moscow_locked` (the PO's label, or null).
+- `PrioritizerItem` (frozen), built by the prioritise service, an open customer request (M18: the roadmap fields are gone, HLD-125): `feature_id`, `kind`, `title`, `description`, `status`, `theme`, `theme_trend`, `evidence`, `locked` (input → the PO's value) and `moscow_locked` (the PO's label, or null).
 - `EvidenceSummary` (`backend/domain/evidence.py` since M17, shared with the writer, §28): `feedbacks`, `customers`, `by_role`, `by_plan`, `by_urgency`, `by_sentiment` (counts, `unknown` for a missing value) and `quotes` (scrubbed, the first `prioritization.quotes_per_item`). No identity reaches the prioritizer.
-- `BacklogLine`: `title`, `kind`, `status`, `roadmap`, `moscow`, `moscow_locked` (bool), `effort`, `score`.
-- `estimate_batch(client, settings, rulebooks, scales, capacity, backlog, items) -> PrioritizerRun(result, feature_ids)`, where `capacity` is `SprintCapacity(points, roadmap_reserved_points)` (M15). It refuses an empty batch before any request and gives the items refs `P01`, `P02`, … in order.
+- `BacklogLine`, an open customer request in short: `title`, `kind`, `status`, `moscow`, `moscow_locked` (bool), `effort`, `score`.
+- `estimate_batch(client, settings, rulebooks, scales, feedback_capacity_points, backlog, items) -> PrioritizerRun(result, feature_ids)`; `feedback_capacity_points` is the capacity less the committed roadmap's points (M18, `feedback_budget`, §29). It refuses an empty batch before any request and gives the items refs `P01`, `P02`, … in order.
 - System blocks: the prompt, `rulebook.product-context`, `rulebook.judgement-rules` (`PRIORITIZER_RULEBOOKS`), cached on the last.
-- User content: one JSON object with `scales`, `sprint_capacity_points`, `roadmap_reserved_points`, `backlog` (every item not discarded, its roadmap fields flat beside the others) and `items` (ref, kind, title, description, status, `origin`, `roadmap_target`, `roadmap_committed`, theme, theme trend, evidence, locked, `moscow_locked`).
+- User content: one JSON object with `scales`, `feedback_capacity_points`, `backlog` (every open customer request) and `items` (ref, kind, title, description, status, theme, theme trend, evidence, locked, `moscow_locked`). No roadmap field and no roadmap item (M18).
 
 ### Output (`schema.py`)
 
@@ -442,7 +442,7 @@ Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `
 | `ItemEstimate` | `ref`, `reach`, `impact`, `confidence`, `effort` (each an `InputEstimate`), `moscow` (`must` `should` `could` `wont`), `moscow_rationale`, `risks`, `dependencies` (backlog titles) |
 | `InputEstimate` | `value`, `rationale` |
 
-Only MoSCoW is a closed list; scales, reasons, dependencies and the trade-off changes are checked in code (§22). M15 adds to the prompt the roadmap fields, the reserved points and the trade-offs with their changes, never on a locked label, and a paragraph to `rulebook.judgement-rules` (« Le plan et les retours clients »). Measured after M15 on the fresh backlog, effort `medium`: two batches (10 and 6) all estimated, 0 refused, 0 corrections, 0.164571 and 0.114506 USD, three trade-offs each. Measured on the real backlog, effort `medium`: about 570 output tokens per item, 0.015 USD per item on a first call that writes the cache.
+Only MoSCoW is a closed list; scales, reasons, dependencies and the trade-off changes are checked in code (§22). M15 added to the prompt the roadmap fields, the reserved points and the trade-offs with their changes, never on a locked label, and a paragraph to `rulebook.judgement-rules` (« Le plan et les retours clients »). M18 takes the roadmap out (HLD-125): the prompt says every item is a customer request and the roadmap is Camille's; the recommendation stays within `feedback_capacity_points`; trade-offs are between customer requests; in `rulebook.judgement-rules` the plan paragraph goes, the Must line reads « tenir dans la capacité laissée par la roadmap engagée », and the confidence rule for a backlog item without feedback goes. Measured after M15 on the fresh backlog, effort `medium`: two batches (10 and 6) all estimated, 0 refused, 0 corrections, 0.164571 and 0.114506 USD, three trade-offs each. Measured on the real backlog, effort `medium`: about 570 output tokens per item, 0.015 USD per item on a first call that writes the cache.
 
 ## 22. Scoring, prioritise and override (M11)
 
@@ -451,8 +451,8 @@ Only MoSCoW is a closed list; scales, reasons, dependencies and the trade-off ch
 - `RiceScales(reach_max, impact, confidence, effort)`, the setting `scoring.scales`. `is_on_scale(scales, input, value)`: reach is a whole number from 0 to `reach_max`; the others must be one of their listed values.
 - `rice_score(values)`: reach × impact × confidence ÷ effort, two decimals. `rice_values(rice)`: the four values of a stored `feature.rice`, or `None` when one is missing. `stored_value(value)`: whole numbers stored as integers.
 - `rank(entries)`: rank 1 for the highest score; ties go to more distinct customers, then more feedbacks, then the older (`RankingEntry(id, score, customers, feedbacks, created_at)`).
-- `capacity(musts, capacity_points, roadmap_share) -> Capacity(roadmap_points, feedback_points, capacity_points, roadmap_reserved_points, unestimated_musts)` with `must_points`, `free_points` and `exceeded` (M15: `MustItem(effort, origin)`; the share a fraction from 0 to 1).
-- `position_backlog(items) -> {id: BacklogPosition(score, rank)}` (M15): `BacklogFacts(id, rice, discarded, customers, feedbacks, created_at)` in, the score of every item with four inputs and the rank of those not discarded out. The one ranking used by the re-rank and the simulation.
+- The next sprint, `sprint_lines`, `feedback_budget` and `capacity`: §29 (M18; M15's `MustItem` and Must-only capacity are gone).
+- `position_backlog(items) -> {id: BacklogPosition(score, rank)}` (M15): `BacklogFacts(id, rice, ranked, customers, feedbacks, created_at)` in, the score of every item with four inputs and the rank of those with `ranked` out (M18: an open customer request; a roadmap item, which has only its points, and a closed item are never ranked). The one ranking used by the re-rank and the simulation.
 - The settings keys live here (`SCALES_SETTING`, `CAPACITY_SETTING`, `ROADMAP_SHARE_SETTING`), read by the services and the read models; `read_scales` is in `repository/settings.py` since M15.
 
 ### Estimate guardrails (`backend/domain/estimate_guardrails.py`)
@@ -473,14 +473,14 @@ Only MoSCoW is a closed list; scales, reasons, dependencies and the trade-off ch
 
 ### Ranking (`backend/services/ranking.py`)
 
-- `rerank_backlog(session)`: inside the caller's transaction, it locks every feature and positions them with `position_backlog` over `backlog_facts` (the counts of `evidence_counts`). Discarded items keep their score but lose their rank. When a rank changes, the old one goes to `previous_rank` and the time to `rank_changed_at` (M15).
+- `rerank_backlog(session)`: inside the caller's transaction, it locks every feature and positions them with `position_backlog` over `backlog_facts` (the counts of `evidence_counts`). Closed items keep their score but lose their rank; roadmap items have none (M18). When a rank changes, the old one goes to `previous_rank` and the time to `rank_changed_at` (M15).
 
 ### Prioritise (`backend/services/prioritise.py`)
 
 `prioritise_pending(session, client, scheduler_run_id=None) -> PrioritiseResult`. It runs under the prioritisation lock and returns `busy` when that lock is taken.
 
-1. Read `PrioritisationSettings` (batch size, attempts, quotes per item, scales, capacity). Choose the batch: an item with a refused estimate, alone; else up to `prioritization.batch_size` items not discarded, under the attempt limit, never estimated or with `evidence_changed_at` after `prioritised_at`, oldest first (`features_to_estimate`). An empty batch commits and returns.
-2. Build the items (evidence from `evidence_rows`, theme and trend, locked values) and the backlog lines; read `agent.prioritizer` and the two rulebooks; note `read_at`; commit.
+1. Read `PrioritisationSettings` (batch size, attempts, quotes per item, scales, capacity). Choose the batch: an item with a refused estimate, alone; else up to `prioritization.batch_size` open customer requests (M18: origin `feedback`, not closed), under the attempt limit, never estimated or with `evidence_changed_at` after `prioritised_at`, oldest first (`features_to_estimate`). An empty batch commits and returns.
+2. Build the items (evidence from `evidence_rows`, theme and trend, locked values), the backlog lines (open customer requests only) and the feedback budget (`feedback_budget` over the stored sprint lines, §29); read `agent.prioritizer` and the two rulebooks; note `read_at`; commit.
 3. `estimate_batch`.
 4. On a typed answer, run `guard_estimates` and log the corrections. The row's `output` holds the accepted estimates, the refused refs, the recommendation and the trade-offs (`summary`, `changes` with `feature_id`, `title`, `moscow`); write the row and commit.
 5. Depending on the outcome:
@@ -498,7 +498,7 @@ Only MoSCoW is a closed list; scales, reasons, dependencies and the trade-off ch
 ### The PO's edits (`backend/services/override.py`)
 
 - `save_backlog_edits(session, edits)` (M15): checks one edit per item, reads the scales, locks every feature, applies each `FeatureEdit` to `editable(feature)` with `apply_edit` (§25), and only when every edit passed writes the states back (`rice`, `moscow`, `moscow_locked`, `status`, roadmap target and commitment), re-ranks and commits. A refused edit raises before any write.
-- `override_input(session, feature_id, input, value)` and `set_status(session, feature_id, status)`: a one-edit set each, after the input name is checked.
+- `override_input(session, feature_id, input, value)` and `set_status(session, feature_id, status)`: a one-edit set each, after the input name is checked; a roadmap item takes `effort` only (§25).
 - None calls Claude, and none waits for a call, since no lock is held during one.
 
 ### Locks (`backend/repository/locks.py`, `feature_queries.py`)
@@ -513,7 +513,7 @@ Only MoSCoW is a closed list; scales, reasons, dependencies and the trade-off ch
 
   `7_410_001` is `prepare_database`, which waits for its lock (§5).
 - `lock_features(session)` reads every feature `for update`, in id order, with `populate_existing`. Every writer of features (merge, prioritise, ranking, override) calls it first, in a short transaction, so two writers wait for each other instead of deadlocking, and a value set meanwhile is read fresh.
-- `features_to_estimate`, `evidence_rows` (feature, customer, segment, tier, urgency, sentiment, quote), `evidence_counts` (distinct customers and feedbacks per feature), `all_features`; M15: `editable(feature) -> EditableFeature` and `backlog_facts(feature, counts, state=None) -> BacklogFacts`, shared by the save, the re-rank and the simulation.
+- `features_to_estimate`, `evidence_rows` (feature, customer, segment, tier, urgency, sentiment, quote), `evidence_counts` (distinct customers and feedbacks per feature), `all_features`; M15: `editable(feature) -> EditableFeature` and `backlog_facts(feature, counts, state=None) -> BacklogFacts`, shared by the save, the re-rank and the simulation; M18: `sprint_candidate(feature_id, state, rank) -> SprintCandidate` (§29). `features_to_estimate` keeps open customer requests only.
 
 ## 23. API (`backend/api/`, M12)
 
@@ -523,22 +523,22 @@ FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_c
 | --- | --- |
 | `GET /health` | `HealthView`: `database`, the last run's start, status and age in seconds; `503` when the database does not answer |
 | `GET /feedbacks?status&source&since&theme&limit` | `FeedbackView` list, latest written first: references, segment, tier, summary, sentiment, urgency, requests, themes; a `failed` one has no analysis; `theme` (M15) keeps a theme's feedbacks |
-| `GET /themes` | `ThemeView` list, most discussed first: counts per week, trend, feedbacks, segments; M15: `weekly_counts` over `recent_weeks` (the two trend windows) and their sum, the items not discarded under the theme, how many are bugs, `created_at` |
-| `GET /features` | `FeatureView` list: ranked items, then items not estimated, then discarded ones; each input with value, rationale, lock and the agent's value; MoSCoW, its lock, the agent's label and its rationale; origin and roadmap target; rank, previous rank and time of the move; risks, dependencies, evidence and customers, theme and trend, attempts; the latest story version (M17) |
+| `GET /themes` | `ThemeView` list, most discussed first: counts per week, trend, feedbacks, segments; M15: `weekly_counts` over `recent_weeks` (the two trend windows) and their sum, the items not closed under the theme, how many are bugs, `created_at` |
+| `GET /features` | `FeatureView` list: ranked items, then unranked ones (the roadmap among them), then closed ones (M18); each input with value, rationale, lock and the agent's value; MoSCoW, its lock, the agent's label and its rationale; origin and roadmap target; rank, previous rank and time of the move; risks, dependencies, evidence and customers, theme and trend, attempts; the latest story version (M17) |
 | `GET /features/{id}` | `FeatureDetail`, "Pourquoi ?" level a (BRD-114): the item, its description, evidence by segment and by plan, each quote with segment, plan, source, link and the customer label (the first 4 characters of the pseudonymous key, M15), the theme's counts per week, the two neighbours in the ranking; `404` |
 | `GET /overview?since` | `OverviewView` (M15, §24) |
-| `GET /backlog?since` | `BacklogView` (M15, §25); moves counted from `since`, else Monday |
+| `GET /backlog?since` | `BacklogView` (M15, §25) with the next sprint (M18, §29); moves counted from `since`, else Monday |
 | `POST /backlog/simulation` `[FeatureEdit]` | `BacklogView` with the edits applied in memory, nothing written; `422`, `404` |
-| `GET /summary` | `SummaryView`: the latest analyst highlights, the latest prioritizer recommendation and the summary of each trade-off, with their times; capacity; feedbacks by status; the last run |
+| `GET /summary` | `SummaryView`: the latest analyst highlights, the latest prioritizer recommendation and the summary of each trade-off, with their times; the next sprint's capacity (§29); feedbacks by status; the last run |
 | `GET /runs?limit` | `RunView` list: the run, its counts, errors and the cost of its Claude calls |
 | `GET /costs?recent` | `CostsView`: total, per agent (calls, cost, tokens, average latency), the latest calls without content (BRD-150) |
 | `GET /settings` | `SettingView` list: every key with version and time; no secret lives in the table in this part |
 | `POST /features/{id}/override` `{input, value}` | the item as `FeatureDetail` after the lock and the re-rank; `422`, `404` |
 | `POST /features/{id}/status` `{status}` | the item as `FeatureDetail`; `404` |
 | `POST /backlog/edits?since` `[FeatureEdit]` | the set saved together (§22), then the `BacklogView`; `422`, `404` |
-| `POST /features` `BacklogItem` | a roadmap item added (§20), as `FeatureDetail`, `201`; `409` when it exists, `422` for a blank title or target |
+| `POST /features` `BacklogItem` | a roadmap feature added with the PO's optional points (§20, M18), as `FeatureDetail`, `201`; `409` when a feature has its title, `422` for a blank title or target, points off the effort scale, or a `kind` |
 | `GET /features/{id}/stories` | `StoryView` list, latest version first (M17, §28); `404` |
-| `POST /features/{id}/stories` `{instruction?}` | `StoryAnswer` (M17, §28): the outcome, the rules broken, the version stored with its size and Markdown, cost and latency; a refused story is an answer, not an error; `404` unknown, `422` discarded |
+| `POST /features/{id}/stories` `{instruction?}` | `StoryAnswer` (M17, §28): the outcome, the rules broken, the version stored with its size and Markdown, cost and latency; a refused story is an answer, not an error; `404` unknown, `422` closed |
 | `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult}, analyse: AnalyseResult}`; `409` when an analysis runs |
 | `POST /commands/prioritise-now` | one prioritise batch: `PrioritiseResult`; `409` when a prioritisation runs |
 
@@ -548,14 +548,14 @@ List routes take `limit` (default 100, at most 500). Commands are synchronous: a
 
 - `reference_time(since)` (`read_models.py`): the PO's last visit as the portal sends it, else Monday 00:00 UTC of the current week (`trends.week_start`). Every screen counts « new » and « moved » from it.
 - `overview(session, since, interval_seconds, sources) -> OverviewView`: `since` and `since_last_visit`; `workspace` (`portal.workspace`); `figures` (feedbacks ingested, themes created and items whose rank moved, since the reference); `to_decide`; `highlights` (the highlights of every successful analyst call since the reference, else of the latest call, newest first, each once, with the calls, the feedbacks they analysed, their cost and the latest time); `scheduler` (last run, interval from `SCHEDULER_INTERVAL_SECONDS`, `stale` when there is no run or the last started more than `portal.stale_after_runs` intervals ago, the channels read, feedbacks waiting and failed); `cost_today_usd` (calls since 00:00 UTC); `refresh_seconds`.
-- `cards_to_decide(facts, max_cards) -> [DecisionCard(kind, count, subject_id, subject, details)]`, pure. `DecisionFacts`: the timer stale, the last run's errors when it failed, the summaries of the open trade-offs (with changes, not settled, §25), the Must points beyond the capacity, the themes created since the reference, feedbacks waiting, items not estimated (not discarded, no rank), feedbacks failed. One card per cause, in the order of `DecisionKind`: `scheduler_failing`, `plan_or_feedback`, `capacity_exceeded`, `new_theme` (one card for all: `count` themes, the most discussed as subject, every name in `details`), `feedbacks_waiting`, `items_not_estimated`, `feedbacks_failed`; cut at `portal.max_decision_cards`. The portal words each kind.
+- `cards_to_decide(facts, max_cards) -> [DecisionCard(kind, count, subject_id, subject, details)]`, pure. `DecisionFacts`: the timer stale, the last run's errors when it failed, the summaries of the open trade-offs (with changes, not settled, §25), the next sprint's points beyond the capacity (§29, M18), the themes created since the reference, feedbacks waiting, items not estimated (open customer requests without a rank, M18), feedbacks failed. One card per cause, in the order of `DecisionKind`: `scheduler_failing`, `trade_off` (M18, formerly `plan_or_feedback`), `capacity_exceeded`, `new_theme` (one card for all: `count` themes, the most discussed as subject, every name in `details`), `feedbacks_waiting`, `items_not_estimated`, `feedbacks_failed`; cut at `portal.max_decision_cards`. The portal words each kind.
 
 ## 25. Backlog: edits and simulation (`backend/domain/backlog_edits.py`, `backend/repository/backlog_read_model.py`, M15)
 
 - `FeatureEdit(feature_id, rice: {input: value}, unlock: [input | "moscow"], moscow, status, roadmap_target, roadmap_committed)`, frozen, extra fields forbidden. `EditableFeature(origin, rice, moscow, moscow_locked, moscow_by_agent, status, roadmap_target, roadmap_committed)`: what an edit may change, as plain data.
-- `apply_edit(feature, edit, scales) -> EditableFeature`, pure; the original is never changed. In order: an input both set and given back is refused; each value set is checked on its scale and stored `{value, rationale kept, locked: true, agent_value}`, where `agent_value` is the value it replaces when that was the agent's (else the one already kept); each input given back takes its `agent_value`, unlocked (refused when not locked or without one); `moscow` given back takes `moscow_by_agent`, unlocked; a label set is locked; a status replaces the status; a target (stripped, not blank) and the commitment only on a roadmap item. `check_unique(edits)` refuses a set naming an item twice.
-- `backlog(session, since) -> BacklogView`: `items` (`BacklogItemView`: `FeatureView` with `movement`, ranks gained or lost since `since`, `newly_ranked`, `modified`), in `backlog_order`; `capacity` (`capacity_view`: Must items not discarded, by origin, against `planning.sprint_capacity_points` and `planning.roadmap_share`); `recommendation` (the latest successful prioritizer call: text, trade-offs with their changes and `settled` when every item named has a locked label, the time, the items estimated, the cost); `scales`; `simulated` false.
-- `simulate_backlog(session, edits) -> BacklogView`: every feature as `editable`, the edits applied with `apply_edit`, positions from `position_backlog`, and the same view built from those states: `movement` is the saved rank against the simulated one, `modified` marks the edited items, `settled` follows the staged labels, `simulated` true. Nothing is written and no Claude call is made; refusals raise as the save does.
+- `apply_edit(feature, edit, scales) -> EditableFeature`, pure; the original is never changed. In order: an input both set and given back is refused; each value set is checked on its scale and stored `{value, rationale kept, locked: true, agent_value}`, where `agent_value` is the value it replaces when that was the agent's (else the one already kept); each input given back takes its `agent_value`, unlocked (refused when not locked or without one); `moscow` given back takes `moscow_by_agent`, unlocked; a label set is locked; a status replaces the status; a target (stripped, not blank) and the commitment only on a roadmap item. M18: a roadmap item takes only `effort` (its points), a target, the commitment and a status; another input, a MoSCoW label or a value given back is refused. `roadmap_points(points, scales)`: the `rice` of a roadmap item, `{effort: {value, rationale: "", locked: true}}`, checked on the scale. `check_unique(edits)` refuses a set naming an item twice.
+- `backlog(session, since) -> BacklogView`: `items` (`BacklogItemView`: `FeatureView` with `movement`, ranks gained or lost since `since`, `newly_ranked`, `modified`), in `backlog_order` (ranked, unranked, closed); `sprint` (`sprint_view`, §29, M18: the next sprint's lines and capacity from the same states and ranks); `recommendation` (the latest successful prioritizer call: text, trade-offs with their changes and `settled` when every item named has a locked label, the time, the items estimated, the cost); `scales`; `simulated` false.
+- `simulate_backlog(session, edits) -> BacklogView`: every feature as `editable`, the edits applied with `apply_edit`, positions from `position_backlog`, and the same view built from those states: `movement` is the saved rank against the simulated one, `modified` marks the edited items, `settled` follows the staged labels, `sprint` follows the staged statuses, commitments, points and labels, `simulated` true. Nothing is written and no Claude call is made; refusals raise as the save does.
 
 ## 26. Portal (`code/portal/`, M15)
 
@@ -563,10 +563,10 @@ List routes take `limit` (default 100, at most 500). Commands are synchronous: a
 - `src/main.tsx`: the query cache (one retry, refetch on focus), `VisitProvider`, `ToastProvider`, the routes `/`, `/backlog`, `/backlog/:featureId` (the « Pourquoi ? » panel open on that item), anything else back to `/`.
 - `src/api/`: `types.ts` mirrors the read models (decimals as strings); `client.ts` maps each route, `/api/...`, an `ApiError(status, message)` with the API's `detail`; `queries.ts` the hooks, each polled every `refresh_seconds` from the overview (10 s until it answers); `commands.ts` « Analyser maintenant » and « Prioriser maintenant », timed, with a toast of the result, duration and cost, `409` worded as « déjà en cours ».
 - `src/visit.tsx` and `src/lib/lastVisit.ts`: `localStorage` `po-partner.last-seen` refreshed every 30 s and on `pagehide`; the visit's reference read once into `sessionStorage` `po-partner.visit-since`, so a reload keeps it; refused storage means no last visit.
-- `src/lib/`: `format.ts` (French numbers, dollars, percents, seconds, relative and absolute times, the reference sentence, plurals), `labels.ts` (French words and chip styles of the enumerations), `icons.ts` (the mockup's SVG paths), `sparkline.ts`, `edits.ts` (the staged set: set a value, give back, undo one part, apply or keep a trade-off, count). No score, rank or capacity is computed in the portal.
+- `src/lib/`: `format.ts` (French numbers, dollars, percents, seconds, relative and absolute times, the reference sentence, plurals), `labels.ts` (French words and chip styles of the enumerations), `icons.ts` (the mockup's SVG paths), `sparkline.ts`, `edits.ts` (the staged set: set a value, give back, undo one part, apply or keep a trade-off as it is, count), `sprint.ts` (M18: the bar's widths and the share marker, the sprint's rows split at the cut line from the API's lines, the all / bugs / features filter and its counts). No score, rank, sprint line or capacity is computed in the portal.
 - `src/components/`: `Shell` (top bar: product, « À jour » green, amber « En retard » when stale, red after a failed run, its hover the last and next run and the channels; today's AI cost; navigation with the screens of the next step greyed), `Toast`, `Icon` and `AiMark`, `Sparkline`, `States` (skeletons, an error banner with « Réessayer »).
 - `src/screens/dashboard/`: `DashboardScreen` (greeting, the three figures, highlights first three then « Voir les n », themes), `DecisionList`, `ThemeGrid`, `ThemePanel` (three latest feedbacks of the theme with « Ouvrir dans Airtable », the items it feeds as links to the backlog).
-- `src/screens/backlog/`: `BacklogScreen` keeps the staged set and the last simulation; each change asks `POST /backlog/simulation`, a refusal is a toast and stages nothing; a new stored backlog during a simulation re-simulates it, or drops it with a toast when it no longer applies; « Enregistrer » sends the set, « Annuler » drops it, « Prioriser maintenant » is disabled while a set is staged. `SprintCard` (recommendation, open trade-offs with « Appliquer en simulation » and « Garder le plan », stated trade-offs as bullets, capacity by origin), `BacklogTable` (tabs by origin, six columns), `WhyPanel` (sticky, keyed by item; the four inputs edited in place, confidence typed as a percent), `RoadmapItemForm`, `riceDisplay.ts`.
+- `src/screens/backlog/`: `BacklogScreen` keeps the staged set and the last simulation; each change asks `POST /backlog/simulation`, a refusal is a toast and stages nothing; a new stored backlog during a simulation re-simulates it, or drops it with a toast when it no longer applies; « Enregistrer » sends the set, « Annuler » drops it, « Prioriser maintenant » is disabled while a set is staged. `SprintCard` (M18: the budget first, « X / capacité pts », the bar by source with the share as a marker, the excess named; open trade-offs between customer requests with « Appliquer en simulation » and « Garder tel quel »; the recommendation and stated trade-offs folded under « Pourquoi ? »), `BacklogTable` (M18: tabs Tous, Prochain sprint (the sprint's lines in order, a cut-line row « Ne tient pas dans le sprint », the rows below greyed), Roadmap, Retours clients (with Tous, Bugs, Fonctionnalités and their counts), Écartés, Livrés; roadmap rows show target, engagé or prévu and « n pts », no score; six columns), `WhyPanel` (sticky, keyed by item; the four inputs edited in place, confidence typed as a percent; M18: a roadmap item opens `RoadmapPanel`: status with « Livré », target and « engagé · prochain sprint », points as a select on the effort scale, description), `RoadmapItemForm` (M18: no kind, a « Points » select, « à donner plus tard » allowed), `riceDisplay.ts`.
 - `styles.css`: the mockup's stylesheet, tokens as CSS variables, system fonts (no font request leaves the browser).
 - Image (`portal/Dockerfile`): `node:20-alpine` runs `npm ci` and `npm run check && npm run build`; `nginx:1.27-alpine` serves `dist/` as user `nginx` on 8080 with `nginx.conf` (pid and temp files in `/tmp`, `/api/` to `http://api:8000/` with a 180 s read timeout and no buffering, hashed assets cached a year, `index.html` not cached, every other path to `index.html`). Compose `portal`: `127.0.0.1:8300:8080` and `${PORTAL_TAILNET_ADDRESS:?}:8300:8080` (the server's Tailscale address, from `.env`; compose fails loudly without it), 64 MiB, healthcheck with `wget`, after `api`. From the owner's devices: `http://sceaux-ai-srv:8300` (MagicDNS) or the address itself.
 
@@ -639,13 +639,24 @@ The checks hold the form, not the quality (BRD-003, TST-303).
   4. writes the `ai_call` row with `output` `{feature_id, story, broken_rules}`, the story as answered even when refused, and commits (BRD-309);
   5. for a story that keeps every rule, takes the feature locks (§22, every writer of features locks them all in id order), stores version `latest + 1`, resets `story_attempts`, commits. An older version is never touched (BRD-124).
 - `WriteStoryResult`: `outcome` (`ok`, `refusal`, `invalid_output`, `error`, or `rules_broken`), `broken_rules`, `story_id` and `version` when stored, `cost_usd`, `latency_ms`.
-- `draft_stories(session, client, scheduler_run_id) -> DraftResult(enabled, waiting, candidates, written, refused, cost_usd)`, the scheduler's step (HLD-033): nothing when `stories.auto_draft` is off; `waiting` when a feedback waits for analysis (`has_feedback_waiting`, `analyse_queries.py`) or an item for its estimate (`features_to_estimate`, §22), so no story is drafted for a Must about to move; else `musts_without_story(session, stories.auto_per_run, stories.max_attempts)`: not discarded, Must, under the attempts, no story, by rank (unranked last), then oldest. Each through `write_story` with trigger `automatic`.
+- `draft_stories(session, client, scheduler_run_id) -> DraftResult(enabled, waiting, candidates, written, refused, cost_usd)`, the scheduler's step (HLD-033): nothing when `stories.auto_draft` is off; `waiting` when a feedback waits for analysis (`has_feedback_waiting`, `analyse_queries.py`) or an item for its estimate (`features_to_estimate`, §22), so no story is drafted for a Must about to move; else `musts_without_story(session, stories.auto_per_run, stories.max_attempts)`: not closed (M18), Must (so never a roadmap item, which has no label), under the attempts, no story, by rank (unranked last), then oldest. Each through `write_story` with trigger `automatic`.
 
 ### Queries and read model (`story_queries.py`, `story_read_model.py`)
 
 - `stories_of` (latest first), `latest_story`, `next_story_version`, `latest_story_versions` (the latest version of each item, for `story_version` in `/features`, `/features/{id}` and `/backlog`), `musts_without_story`.
 - `StoryView`: `id`, `feature_id`, `version`, `trigger`, `instruction`, `created_at`, `story`, `size` (derived from the points with the current settings; `null` when they no longer hold them), `markdown` (`?` for that size), and the `cost_usd` and `latency_ms` of its call. `StoryAnswer`: `outcome`, `broken_rules`, `story` (the version stored, else `null`), `cost_usd`, `latency_ms`.
 - Routes (§23): `POST /features/{id}/stories` and `GET /features/{id}/stories`. The command is synchronous, 10 to 20 seconds at effort `low` (BRD-302, §27).
+
+## 29. The next sprint (`backend/domain/scoring.py`, read models, M18)
+
+The roadmap stays outside the AI (HLD-125); the next sprint is computed in code, one function, from stored values or staged edits (BRD-167).
+
+- `SprintCandidate(id, origin, points, committed, must, rank, closed)`: what the sprint needs of an item; built by `sprint_candidate(feature_id, state, rank)` (`feature_queries.py`) from an `EditableFeature`: `points` is `rice.effort.value` (the PO's for a roadmap item, the estimate for a request), `must` is MoSCoW `must`, `closed` is a status in `CLOSED_STATUSES`.
+- `sprint_lines(candidates, capacity_points) -> [SprintLine(id, origin, points, fits)]`, pure: the open roadmap items with `committed`, in the order given (oldest first), then the open customer requests labelled Must by rank, unranked last. Points are rounded to whole numbers; a line without points takes none. Summed in that order: the first line that takes the total over the capacity, and every line after it, have `fits` false.
+- `feedback_budget(lines, capacity_points) -> int`: the capacity less the roadmap lines' points, never below 0; the prioritizer's `feedback_capacity_points` (§21, §22).
+- `capacity(lines, capacity_points, roadmap_share) -> Capacity(roadmap_points, feedback_points, capacity_points, roadmap_share_points, lines_without_points)` with `sprint_points`, `free_points`, `exceeded` (more points than the capacity: the total only, BRD-113). `roadmap_share_points` is `round(capacity × planning.roadmap_share)`, a marker, never checked (BRD-163); the share is a fraction from 0 to 1, else `ValueError`.
+- `sprint_view(session, candidates) -> SprintView(lines: [SprintLineView(feature_id, points, fits)], capacity: CapacityView)` (`read_models.py`): reads `planning.sprint_capacity_points` and `planning.roadmap_share`. Used by `backlog` and `simulate_backlog` (§25, with each item's state and its stored or simulated rank), by `summary` (§23) and, through the backlog view, by the overview's `capacity_exceeded` card (§24). `CapacityView`: `sprint_points`, `roadmap_points`, `feedback_points`, `free_points`, `capacity_points`, `roadmap_share_points`, `exceeded`, `lines_without_points`.
+- No new column: the roadmap's points are `feature.rice.effort`, locked, with no agent value, so « Rendre à l'agent » is refused by the existing rule (§25), and the prioritizer never sees them.
 
 ## Traceability
 
@@ -672,15 +683,16 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-017 | Analyst agent: input, schema, defaults | M6, M7 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
 | LLD-018 | Analyse: text comparison, scrub, guardrails, merge, trends, service, queries | M7, M15 | HLD-003, HLD-004, HLD-014, HLD-024, HLD-031, HLD-040, HLD-050, HLD-052, HLD-053, HLD-054, HLD-113 |
 | LLD-019 | Scheduler loop: runs, steps, start and stop | M8, M17 | ARC-014, ARC-016, ARC-017, HLD-012, HLD-058, HLD-107 |
-| LLD-020 | Starting backlog and the PO's roadmap items | M9, M15 | HLD-054, HLD-077 |
-| LLD-021 | Prioritizer agent: input, schema, defaults | M10, M15, M17 | HLD-003, HLD-021, HLD-077, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114 |
-| LLD-022 | Scoring, estimate guardrails, ranking, prioritise, the PO's edits, locks | M11, M15 | HLD-001, HLD-002, HLD-014, HLD-024, HLD-032, HLD-035, HLD-077, HLD-078, HLD-104 |
+| LLD-020 | Starting backlog and the PO's roadmap items | M9, M15, M18 | HLD-054, HLD-077, HLD-125 |
+| LLD-021 | Prioritizer agent: input, schema, defaults | M10, M15, M17, M18 | HLD-003, HLD-021, HLD-077, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114, HLD-125 |
+| LLD-022 | Scoring, estimate guardrails, ranking, prioritise, the PO's edits, locks | M11, M15, M18 | HLD-001, HLD-002, HLD-014, HLD-024, HLD-032, HLD-035, HLD-077, HLD-078, HLD-104 |
 | LLD-023 | API: routes, read models, commands | M12, M15, M17 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
 | LLD-024 | Overview: reference time, figures, highlights, scheduler state, « À décider » | M15 | HLD-070, HLD-075, HLD-079 |
-| LLD-025 | Backlog: edits, the backlog read model and its simulation | M15 | HLD-037, HLD-071, HLD-077, HLD-078 |
-| LLD-026 | Portal: project, client, screens, image, nginx | M15 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
+| LLD-025 | Backlog: edits, the backlog read model and its simulation | M15, M18 | HLD-037, HLD-071, HLD-077, HLD-078, HLD-125 |
+| LLD-026 | Portal: project, client, screens, image, nginx | M15, M18 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
 | LLD-027 | Writer agent: input, schema, defaults | M16, M17 | HLD-003, HLD-022, HLD-083, HLD-102, HLD-103, HLD-111, HLD-114, HLD-121, HLD-122, HLD-124 |
 | LLD-028 | Story service: rules and size, evidence, guardrails, Markdown, service, draft step, queries, read model, routes | M17 | HLD-004, HLD-014, HLD-022, HLD-024, HLD-033, HLD-036, HLD-055, HLD-090, HLD-113, HLD-116, HLD-121, HLD-122, HLD-123 |
+| LLD-029 | The next sprint: sprint lines, feedback budget, capacity on the total, the sprint view | M18 | HLD-071, HLD-077, HLD-125 |
 
 ### Gaps
 

@@ -60,8 +60,8 @@ export function applyTradeOff(edits: StagedEdits, changes: ProposedChange[]): St
   return changes.reduce((staged, change) => stage(staged, change.feature_id, { moscow: change.moscow }), edits);
 }
 
-/** « Garder le plan »: the current labels of the items a trade-off names, kept and locked as they are. */
-export function keepPlan(
+/** « Garder tel quel »: the current labels of the items a trade-off names, kept and locked as they are. */
+export function keepAsIs(
   edits: StagedEdits,
   changes: ProposedChange[],
   currentLabel: (featureId: string) => Moscow | null,

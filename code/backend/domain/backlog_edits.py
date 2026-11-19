@@ -10,8 +10,12 @@ once, nothing written) and the save (the same changes written, locked). A
 - `unlock`: inputs (and `moscow`) given back to the agent: the agent's value
   returns and the lock goes; refused when there is no agent value to return;
 - `moscow`: a MoSCoW label set by the PO, locked;
-- `status`: candidat, retenu or écarté (BRD-118);
+- `status`: candidat, retenu, écarté or livré (BRD-118);
 - `roadmap_target`, `roadmap_committed`: only for a roadmap item.
+
+A roadmap item stays outside the AI (HLD-125): its edits are its points (the
+effort, locked, with no agent value), target, commitment and status; any other
+RICE input, a MoSCoW label or a value given back is refused.
 """
 
 from dataclasses import dataclass, replace
@@ -22,6 +26,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
 from backend.domain.scoring import RICE_INPUTS, RiceScales, is_on_scale, stored_value
+
+ROADMAP_INPUT = "effort"  # the one value a roadmap item carries: the PO's points
 
 RiceInput = Literal["reach", "impact", "confidence", "effort"]
 Unlockable = Literal["reach", "impact", "confidence", "effort", "moscow"]
@@ -74,6 +80,8 @@ def check_unique(edits: list[FeatureEdit]) -> None:
 
 def apply_edit(feature: EditableFeature, edit: FeatureEdit, scales: RiceScales) -> EditableFeature:
     """The item after the edit; raises `InvalidEditError` and changes nothing when one part fails."""
+    if feature.origin == FeatureOrigin.ROADMAP:
+        _check_roadmap_edit(edit)
     both = set(edit.rice) & set(edit.unlock)
     if both:
         raise InvalidEditError(f"{', '.join(sorted(both))}: set and given back at once")
@@ -91,6 +99,20 @@ def apply_edit(feature: EditableFeature, edit: FeatureEdit, scales: RiceScales) 
     if edit.status is not None:
         edited = replace(edited, status=edit.status)
     return _with_roadmap(edited, edit)
+
+
+def roadmap_points(points: float, scales: RiceScales) -> dict[str, dict[str, Any]]:
+    """The `rice` of a roadmap item: the PO's points as a locked effort, with no agent value."""
+    return {ROADMAP_INPUT: _locked_entry(None, ROADMAP_INPUT, points, scales)}
+
+
+def _check_roadmap_edit(edit: FeatureEdit) -> None:
+    """A roadmap item takes its points, target, commitment and status, nothing else."""
+    others = sorted(name for name in edit.rice if name != ROADMAP_INPUT)
+    if others:
+        raise InvalidEditError(f"a roadmap item has points only, not {', '.join(others)}")
+    if edit.moscow is not None or edit.unlock:
+        raise InvalidEditError("a roadmap item has no MoSCoW label and no value of the agent")
 
 
 def _locked_entry(

@@ -76,13 +76,13 @@ def save_edits(
 
 @router.post("/features", response_model=FeatureDetail, status_code=201)
 def add_feature(body: BacklogItem, request_session: SessionDependency):
-    """Add a roadmap item; the next prioritisation estimates it. `409` when the title exists."""
+    """Add a roadmap item with the PO's points; never estimated (HLD-125). `409`: title taken."""
     try:
         feature = add_roadmap_item(request_session, body)
     except DuplicateItemError as error:
-        raise HTTPException(
-            status_code=409, detail="an item of this kind has this title"
-        ) from error
+        raise HTTPException(status_code=409, detail="a feature has this title") from error
+    except InvalidEditError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     return read_models.feature_detail(request_session, feature.id)
 
 

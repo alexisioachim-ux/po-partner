@@ -33,18 +33,28 @@ class FeatureKind(StrEnum):
 
 
 class FeatureOrigin(StrEnum):
-    """Where a backlog item comes from: the PO's plan, or customer feedback (M15)."""
+    """Where a backlog item comes from: the PO's roadmap, or customer requests (BRD §1.4).
+
+    The roadmap stays outside the AI and the scores (HLD-125): only feedback items
+    are estimated, ranked and offered to the analyst.
+    """
 
     ROADMAP = "roadmap"
     FEEDBACK = "feedback"
 
 
 class FeatureStatus(StrEnum):
-    """Backlog status; the portal shows candidat, retenu, écarté."""
+    """Backlog status; the portal shows candidat, retenu, écarté, livré (BRD-118)."""
 
     CANDIDATE = "candidate"
     SELECTED = "selected"
     DISCARDED = "discarded"
+    DELIVERED = "delivered"
+
+
+# A closed item keeps its values and stories, but leaves the sprint, the ranking,
+# the estimates, the analyst's links and the automatic stories (M18).
+CLOSED_STATUSES = frozenset({FeatureStatus.DISCARDED, FeatureStatus.DELIVERED})
 
 
 class Moscow(StrEnum):
@@ -60,7 +70,7 @@ class DecisionKind(StrEnum):
     """A card of the dashboard's « À décider » list, in priority order (M15)."""
 
     SCHEDULER_FAILING = "scheduler_failing"
-    PLAN_OR_FEEDBACK = "plan_or_feedback"
+    TRADE_OFF = "trade_off"
     CAPACITY_EXCEEDED = "capacity_exceeded"
     NEW_THEME = "new_theme"
     FEEDBACKS_WAITING = "feedbacks_waiting"

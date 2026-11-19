@@ -14,8 +14,6 @@ from backend.agents.prioritizer.agent import (
     PROMPT,
     BacklogLine,
     PrioritizerItem,
-    Roadmap,
-    SprintCapacity,
     estimate_batch,
 )
 from backend.agents.prioritizer.schema import PrioritizationReport
@@ -24,7 +22,6 @@ from backend.defaults import DEFAULTS_DIR
 from backend.domain.enumerations import (
     Effort,
     FeatureKind,
-    FeatureOrigin,
     FeatureStatus,
     ThemeTrend,
 )
@@ -56,14 +53,12 @@ EVIDENCE = EvidenceSummary(
     by_sentiment={"negative": 2},
     quotes=["une citation"],
 )
-ROADMAP = Roadmap(FeatureOrigin.ROADMAP, "T1 2027", False)
 ITEM = PrioritizerItem(
     feature_id=uuid4(),
     kind=FeatureKind.FEATURE,
     title="Intégration témoin",
     description="Une description.",
     status=FeatureStatus.SELECTED,
-    roadmap=ROADMAP,
     theme="Thème témoin",
     theme_trend=ThemeTrend.RISING,
     evidence=EVIDENCE,
@@ -75,7 +70,6 @@ BACKLOG = [
         "Intégration témoin",
         FeatureKind.FEATURE,
         FeatureStatus.SELECTED,
-        ROADMAP,
         "should",
         True,
         8,
@@ -86,10 +80,7 @@ ANSWER = prioritizer_answer(item_estimate("P01", effort=8))
 
 
 def run(claude: FakeClaude, items=(ITEM,)):
-    capacity = SprintCapacity(points=40, roadmap_reserved_points=20)
-    return estimate_batch(
-        claude.client(), SETTINGS, RULEBOOKS, SCALES, capacity, BACKLOG, list(items)
-    )
+    return estimate_batch(claude.client(), SETTINGS, RULEBOOKS, SCALES, 24, BACKLOG, list(items))
 
 
 def sent_body(claude: FakeClaude) -> dict:
@@ -108,21 +99,19 @@ def test_the_system_blocks_are_the_prompt_then_the_two_rulebooks_cached_last():
     assert ["cache_control" in block for block in system] == [False, False, True]
 
 
-def test_the_user_content_holds_scales_capacity_backlog_and_items_under_refs():
+def test_the_user_content_holds_scales_budget_backlog_and_items_under_refs():
+    """No roadmap field anywhere: the prioritizer never sees the roadmap (HLD-125)."""
     claude = FakeClaude(ANSWER)
     run(claude)
     content = json.loads(sent_body(claude)["messages"][0]["content"])
     assert content["scales"] == SCALES.model_dump()
-    assert content["sprint_capacity_points"] == 40
-    assert content["roadmap_reserved_points"] == 20
+    assert set(content) == {"scales", "feedback_capacity_points", "backlog", "items"}
+    assert content["feedback_capacity_points"] == 24
     assert content["backlog"] == [
         {
             "title": "Intégration témoin",
             "kind": "feature",
             "status": "selected",
-            "origin": "roadmap",
-            "roadmap_target": "T1 2027",
-            "roadmap_committed": False,
             "moscow": "should",
             "moscow_locked": True,
             "effort": 8,
@@ -136,9 +125,6 @@ def test_the_user_content_holds_scales_capacity_backlog_and_items_under_refs():
             "title": "Intégration témoin",
             "description": "Une description.",
             "status": "selected",
-            "origin": "roadmap",
-            "roadmap_target": "T1 2027",
-            "roadmap_committed": False,
             "theme": "Thème témoin",
             "theme_trend": "rising",
             "evidence": {

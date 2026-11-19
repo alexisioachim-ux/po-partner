@@ -31,7 +31,9 @@ class DecisionFacts:
     scheduler_stale: bool
     last_run_errors: list[str]
     open_trade_offs: list[str]  # the summary of each trade-off not settled yet
-    capacity_excess_points: int  # Must effort beyond the sprint capacity; 0 or less when it fits
+    capacity_excess_points: (
+        int  # the next sprint's points beyond its capacity; 0 or less when it fits
+    )
     new_themes: list[NewTheme]
     feedbacks_waiting: int
     items_not_estimated: int
@@ -63,7 +65,7 @@ def cards_to_decide(facts: DecisionFacts, max_cards: int) -> list[DecisionCard]:
     if facts.open_trade_offs:
         cards.append(
             DecisionCard(
-                DecisionKind.PLAN_OR_FEEDBACK,
+                DecisionKind.TRADE_OFF,
                 count=len(facts.open_trade_offs),
                 details=facts.open_trade_offs,
             )

@@ -19,9 +19,10 @@ from recorded_claude import FakeClaude, message, text
 from sqlalchemy import update
 from sqlmodel import Session, col, func, select
 
-from backend.domain.enumerations import AiCallOutcome
-from backend.domain.scoring import rice_score
+from backend.domain.enumerations import AiCallOutcome, FeatureOrigin, FeatureStatus
+from backend.domain.scoring import CAPACITY_SETTING, rice_score
 from backend.repository.locks import prioritisation_lock
+from backend.repository.settings import read_setting
 from backend.repository.tables import AiCall, Feature, SchedulerRun, utc_now
 from backend.services.prioritise import PrioritiseResult, prioritise_pending
 
@@ -86,13 +87,7 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
 
     assert (result.batch, result.estimated, result.refused, result.outcome) == (2, 2, 0, "ok")
     sent = sent_content(claude)
-    assert set(sent) == {
-        "scales",
-        "sprint_capacity_points",
-        "roadmap_reserved_points",
-        "backlog",
-        "items",
-    }
+    assert set(sent) == {"scales", "feedback_capacity_points", "backlog", "items"}
     assert [item["title"] for item in sent["items"]] == [new.title, changed.title]
     evidence = sent["items"][1]["evidence"]
     assert (evidence["customers"], evidence["feedbacks"], evidence["by_role"]) == (
@@ -118,6 +113,48 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
     [row] = session.exec(select(AiCall).where(AiCall.scheduler_run_id == run.id)).all()
     assert row.output["recommendation"] == "Recommandation témoin."
     assert row.output["trade_offs"] == [{"summary": "Arbitrage témoin.", "changes": []}]
+
+
+def test_the_roadmap_and_closed_items_stay_outside_and_the_budget_is_what_the_roadmap_leaves(
+    backlog_session,
+):
+    """HLD-125: never estimated nor shown; the budget is the capacity less the committed roadmap."""
+    session = backlog_session
+    session.execute(update(Feature).values(roadmap_committed=False))
+    session.commit()
+    committed = add_feature(
+        session,
+        "Élément témoin de la roadmap",
+        origin=FeatureOrigin.ROADMAP,
+        status=FeatureStatus.SELECTED,
+        roadmap_target="Sprint 13",
+        roadmap_committed=True,
+        rice={"effort": {"value": 13, "rationale": "", "locked": True}},
+    )
+    delivered = add_feature(session, "Élément témoin livré", status=FeatureStatus.DELIVERED)
+    request = add_feature(session, "Élément témoin demandé")
+    claude = FakeClaude(prioritizer_answer(item_estimate("P01")))
+
+    result = prioritise_pending(session, claude.client())
+
+    assert result.batch == 1
+    sent = sent_content(claude)
+    assert [item["title"] for item in sent["items"]] == [request.title]
+    shown = {line["title"] for line in sent["backlog"]}
+    roadmap = set(
+        session.exec(select(Feature.title).where(Feature.origin == FeatureOrigin.ROADMAP)).all()
+    )
+    assert request.title in shown
+    assert not shown & (roadmap | {delivered.title})
+    capacity = read_setting(session, CAPACITY_SETTING)
+    assert sent["feedback_capacity_points"] == max(0, capacity - 13)
+    session.refresh(committed)
+    assert (committed.prioritised_at, committed.score, committed.rank, committed.moscow) == (
+        None,
+        None,
+        None,
+        None,
+    )
 
 
 def test_a_value_locked_before_is_sent_and_kept(backlog_session):
@@ -254,7 +291,7 @@ def test_a_moscow_label_the_po_locked_is_sent_and_kept_and_the_agents_stored(bac
 def test_trade_off_changes_are_stored_with_their_items_and_locked_ones_dropped(backlog_session):
     session = backlog_session
     estimated = add_feature(session, "Élément témoin à arbitrer")
-    other = add_feature(session, "Élément témoin du plan", rice=rice(10, 1, 0.5, 8))
+    other = add_feature(session, "Élément témoin voisin", rice=rice(10, 1, 0.5, 8))
     fixed = add_feature(
         session, "Élément témoin figé", rice=rice(10, 1, 0.5, 8), moscow_locked=True
     )
@@ -262,7 +299,7 @@ def test_trade_off_changes_are_stored_with_their_items_and_locked_ones_dropped(b
         feature.prioritised_at = utc_now()
     session.commit()
     trade_off = {
-        "summary": "La demande contre le plan.",
+        "summary": "Une demande large contre un grand compte.",
         "changes": [
             {"title": estimated.title, "moscow": "must"},
             {"title": other.title, "moscow": "should"},
@@ -276,7 +313,7 @@ def test_trade_off_changes_are_stored_with_their_items_and_locked_ones_dropped(b
     [row] = session.exec(select(AiCall).order_by(col(AiCall.created_at).desc()).limit(1)).all()
     assert row.output["trade_offs"] == [
         {
-            "summary": "La demande contre le plan.",
+            "summary": "Une demande large contre un grand compte.",
             "changes": [
                 {"feature_id": str(estimated.id), "title": estimated.title, "moscow": "must"},
                 {"feature_id": str(other.id), "title": other.title, "moscow": "should"},

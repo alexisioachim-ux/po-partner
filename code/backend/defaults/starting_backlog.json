@@ -1,93 +1,93 @@
 [
   {
-    "kind": "feature",
     "title": "Intégration Slack",
     "description": "Publier dans un canal Slack les événements d'un projet : tâche assignée, échéance proche, commentaire. Chaque équipe choisit les événements et le canal.",
     "roadmap_target": "T1 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 8
   },
   {
-    "kind": "feature",
     "title": "Champs personnalisés sur les tâches",
     "description": "Ajouter à une tâche des champs définis par l'équipe (liste, nombre, date, texte), filtrables et visibles sur le tableau.",
     "roadmap_target": "Sprint 12",
-    "roadmap_committed": true
+    "roadmap_committed": true,
+    "effort": 8
   },
   {
-    "kind": "feature",
     "title": "Tâches récurrentes",
     "description": "Créer une tâche qui revient chaque jour, semaine ou mois, avec son assigné et sa checklist, sans la recréer à la main.",
     "roadmap_target": "T2 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 5
   },
   {
-    "kind": "feature",
     "title": "Authentification unique (SSO SAML)",
     "description": "Connexion par le fournisseur d'identité de l'entreprise (Okta, Azure AD, Google Workspace) pour les comptes Enterprise, avec création automatique des membres.",
     "roadmap_target": "Sprint 12",
-    "roadmap_committed": true
+    "roadmap_committed": true,
+    "effort": 8
   },
   {
-    "kind": "feature",
     "title": "Vue charge de travail par membre",
     "description": "Voir, semaine par semaine, la charge assignée à chaque membre de l'équipe pour repérer les surcharges avant qu'elles bloquent un projet.",
     "roadmap_target": "T2 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 8
   },
   {
-    "kind": "feature",
     "title": "Import depuis Trello et Asana",
     "description": "Reprendre en quelques minutes les tableaux, tâches, membres et pièces jointes d'un compte Trello ou Asana, pour faciliter l'arrivée de nouvelles équipes.",
     "roadmap_target": "T1 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 13
   },
   {
-    "kind": "feature",
     "title": "Automatisations « quand… alors… »",
     "description": "Des règles simples que l'équipe définit elle-même : quand une tâche passe en « Terminé », alors notifier le demandeur et archiver la carte.",
     "roadmap_target": "T1 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 13
   },
   {
-    "kind": "feature",
     "title": "Application mobile hors connexion",
     "description": "Consulter et mettre à jour ses tâches sans réseau sur l'application mobile ; les changements se synchronisent au retour de la connexion.",
     "roadmap_target": "T1 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 13
   },
   {
-    "kind": "feature",
     "title": "Application iPhone",
     "description": "Une application native pour iPhone : voir ses tâches du jour, en créer, commenter et recevoir les notifications, sans passer par le navigateur.",
     "roadmap_target": "T2 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 21
   },
   {
-    "kind": "feature",
     "title": "Application Android",
     "description": "La même application native pour les téléphones Android, avec les mêmes fonctions que sur iPhone et les notifications du système.",
     "roadmap_target": "T3 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 21
   },
   {
-    "kind": "feature",
     "title": "Application tablette (iPad et Android)",
     "description": "Une version pensée pour les tablettes : le tableau et le planning en grand, le glisser-déposer au doigt, pour les réunions d'équipe et le terrain.",
     "roadmap_target": "T3 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 13
   },
   {
-    "kind": "feature",
     "title": "Applications de bureau (macOS et Windows)",
     "description": "Taskflow dans sa propre fenêtre, lancé au démarrage, avec les notifications du système et des raccourcis clavier globaux pour créer une tâche.",
     "roadmap_target": "T4 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 13
   },
   {
-    "kind": "feature",
     "title": "Hébergement cloud dédié pour Enterprise",
     "description": "Une instance réservée à un compte Enterprise, avec le choix de la région d'hébergement des données en Europe, pour les clients aux exigences de sécurité fortes.",
     "roadmap_target": "T4 2027",
-    "roadmap_committed": false
+    "roadmap_committed": false,
+    "effort": 21
   }
 ]

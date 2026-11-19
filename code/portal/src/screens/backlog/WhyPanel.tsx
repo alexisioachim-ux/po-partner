@@ -3,6 +3,8 @@
 // edited in place next to its reason (BRD-117); the formula; quotes; folded: evidence by plan, the theme's
 // trend, the two neighbours, risks and dependencies. The PO's hand shows: « ajusté par le PO », with the
 // agent's value and « Rendre à l'agent » (BRD-166); a staged change shows dashed until it is saved.
+// A roadmap item gets its own panel: outside the AI (HLD-125), it has a status, a target, « engagé » (in the
+// next sprint) and the PO's points, nothing to explain.
 import { useState, type KeyboardEvent } from "react";
 
 import type { Backlog, BacklogItem, FeatureDetail, FeatureEdit, Moscow, RiceName, Status, Theme } from "../../api/types";
@@ -10,7 +12,7 @@ import { AiMark, Icon } from "../../components/Icon";
 import { Sparkline } from "../../components/Sparkline";
 import type { discard } from "../../lib/edits";
 import { formatNumber, formatScore, plural } from "../../lib/format";
-import { CHANNEL, MOSCOW, MOSCOW_ORDER, RICE, STATUS, STATUS_ORDER, TREND } from "../../lib/labels";
+import { CHANNEL, MOSCOW, MOSCOW_ORDER, RICE, STATUS, STATUS_ORDER, TREND, isClosed } from "../../lib/labels";
 import { draftOf, formulaOf, readTyped, scaleText, showValue, unitOf } from "./riceDisplay";
 
 const QUOTES_SHOWN = 3;
@@ -55,18 +57,21 @@ export function WhyPanel({
       </aside>
     );
   }
+  if (item.origin === "roadmap") {
+    return <RoadmapPanel item={item} detail={detail} edit={edit} view={view} actions={actions} onClose={onClose} />;
+  }
   const ranked = view.items.filter((row) => row.rank !== null);
   const above = item.rank ? ranked.find((row) => row.rank === item.rank! - 1) : undefined;
   const below = item.rank ? ranked.find((row) => row.rank === item.rank! + 1) : undefined;
   const theme = themes.find((entry) => entry.name === item.theme);
-  const origin = item.origin === "roadmap" ? `Roadmap · ${item.roadmap_target ?? ""}` : "Retours clients";
 
   return (
     <aside className="side" aria-label="Pourquoi ce classement">
       <div className="spread" style={{ alignItems: "flex-start" }}>
         <div>
           <span className="label">
-            Pourquoi ? · {item.rank ? `rang ${item.rank}` : item.status === "discarded" ? "écarté" : "non classé"} · {origin}
+            Pourquoi ? · {item.rank ? `rang ${item.rank}` : isClosed(item.status) ? STATUS[item.status].label : "non classé"} · Retours
+            clients
           </span>
           <h2 className="h2" style={{ fontSize: 18, marginTop: 2 }}>
             {item.title}
@@ -92,8 +97,6 @@ export function WhyPanel({
         />
       </div>
 
-      {item.origin === "roadmap" && <RoadmapTarget item={item} staged={edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined} actions={actions} />}
-
       <div className="rice">
         {RICE.map((field) => (
           <InputCard key={field.name} field={field} item={item} storedItem={storedItem} edit={edit} scales={view.scales} actions={actions} />
@@ -108,7 +111,7 @@ export function WhyPanel({
       <div>
         <span className="label">Ce que disent les clients · {plural(item.evidence_count, "feedback")}</span>
         {detailError && <p className="muted small">Les citations ne se chargent pas pour l'instant.</p>}
-        {detail && <Quotes detail={detail} roadmap={item.origin === "roadmap"} />}
+        {detail && <Quotes detail={detail} />}
       </div>
 
       <details>
@@ -136,6 +139,97 @@ export function WhyPanel({
         </div>
       </details>
     </aside>
+  );
+}
+
+function RoadmapPanel({
+  item,
+  detail,
+  edit,
+  view,
+  actions,
+  onClose,
+}: {
+  item: BacklogItem;
+  detail: FeatureDetail | null;
+  edit: FeatureEdit | null;
+  view: Backlog;
+  actions: PanelActions;
+  onClose: () => void;
+}) {
+  return (
+    <aside className="side" aria-label="Élément de roadmap">
+      <div className="spread" style={{ alignItems: "flex-start" }}>
+        <div>
+          <span className="label">Roadmap · décidé par le PO, hors IA</span>
+          <h2 className="h2" style={{ fontSize: 18, marginTop: 2 }}>
+            {item.title}
+          </h2>
+        </div>
+        <CloseButton onClose={onClose} />
+      </div>
+      <Segmented
+        label="Statut"
+        options={STATUS_ORDER.map((value) => ({ value, label: STATUS[value].button }))}
+        current={item.status}
+        staged={edit?.status !== undefined}
+        onPick={(value) => actions.setStatus(item.id, value)}
+      />
+      <RoadmapTarget
+        item={item}
+        staged={edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined}
+        actions={actions}
+      />
+      <PointsCard item={item} edit={edit} scales={view.scales} actions={actions} />
+      {detail?.description && <p className="small">{detail.description}</p>}
+      <p className="muted small">
+        Ni estimé ni classé par l'IA : la roadmap est décidée par le produit. « Engagé » le met dans le prochain sprint ;
+        une fois livré, passez-le en « Livré ».
+      </p>
+    </aside>
+  );
+}
+
+function PointsCard({
+  item,
+  edit,
+  scales,
+  actions,
+}: {
+  item: BacklogItem;
+  edit: FeatureEdit | null;
+  scales: Backlog["scales"];
+  actions: PanelActions;
+}) {
+  const points = item.rice?.effort?.value ?? null;
+  const staged = edit?.rice?.effort !== undefined;
+  const allowed = scales.effort.join(", ");
+  return (
+    <div className={`input-card ${staged ? "pending" : ""}`}>
+      <span className="label">Points · donnés par le PO</span>
+      <span className="row">
+        <select
+          className="valin"
+          style={{ width: 90, fontSize: 14, fontWeight: 600 }}
+          value={points ?? ""}
+          onChange={(event) => void actions.setValue(item.id, "effort", Number(event.target.value), "Points", allowed)}
+          aria-label="Points de l'élément de roadmap"
+        >
+          {points === null && <option value="">?</option>}
+          {scales.effort.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+        <span className="small">pts</span>
+        {staged && (
+          <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, "effort")}>
+            Annuler
+          </button>
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -344,7 +438,7 @@ function RoadmapTarget({ item, staged, actions }: { item: BacklogItem; staged: b
             checked={item.roadmap_committed}
             onChange={(event) => apply(target, event.target.checked)}
           />
-          engagé
+          engagé · prochain sprint
         </label>
         {staged && (
           <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, "roadmap")}>
@@ -356,14 +450,12 @@ function RoadmapTarget({ item, staged, actions }: { item: BacklogItem; staged: b
   );
 }
 
-function Quotes({ detail, roadmap }: { detail: FeatureDetail; roadmap: boolean }) {
+function Quotes({ detail }: { detail: FeatureDetail }) {
   const quoted = detail.evidence.filter((entry) => entry.quote).slice(0, QUOTES_SHOWN);
   if (quoted.length === 0) {
     return (
       <p className="muted small" style={{ margin: "6px 0 0" }}>
-        {roadmap && detail.evidence_count === 0
-          ? "Aucun feedback : élément issu du plan, sa portée vient du contexte produit."
-          : "Aucune citation pour l'instant."}
+        Aucune citation pour l'instant.
       </p>
     );
   }

@@ -3,10 +3,11 @@
 
     docker compose run --rm test pytest -s tests/automatic/live/test_prioritise_live.py
 
-Inside the rolled-back transaction, every item not discarded is marked as never
-estimated, then one batch goes through the service: real estimates, nothing
-kept. The rationale check of BRD-002: every stored value sits on its scale with
-a reason, every MoSCoW label has one. Prints counts, usage and cost, never content.
+Inside the rolled-back transaction, every open customer request is marked as
+never estimated, then one batch goes through the service: real estimates, nothing
+kept; the roadmap is never sent (HLD-125). The rationale check of BRD-002: every
+stored value sits on its scale with a reason, every MoSCoW label has one. Prints
+counts, usage and cost, never content.
 """
 
 from sqlalchemy import update
@@ -14,7 +15,7 @@ from sqlmodel import col, select
 
 from backend.agents.runtime import create_claude_client
 from backend.config import load_config
-from backend.domain.enumerations import AiCallOutcome, FeatureStatus
+from backend.domain.enumerations import CLOSED_STATUSES, AiCallOutcome, FeatureOrigin
 from backend.domain.scoring import RICE_INPUTS, is_on_scale
 from backend.repository.settings import read_scales
 from backend.repository.tables import AiCall, Feature, SchedulerRun
@@ -24,7 +25,9 @@ from backend.services.prioritise import prioritise_pending
 def test_the_real_backlog_is_estimated_with_a_reason_for_every_value(session):
     session.execute(
         update(Feature)
-        .where(Feature.status != FeatureStatus.DISCARDED)
+        .where(
+            Feature.origin == FeatureOrigin.FEEDBACK, col(Feature.status).not_in(CLOSED_STATUSES)
+        )
         .values(prioritised_at=None, prioritization_attempts=0)
     )
     run = SchedulerRun()

@@ -22,7 +22,12 @@ from sqlalchemy import func
 from sqlmodel import Session, col, select
 
 from backend.domain.decisions import DecisionFacts, NewTheme, cards_to_decide
-from backend.domain.enumerations import FeatureStatus, FeedbackStatus, SchedulerRunStatus
+from backend.domain.enumerations import (
+    CLOSED_STATUSES,
+    FeatureOrigin,
+    FeedbackStatus,
+    SchedulerRunStatus,
+)
 from backend.repository.backlog_read_model import backlog
 from backend.repository.read_models import (
     list_runs,
@@ -139,8 +144,8 @@ def _to_decide(
     session: Session, since: datetime, scheduler: SchedulerStatusView
 ) -> list[DecisionCardView]:
     """The cards of « À décider », from what is stored."""
-    sprint = backlog(session, since)
-    recommendation = sprint.recommendation
+    view = backlog(session, since)
+    recommendation = view.recommendation
     open_trade_offs = [
         trade_off.summary
         for trade_off in (recommendation.trade_offs if recommendation else [])
@@ -152,17 +157,20 @@ def _to_decide(
         scheduler_stale=scheduler.stale,
         last_run_errors=runs[0].errors if failed_run else [],
         open_trade_offs=open_trade_offs,
-        capacity_excess_points=sprint.capacity.must_points - sprint.capacity.capacity_points,
+        capacity_excess_points=view.sprint.capacity.sprint_points
+        - view.sprint.capacity.capacity_points,
         new_themes=[
             NewTheme(theme.id, theme.name, theme.feedbacks)
             for theme in list_themes(session)
             if theme.created_at >= since
         ],
         feedbacks_waiting=scheduler.feedbacks_waiting,
-        items_not_estimated=sum(
+        items_not_estimated=sum(  # customer requests only: the roadmap is never estimated
             1
-            for item in sprint.items
-            if item.rank is None and item.status != FeatureStatus.DISCARDED
+            for item in view.items
+            if item.origin == FeatureOrigin.FEEDBACK
+            and item.rank is None
+            and item.status not in CLOSED_STATUSES
         ),
         feedbacks_failed=scheduler.feedbacks_failed,
     )

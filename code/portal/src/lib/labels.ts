@@ -44,8 +44,11 @@ export const STATUS: Record<Status, { label: string; button: string }> = {
   candidate: { label: "candidat", button: "Candidat" },
   selected: { label: "retenu", button: "Retenu" },
   discarded: { label: "écarté", button: "Écarté" },
+  delivered: { label: "livré", button: "Livré" },
 };
-export const STATUS_ORDER: Status[] = ["candidate", "selected", "discarded"];
+export const STATUS_ORDER: Status[] = ["candidate", "selected", "discarded", "delivered"];
+/** A closed item keeps its values and stories, but leaves the sprint and the ranking (BRD-118). */
+export const isClosed = (status: Status) => status === "discarded" || status === "delivered";
 
 export const RICE: { name: RiceName; letter: string; label: string }[] = [
   { name: "reach", letter: "R", label: "Portée" },

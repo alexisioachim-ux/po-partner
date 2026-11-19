@@ -1,5 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""Score, rank and capacity, computed in code from the estimated inputs (HLD-002, BRD-204).
+"""Score, rank and the next sprint, computed in code (HLD-002, HLD-077, BRD-204).
 
 The published formula, checkable by hand:
 
@@ -7,10 +7,14 @@ The published formula, checkable by hand:
 
 Rank: by score, highest first; ties go to the broader evidence, then the older
 item (BRD-112): more distinct customers, then more feedbacks, then created
-first. Only items with all four inputs, and not discarded, are ranked; a
-discarded item keeps its score. Capacity: the effort of the Must items against
-the sprint capacity, exceeded when it is more (BRD-113), split between roadmap
-items and items born from feedback, beside the share reserved for the roadmap.
+first. Only open customer requests with all four inputs are ranked; a closed
+item keeps its score; a roadmap item has the PO's points and nothing else.
+
+The next sprint (BRD-167): the committed roadmap items first, since product
+decided them, then the customer requests labelled Must, by rank. Lines are
+summed in that order; the first line that takes the total over the capacity,
+and every line after it, fall below the cut line. The capacity is exceeded on
+the total (BRD-113); the roadmap's share is shown, never checked (BRD-163).
 
 The scales are the PO's settings (`scoring.scales`): reach is a whole number from
 0 to `reach_max`, the other inputs take one of their listed values.
@@ -97,7 +101,7 @@ class BacklogFacts:
 
     id: UUID
     rice: Mapping[str, Any] | None
-    discarded: bool
+    ranked: bool  # an open customer request: never a roadmap item, never a closed one
     customers: int
     feedbacks: int
     created_at: datetime
@@ -112,14 +116,14 @@ class BacklogPosition:
 
 
 def position_backlog(items: Sequence[BacklogFacts]) -> dict[UUID, BacklogPosition]:
-    """Score every item that has its four inputs; rank those not discarded."""
+    """Score every item that has its four inputs; rank the open customer requests."""
     scores: dict[UUID, float | None] = {}
     entries = []
     for item in items:
         values = rice_values(item.rice)
         score = rice_score(values) if values else None
         scores[item.id] = score
-        if score is not None and not item.discarded:
+        if score is not None and item.ranked:
             entries.append(
                 RankingEntry(item.id, score, item.customers, item.feedbacks, item.created_at)
             )
@@ -128,52 +132,98 @@ def position_backlog(items: Sequence[BacklogFacts]) -> dict[UUID, BacklogPositio
 
 
 @dataclass(frozen=True)
-class MustItem:
-    """A Must item, for the capacity: its effort when known, and where it comes from."""
+class SprintCandidate:
+    """What the next sprint needs of one item, as stored or after staged edits."""
 
-    effort: float | None
+    id: UUID
     origin: FeatureOrigin
+    points: float | None  # the PO's points for a roadmap item, the effort for a request
+    committed: bool  # a roadmap item committed to the next sprint
+    must: bool  # a customer request labelled Must
+    rank: int | None
+    closed: bool
+
+
+@dataclass(frozen=True)
+class SprintLine:
+    """One line of the next sprint: its points (None when not given) and whether it fits."""
+
+    id: UUID
+    origin: FeatureOrigin
+    points: int | None
+    fits: bool
+
+
+def sprint_lines(candidates: Sequence[SprintCandidate], capacity_points: int) -> list[SprintLine]:
+    """The next sprint in order, each line above or below the cut line.
+
+    The committed roadmap first, in the order given, then the Must requests by
+    rank (unranked last). A line without points takes none; once a line takes
+    the total over the capacity, it and every line after it no longer fit.
+    """
+    open_items = [item for item in candidates if not item.closed]
+    roadmap = [
+        item for item in open_items if item.origin == FeatureOrigin.ROADMAP and item.committed
+    ]
+    musts = sorted(
+        (item for item in open_items if item.origin == FeatureOrigin.FEEDBACK and item.must),
+        key=lambda item: (item.rank is None, item.rank or 0),
+    )
+    lines = []
+    total = 0
+    over = False
+    for item in [*roadmap, *musts]:
+        points = None if item.points is None else round(item.points)
+        total += points or 0
+        over = over or total > capacity_points
+        lines.append(SprintLine(item.id, item.origin, points, fits=not over))
+    return lines
+
+
+def feedback_budget(lines: Sequence[SprintLine], capacity_points: int) -> int:
+    """What customer requests may take: the capacity less the committed roadmap, never below 0."""
+    roadmap = sum(line.points or 0 for line in lines if line.origin == FeatureOrigin.ROADMAP)
+    return max(0, capacity_points - roadmap)
 
 
 @dataclass(frozen=True)
 class Capacity:
-    """The Must items' effort against the sprint capacity, by origin."""
+    """The next sprint's points against its capacity, by source of work."""
 
     roadmap_points: int
     feedback_points: int
     capacity_points: int
-    roadmap_reserved_points: int
-    unestimated_musts: int
+    roadmap_share_points: int  # the roadmap's share (BRD-210), shown as a marker, never checked
+    lines_without_points: int
 
     @property
-    def must_points(self) -> int:
-        """The effort of every estimated Must item."""
+    def sprint_points(self) -> int:
+        """The points of every line of the sprint."""
         return self.roadmap_points + self.feedback_points
 
     @property
     def free_points(self) -> int:
         """What the sprint still holds, never below zero."""
-        return max(0, self.capacity_points - self.must_points)
+        return max(0, self.capacity_points - self.sprint_points)
 
     @property
     def exceeded(self) -> bool:
-        """Whether the Must items need more than one sprint."""
-        return self.must_points > self.capacity_points
+        """Whether the sprint needs more than its capacity."""
+        return self.sprint_points > self.capacity_points
 
 
-def capacity(musts: Sequence[MustItem], capacity_points: int, roadmap_share: float) -> Capacity:
-    """Sum the effort of the Must items by origin; a Must without effort is counted apart."""
+def capacity(lines: Sequence[SprintLine], capacity_points: int, roadmap_share: float) -> Capacity:
+    """Sum the points of the sprint's lines by source; a line without points is counted apart."""
     if not 0 <= roadmap_share <= 1:
         raise ValueError(f"the roadmap share is a fraction from 0 to 1, not {roadmap_share}")
 
     def points(origin: FeatureOrigin) -> int:
-        efforts = [item.effort for item in musts if item.origin == origin]
-        return round(sum(effort for effort in efforts if effort is not None))
+        return sum(line.points or 0 for line in lines if line.origin == origin)
 
     return Capacity(
         roadmap_points=points(FeatureOrigin.ROADMAP),
         feedback_points=points(FeatureOrigin.FEEDBACK),
         capacity_points=capacity_points,
-        roadmap_reserved_points=round(capacity_points * roadmap_share),
-        unestimated_musts=sum(1 for item in musts if item.effort is None),
+        roadmap_share_points=round(capacity_points * roadmap_share),
+        lines_without_points=sum(1 for line in lines if line.points is None),
     )

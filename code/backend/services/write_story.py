@@ -4,11 +4,11 @@
 One implementation, two triggers (HLD-116): the PO's command, from a screen or the
 chat, and the scheduler's draft step for Must items without a story (BRD-126). For
 one item:
-1. check that the item exists and is not discarded; read what the writer is shown
-   (its estimates with their reasons, MoSCoW, risks, dependencies, its evidence
-   counted with a few scrubbed quotes, no identity), the PO's story rules, the
-   latest version when an instruction is given, the agent's settings and rulebooks;
-   commit;
+1. check that the item exists and is not closed (discarded or delivered); read
+   what the writer is shown (its estimates with their reasons, MoSCoW, risks,
+   dependencies, its evidence counted with a few scrubbed quotes, no identity),
+   the PO's story rules, the latest version when an instruction is given, the
+   agent's settings and rulebooks; commit;
 2. call the writer (no transaction open);
 3. check the answer against the story rules in code (HLD-123);
 4. write the `ai_call` row with the story and the rules it broke, and commit,
@@ -44,6 +44,7 @@ from backend.agents.writer.agent import (
 from backend.agents.writer.schema import StoryDraft
 from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.domain.enumerations import (
+    CLOSED_STATUSES,
     AiCallOutcome,
     FeatureKind,
     FeatureStatus,
@@ -130,8 +131,8 @@ def write_story(
     feature = session.get(Feature, feature_id)
     if feature is None:
         raise FeatureNotFoundError(str(feature_id))
-    if feature.status == FeatureStatus.DISCARDED:
-        raise InvalidStoryRequestError("a discarded item gets no story")
+    if feature.status in CLOSED_STATUSES:
+        raise InvalidStoryRequestError("a discarded or delivered item gets no story")
     settings = read_story_settings(session)
     rules = read_story_rules(session)
     item = _writer_item(session, feature, settings.quotes_per_item)

@@ -3,18 +3,19 @@
 
 `backlog` shows what is stored: each item with its origin and roadmap target,
 its values with their reasons and locks, its move since the PO's last visit; the
-Must items against the capacity, by origin; the latest recommendation and its
-trade-offs, each marked settled once the PO has locked the MoSCoW of every item
-it names.
+next sprint, its lines and its budget (BRD-167); the latest recommendation and
+its trade-offs, each marked settled once the PO has locked the MoSCoW of every
+item it names.
 
 `simulate_backlog` shows the same screen with the PO's staged edits applied in
 memory (BRD-117, BRD-302): the edits go through `backend.domain.backlog_edits`
 and the ranking through `position_backlog`, the code the save uses, so what the
-simulation shows is what the save will store. Nothing is written; a move is the
-saved rank against the simulated one. No Claude call either way.
+simulation shows is what the save will store, the next sprint included. Nothing
+is written; a move is the saved rank against the simulated one. No Claude call
+either way.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -29,21 +30,21 @@ from backend.domain.backlog_edits import (
     apply_edit,
     check_unique,
 )
-from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
-from backend.domain.scoring import BacklogPosition, MustItem, RiceScales, position_backlog
+from backend.domain.scoring import BacklogPosition, RiceScales, position_backlog
 from backend.repository.feature_queries import (
     all_features,
     backlog_facts,
     editable,
     evidence_counts,
+    sprint_candidate,
 )
 from backend.repository.read_models import (
-    CapacityView,
     FeatureView,
     RiceInputView,
+    SprintView,
     backlog_order,
-    capacity_view,
     feature_view,
+    sprint_view,
     successful_calls,
 )
 from backend.repository.settings import read_scales
@@ -98,10 +99,10 @@ class RecommendationView(BaseModel):
 
 
 class BacklogView(BaseModel):
-    """The backlog screen: the items in order, the capacity, the recommendation, the scales."""
+    """The backlog screen: the items in order, the next sprint, the recommendation, the scales."""
 
     items: list[BacklogItemView]
-    capacity: CapacityView
+    sprint: SprintView
     recommendation: RecommendationView | None
     scales: RiceScales
     simulated: bool
@@ -175,7 +176,13 @@ def _view(
     items.sort(key=backlog_order)
     return BacklogView(
         items=items,
-        capacity=capacity_view(session, _musts(states.values())),
+        sprint=sprint_view(
+            session,
+            [
+                sprint_candidate(feature.id, states[feature.id], positions[feature.id].rank)
+                for feature in features
+            ],
+        ),
         recommendation=_recommendation(session, states),
         scales=read_scales(session),
         simulated=bool(edited),
@@ -203,15 +210,6 @@ def _move(before: int | None, after: int | None) -> tuple[int | None, bool]:
     if before is None:
         return None, True
     return (before - after) or None, False
-
-
-def _musts(states: Iterable[EditableFeature]) -> list[MustItem]:
-    """The Must items not discarded, with their effort and origin."""
-    return [
-        MustItem((state.rice.get("effort") or {}).get("value"), FeatureOrigin(state.origin))
-        for state in states
-        if state.moscow == Moscow.MUST and state.status != FeatureStatus.DISCARDED
-    ]
 
 
 def _recommendation(

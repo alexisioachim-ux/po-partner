@@ -1,32 +1,33 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// « + Élément de roadmap » (BRD-162): the PO adds an item of the plan with its target; the next
-// prioritisation estimates it like any other.
+// « + Élément de roadmap » (BRD-162): the PO adds a feature of the plan with its target, whether it is
+// committed to the next sprint, and its points on the effort scale. Never estimated: the roadmap stays
+// outside the AI (HLD-125). Bugs are customer requests, never roadmap items (BRD §1.4).
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import { ApiError, api } from "../../api/client";
 import { useRefreshAll } from "../../api/queries";
-import type { RoadmapItemInput } from "../../api/types";
+import type { RoadmapItemInput, Scales } from "../../api/types";
 import { useToast } from "../../components/Toast";
 
-const EMPTY: RoadmapItemInput = { kind: "feature", title: "", description: "", roadmap_target: "", roadmap_committed: false };
+const EMPTY: RoadmapItemInput = { title: "", description: "", roadmap_target: "", roadmap_committed: false, effort: null };
 const DUPLICATE = 409;
 
-export function RoadmapItemForm({ onDone }: { onDone: () => void }) {
+export function RoadmapItemForm({ scales, onDone }: { scales: Scales; onDone: () => void }) {
   const [item, setItem] = useState<RoadmapItemInput>(EMPTY);
   const toast = useToast();
   const refresh = useRefreshAll();
   const add = useMutation({
     mutationFn: api.addRoadmapItem,
     onSuccess: (feature) => {
-      toast(`« ${feature.title} » ajouté à la roadmap · estimé à la prochaine priorisation`);
+      toast(`« ${feature.title} » ajouté à la roadmap · ${feature.roadmap_committed ? "dans le prochain sprint" : "prévu"}`);
       void refresh();
       onDone();
     },
     onError: (error) =>
       toast(
         error instanceof ApiError && error.status === DUPLICATE
-          ? "Un élément de ce type porte déjà ce titre."
+          ? "Une fonctionnalité porte déjà ce titre."
           : `Ajout refusé : ${error instanceof Error ? error.message : String(error)}`,
       ),
   });
@@ -52,10 +53,17 @@ export function RoadmapItemForm({ onDone }: { onDone: () => void }) {
         />
       </label>
       <label className="field">
-        Type
-        <select value={item.kind} onChange={(event) => setItem({ ...item, kind: event.target.value as RoadmapItemInput["kind"] })}>
-          <option value="feature">Fonctionnalité</option>
-          <option value="bug">Bug</option>
+        Points
+        <select
+          value={item.effort ?? ""}
+          onChange={(event) => setItem({ ...item, effort: event.target.value ? Number(event.target.value) : null })}
+        >
+          <option value="">à donner plus tard</option>
+          {scales.effort.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
         </select>
       </label>
       <label className="field">
@@ -73,7 +81,7 @@ export function RoadmapItemForm({ onDone }: { onDone: () => void }) {
           checked={item.roadmap_committed}
           onChange={(event) => setItem({ ...item, roadmap_committed: event.target.checked })}
         />
-        Engagé auprès des squads
+        Engagé · dans le prochain sprint
       </label>
       <span className="row">
         <button className="btn btn-dark" type="submit" disabled={!ready || add.isPending}>
