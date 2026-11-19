@@ -2,20 +2,22 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.1, 2026-11-18. Scope: the product, from context to agents, then the business flows, the data, the administration, and the design decisions. Infrastructure (images, processes, host, networking, access) is in `ARCHITECTURE.md`; module internals in the LLD; the PO's needs in the Business Requirements.
+Version 0.3, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
-A Product Owner of a project-management SaaS receives customer feedback by email, support tickets and in-app comments, and must re-prioritise a backlog continuously. PO Partner reads the three channels, turns feedback into themes, requests and feature candidates, scores and ranks the candidates with a justification the PO can read and edit, writes development-ready user stories, and answers the PO's questions. The PO keeps the last word on everything.
+PO Partner reads three feedback channels (email, support tickets, in-app comments), turns feedback into themes, requests and feature candidates, scores and ranks the candidates with a justification the PO can read and edit, writes development-ready user stories, and answers the PO's questions. The problem it answers and what it must do are BRD §1 and §6.
 
-## 2. Product principles
+## 2. Design principles
 
-1. The agent proposes, the PO disposes. Every number has a visible "why"; every estimate is editable and locked once edited.
-2. LLM for judgment, code for arithmetic. Claude estimates and explains; code merges, scores, ranks, checks capacity.
-3. The PO owns the criteria: four rulebooks, injected into every judgment call, same text for the estimate and the explanation.
-4. Data minimisation: raw customer text stays in its source system; we keep references and derived data.
-5. Nothing leaves the product automatically.
-6. No prompt, rulebook or code path is written for a specific dataset, test or demo case. The dataset tests behaviour; it is never answered in a prompt.
+The business rules the design honours are BRD §7 (BRD-201 to BRD-209). The principles below are how the design honours them.
+
+1. PO edits are locks: an edited field is a constraint every later agent call receives and no code path overwrites (BRD-201).
+2. LLM for judgment, code for arithmetic. Claude estimates and explains; code merges, scores, ranks, checks capacity (BRD-204).
+3. The PO owns the criteria: four rulebooks, injected into every judgment call, same text for the estimate and the explanation (BRD-140).
+4. References, not content: raw customer text stays in its source system; we keep references and derived data (BRD-207).
+5. Read-only towards the sources and the squads' tools (BRD-203).
+6. No prompt, rulebook or code path is written for a specific dataset, test or demo case. The dataset tests behaviour; it is never answered in a prompt (BRD-405).
 
 ## 3. Context
 
@@ -293,9 +295,11 @@ Rulebooks are versioned settings, edited from the admin screen, injected as cach
 
 ## 11. Claude usage
 
-`claude-opus-5-5` by default, effort per agent from settings. Structured outputs for the three specialists, the tool runner for the assistant, streaming to the portal, prompt caching on prompts and rulebooks, every call recorded. Exact SDK surfaces in the LLD.
+`claude-opus-5-5` by default, effort per agent from settings. Structured outputs for the three specialists, the tool runner for the assistant, streaming to the portal, prompt caching on prompts and rulebooks, every call recorded. One shared runtime makes each specialist call and returns the typed answer with its `ai_call` row; the calling service writes the row, with the output it keeps after its guardrails (§5.1). A request declined by Claude's safety classifiers is rerun by the API on the agent's fallback model, which is priced like the default (HLD-120). Exact SDK surfaces in LLD §16.
 
 ## 12. Not in this phase, with the trigger to revisit
+
+Technical items deferred, with the shape they take when they come. Business scope and its exclusions are BRD §5.
 
 | Item | Trigger | Shape when it comes |
 | --- | --- | --- |
@@ -308,24 +312,120 @@ Rulebooks are versioned settings, edited from the admin screen, injected as cach
 
 ## 13. Design decisions
 
-| ADR | Decision | Status |
+| ID | Decision | Status |
 | --- | --- | --- |
-| D-01 | Agents on the Claude Python SDK directly; alternatives: Managed Agents, Claude Agent SDK, agent frameworks, Claude Code sub-agents | agreed |
-| D-02 | Agents are files: prompt, schema, config; one runtime | agreed |
-| D-03 | Structured outputs for every specialist | agreed |
-| D-04 | LLM estimates inputs, code computes scores | agreed |
-| D-05 | Two flows, one writer: the service layer writes, triggered by the timer or by commands; the API reads and commands; no intent tables | agreed |
-| D-06 | Three channels polled from the sources: Gmail IMAP, Jira REST, Airtable REST | agreed |
-| D-07 | One public API; the scheduler is a second process of the same image | agreed |
-| D-08 | Postgres with JSONB; no embeddings in this phase | agreed |
-| D-09 | React + Vite + TypeScript portal | proposed |
-| D-10 | One model, effort per agent, both from settings | agreed |
-| D-11 | English for engineering and these documents; French for the jury-facing material, a deck at the end; prompts in English, agent outputs in French | agreed |
-| D-12 | The PO has the last word; nothing leaves automatically | agreed |
-| D-13 | Data minimisation: references and derived data only; quotes scrubbed | agreed |
-| D-14 | Four PO-owned rulebooks injected into judgment calls | agreed |
-| D-15 | "Pourquoi ?" level b is the assistant, never the prioritizer; explanations never re-score | agreed |
-| D-16 | One writer implementation, two triggers: automatic from the timer, on demand from a command | agreed |
-| D-17 | Completeness kept: three live channels, admin screen, full portal | agreed |
-| D-18 | Synthetic dataset with planted traps, reviewed by hand; traps test behaviour and are never referenced by a prompt or a rule | agreed |
-| D-19 | Pseudonymous customer key: HMAC-SHA256 of the email, else of the author name, else of the item's reference (an anonymous submission counts as one separate customer), keyed by `PSEUDONYM_SECRET` from the environment; neither email nor name stored. Limit accepted: two people with the same name and no email become one customer | agreed |
+| HLD-101 | Agents on the Claude Python SDK directly; alternatives: Managed Agents, Claude Agent SDK, agent frameworks, Claude Code sub-agents | agreed |
+| HLD-102 | Agents are files: prompt, schema, config; one runtime | agreed |
+| HLD-103 | Structured outputs for every specialist | agreed |
+| HLD-104 | LLM estimates inputs, code computes scores | agreed |
+| HLD-105 | Two flows, one writer: the service layer writes, triggered by the timer or by commands; the API reads and commands; no intent tables | agreed |
+| HLD-106 | Three channels polled from the sources: Gmail IMAP, Jira REST, Airtable REST | agreed |
+| HLD-107 | One public API; the scheduler is a second process of the same image | agreed |
+| HLD-108 | Postgres with JSONB; no embeddings in this phase | agreed |
+| HLD-109 | React + Vite + TypeScript portal | proposed |
+| HLD-110 | One model, effort per agent, both from settings | agreed |
+| HLD-111 | English for engineering and these documents; French for the jury-facing material, a deck at the end; prompts in English, agent outputs in French | agreed |
+| HLD-112 | The PO has the last word; nothing leaves automatically | agreed |
+| HLD-113 | Data minimisation: references and derived data only; quotes scrubbed | agreed |
+| HLD-114 | Four PO-owned rulebooks injected into judgment calls | agreed |
+| HLD-115 | "Pourquoi ?" level b is the assistant, never the prioritizer; explanations never re-score | agreed |
+| HLD-116 | One writer implementation, two triggers: automatic from the timer, on demand from a command | agreed |
+| HLD-117 | Completeness kept: three live channels, admin screen, full portal | agreed |
+| HLD-118 | Synthetic dataset with planted traps, reviewed by hand; traps test behaviour and are never referenced by a prompt or a rule | agreed |
+| HLD-119 | Pseudonymous customer key: HMAC-SHA256 of the email, else of the author name, else of the item's reference (an anonymous submission counts as one separate customer), keyed by `PSEUDONYM_SECRET` from the environment; neither email nor name stored. Limit accepted: two people with the same name and no email become one customer | agreed |
+| HLD-120 | A request declined by Claude's safety classifiers falls back server-side to a model named per agent in settings and priced in the price table, so every call keeps an exact cost; alternatives: Anthropic's per-category routing (the model it picks may be unpriced), no fallback (the same batch would be declined at every run) | agreed |
+
+## Traceability
+
+The register of this document: every design item and decision, where it is described, and the BRD items it serves. The LLD names the items it builds (LLD Traceability). Acceptance (BRD-5xx) and objectives (BRD-00x) are verified, not designed: TEST_BOOK Traceability.
+
+### Design items
+
+| ID | Item | Where | Traces to |
+| --- | --- | --- | --- |
+| HLD-001 | PO edits are locks every later agent call respects | §2 principle 1 | BRD-117, BRD-201 |
+| HLD-002 | LLM for judgment, code for arithmetic | §2 principle 2 | BRD-110, BRD-112, BRD-113, BRD-204 |
+| HLD-003 | The PO owns the criteria: rulebooks injected into every judgment call | §2 principle 3 | BRD-140 |
+| HLD-004 | References, not content | §2 principle 4 | BRD-207, BRD-304 |
+| HLD-005 | Read-only towards the sources and the squads' tools | §2 principle 5 | BRD-203 |
+| HLD-006 | No prompt, rulebook or code path written for a dataset case | §2 principle 6 | BRD-405 |
+| HLD-010 | Context: three sources read-only, one AI provider, one user | §3 | BRD-101, BRD-203, BRD-402, BRD-802 |
+| HLD-011 | Two flows, one writer | §4 | BRD-119, BRD-307 |
+| HLD-012 | Three images; the backend runs as API and as scheduler | §5 | BRD-101, BRD-306, BRD-307 |
+| HLD-013 | Seven backend layers, one rule each | §5.1 | BRD-204, BRD-307 |
+| HLD-014 | Advisory locks between the two processes | §5.1 | BRD-306, BRD-307 |
+| HLD-015 | API routes, the single door; chat and portal share reads and commands | §6 | BRD-131, BRD-307 |
+| HLD-020 | Analyst agent | §6 | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-107 |
+| HLD-021 | Prioritizer agent | §6 | BRD-110, BRD-111, BRD-116, BRD-206 |
+| HLD-022 | Writer agent | §6 | BRD-120, BRD-121, BRD-122, BRD-123 |
+| HLD-023 | Assistant agent, read and command tools | §6 | BRD-130, BRD-131, BRD-132 |
+| HLD-024 | Merge, guardrails and scoring in code | §5.1, §6 | BRD-105, BRD-112, BRD-113, BRD-204 |
+| HLD-030 | Ingest from each source from its cursor | §7.1 steps 1–2 | BRD-101, BRD-207, BRD-208, BRD-209 |
+| HLD-031 | Batch analysis: re-read in memory, analyst, guardrails, merge | §7.1 steps 3–5 | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-301 |
+| HLD-032 | Re-prioritise only the features whose evidence changed | §7.1 step 6, "Stability" | BRD-119, BRD-205 |
+| HLD-033 | Automatic story for a Must without one | §7.1 step 7 | BRD-126 |
+| HLD-034 | A feedback shown with its link to the source | §7.1 step 8 | BRD-108 |
+| HLD-035 | Override: lock, re-rank in code, no Claude call | §7.2 | BRD-117, BRD-201, BRD-302 |
+| HLD-036 | Story with an instruction, a new version | §7.3 | BRD-124, BRD-302 |
+| HLD-037 | "Pourquoi ?" level a, from stored rationales | §7.4 | BRD-114, BRD-202 |
+| HLD-038 | "Pourquoi ?" level b, by the assistant, stored, never re-scores | §7.4 | BRD-115 |
+| HLD-039 | A question or a command in the chat | §7.5 | BRD-130, BRD-131 |
+| HLD-040 | Themes and trends by week | §7.6 | BRD-104 |
+| HLD-050 | What we keep, what stays at the source | §8.1 | BRD-108, BRD-207, BRD-304, BRD-402 |
+| HLD-051 | Table `customer` | §8.2 | BRD-208, BRD-209 |
+| HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207 |
+| HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
+| HLD-054 | Tables `feature`, `feature_feedback` | §8.2 | BRD-105, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118 |
+| HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124 |
+| HLD-056 | Table `explanation` | §8.2 | BRD-115 |
+| HLD-057 | Table `ai_call` | §8.2 | BRD-150, BRD-309 |
+| HLD-058 | Table `scheduler_run` | §8.2 | BRD-306, BRD-309 |
+| HLD-059 | Table `conversation` | §8.2 | BRD-130 |
+| HLD-060 | Table `settings` | §8.2 | BRD-140, BRD-141, BRD-142, BRD-143 |
+| HLD-061 | Table `source_cursor` | §8.2 | BRD-101 |
+| HLD-062 | One API surface: reads, commands, chat, admin, health | §8.3 | BRD-131, BRD-307 |
+| HLD-070 | Screen Boîte de réception | §9 | BRD-102, BRD-104, BRD-107, BRD-108, BRD-308 |
+| HLD-071 | Screen Backlog | §9 | BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-308 |
+| HLD-072 | Screen User stories | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-308 |
+| HLD-073 | Screen Admin | §9, §10 | BRD-140, BRD-142, BRD-143 |
+| HLD-074 | Assistant drawer on every screen | §9 | BRD-130, BRD-308 |
+| HLD-075 | Refresh from stored data; cost and latency panel | §9 | BRD-150, BRD-303, BRD-306 |
+| HLD-080 | Rulebook product-context | §10 | BRD-113, BRD-140, BRD-206 |
+| HLD-081 | Rulebook judgement-rules | §10 | BRD-110, BRD-111, BRD-206 |
+| HLD-082 | Rulebook analysis-rules | §10 | BRD-103, BRD-104 |
+| HLD-083 | Rulebook story-standards | §10 | BRD-121, BRD-122, BRD-123 |
+| HLD-084 | Rulebooks versioned; a change flags the backlog | §10 | BRD-141 |
+| HLD-085 | Switches: story auto-generation, batch size, model and effort per agent | §10 | BRD-126, BRD-143 |
+| HLD-086 | Source credentials entered in the admin screen, stored encrypted | §10 | BRD-142 |
+| HLD-090 | Claude usage: one runtime, structured outputs, caching, every call recorded, fallback | §11 | BRD-302, BRD-303, BRD-306, BRD-309 |
+
+### Decisions
+
+| ID | Decision | Traces to |
+| --- | --- | --- |
+| HLD-101 | Claude Python SDK directly | BRD-801, BRD-802 |
+| HLD-102 | Agents are files, one runtime | BRD-801 |
+| HLD-103 | Structured outputs for every specialist | BRD-202, BRD-306 |
+| HLD-104 | LLM estimates, code computes | BRD-110, BRD-117, BRD-204, BRD-302 |
+| HLD-105 | Two flows, one writer | BRD-307 |
+| HLD-106 | Three channels polled from the sources | BRD-101, BRD-203, BRD-803 |
+| HLD-107 | One public API; the scheduler is a second process | BRD-301, BRD-307 |
+| HLD-108 | Postgres with JSONB, no embeddings | BRD-801 |
+| HLD-109 | React, Vite, TypeScript portal (proposed) | BRD-308 |
+| HLD-110 | One model, effort per agent, from settings | BRD-143, BRD-303 |
+| HLD-111 | Languages | BRD-310, BRD-811 |
+| HLD-112 | The PO has the last word; nothing leaves automatically | BRD-201, BRD-203 |
+| HLD-113 | Data minimisation | BRD-207, BRD-304 |
+| HLD-114 | Four PO-owned rulebooks | BRD-140 |
+| HLD-115 | "Pourquoi ?" level b is the assistant | BRD-115 |
+| HLD-116 | One writer, two triggers | BRD-120, BRD-126 |
+| HLD-117 | Completeness kept: three live channels, admin screen, full portal | BRD-101, BRD-140, BRD-308 |
+| HLD-118 | Synthetic dataset with planted traps | BRD-401, BRD-403, BRD-405 |
+| HLD-119 | Pseudonymous customer key | BRD-207, BRD-208 |
+| HLD-120 | Server-side fallback on a declined request | BRD-303, BRD-306 |
+
+### Gaps
+
+- Not designed yet: BRD-109 (inbox filters), BRD-127 (story edited in place), BRD-128 (drift flag), BRD-404 (dataset size and dates, BRD-701, BRD-702); in part: BRD-132 (the sprint proposal itself), BRD-306 (retry of a failed analysis).
+- Infrastructure only: BRD-305 (ARCHITECTURE Traceability).
+- Verified, not designed: BRD-406 (TEST_BOOK).

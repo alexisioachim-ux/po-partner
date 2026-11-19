@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Product behaviour is in `HLD.md`, infrastructure in `ARCHITECTURE.md`.
+Version 0.3, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -15,6 +15,8 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 | `sqlmodel` | tables and queries, SQLAlchemy 2 and pydantic underneath | M1 (engine), M2 (tables) |
 | `psycopg[binary]` | Postgres driver with bundled libpq | M1 |
 | `pydantic-settings` | configuration from the environment | M1 |
+| `httpx` | the Airtable source's HTTP client | M3 |
+| `anthropic` (2.10) | the Claude Python SDK, called directly (HLD-101); brings its own HTTP client, `httpx2` | M5 |
 | `pytest`, `ruff` (dev group) | tests; lint, import order, format, docstring rules | M1 |
 
 - Quality tooling: ruff, line length 100, rules `E F I B UP N D`, Google docstring convention (docstrings are checked, CLAUDE.md rule 7); `D` relaxed under `tests/`. Lint and format run from `code/` on the Mac before a deploy and inside the image on the server (`ruff check --no-cache`, the runtime user cannot write `/app`).
@@ -29,8 +31,8 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 | `api` | `backend/api/` | later part |
 | `scheduler` | `backend/scheduler/__main__.py` | M1 plumbing check; M8 loop |
 | `services` | `backend/services/ingest.py` | M4 ingest; M7 analyse |
-| `agents` | `backend/agents/` | M5 runtime, M6 analyst |
-| `domain` | `backend/domain/enumerations.py`, `pseudonym.py` | M2: enumerations shared across layers (channels, statuses, outcomes); M4 customer key; M7 guardrails, merge |
+| `agents` | `backend/agents/runtime.py` | M5 runtime; M6 analyst |
+| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels); M4 customer key; M5 cost of a call; M7 guardrails, merge |
 | `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; queries per module |
 | defaults | `backend/defaults/` | M2: `settings.json`, later `rulebooks/*.md`; seeded into `settings` at start |
 | `sources` | `backend/sources/source_item.py`, `airtable.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector |
@@ -49,6 +51,7 @@ Each layer's `__init__.py` states what the layer owns and what it never does (HL
 | `AIRTABLE_BASE_ID` | str | required | scheduler | `.env` |
 | `AIRTABLE_TABLE_ID` | str (`tbl...`) | required | scheduler | `.env`; the table id, not the name: it serves the API path and the record links |
 | `PSEUDONYM_SECRET` | `SecretStr`, at least 32 characters | required | scheduler (ingest) | `.env`; `openssl rand -hex 32`, never changed once data exists: every customer would get a new key |
+| `ANTHROPIC_API_KEY` | `SecretStr` | required | both processes (agent calls) | `.env`; a Console key. Passed to the SDK by `create_claude_client`, so `Config` stays the one reader of the environment |
 
 A missing or invalid value raises pydantic's `ValidationError` at start; the process exits non-zero with the traceback. Deliberate: a misconfigured container must fail loudly, not run with defaults.
 
@@ -60,7 +63,7 @@ A missing or invalid value raises pydantic's `ValidationError` at start; the pro
 {"time": "2026-11-18T16:54:14.088+00:00", "level": "INFO", "logger": "backend.scheduler", "message": "database reachable"}
 ```
 
-Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then every key passed with `extra=`; then `exception` when one is attached. Rules: the logger receives identifiers and counts, never customer text (HLD §8.1); `extra` keys must not reuse a `LogRecord` attribute name (`process`, `name`, `module`, ...), the standard library raises `KeyError` at the call site.
+Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then every key passed with `extra=`; then `exception` when one is attached. Rules: the logger receives identifiers and counts, never customer text (HLD §8.1); `extra` keys must not reuse a `LogRecord` attribute name (`process`, `name`, `module`, ...), the standard library raises `KeyError` at the call site. One library guard (M5): the Claude SDK's logger (`anthropic`) writes every request, prompt included, at DEBUG, so `configure_logging` keeps it at INFO or above whatever `LOG_LEVEL` says. At INFO the SDK's HTTP client logs only the URL and the status.
 
 ## 5. Database access and lifecycle (`backend/repository/database.py`)
 
@@ -93,7 +96,7 @@ Reads `DEPLOY_SSH`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` from `../private/.env`. Refu
 
 ## 10. Tests layout
 
-Two families. `tests/automatic/` is the build's, grown with each module: `unit/` (pure functions, configuration), `contract/` (the compose Postgres, the sources on recorded responses), `live/` (the real sources, on demand), `evals/` (agent evaluation sets, M9, on demand, cost money). `tests/functional/` is the owner's; the build never writes there. `pytest` runs `unit` and `contract` (`testpaths`) and gates every deploy; `pytest tests/automatic/live` or `.../evals` run by explicit path. Everything runs inside the image on the server, by hand with `docker compose run --rm test [path]`; `-p no:cacheprovider` because the runtime user cannot write `/app`. Details per test in `TEST_BOOK.md`.
+Two families. `tests/automatic/` is the build's, grown with each module: `unit/` (pure functions, configuration), `contract/` (the compose Postgres, the sources on recorded responses), `live/` (the real sources, on demand), `evals/` (agent evaluation sets, M9, on demand, cost money). `tests/functional/` is the owner's; the build never writes there. `pytest` runs `unit` and `contract` (`testpaths`) and gates every deploy; `pytest tests/automatic/live` or `.../evals` run by explicit path. Everything runs inside the image on the server, by hand with `docker compose run --rm test [path]`; `-p no:cacheprovider` because the runtime user cannot write `/app`. Details per test in TEST_BOOK.
 
 ## 11. Error handling conventions
 
@@ -101,7 +104,8 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - The scheduler logs the exception and exits 1 when the database cannot be prepared (M1, M2); M8 turns run-time failures into a recorded failed run that does not stop the loop.
 - `MissingSettingError` (a `KeyError`) when code reads a settings key that is absent: the defaults were not seeded or the key was removed. Loud on purpose, never a silent default.
 - Ingest (M4) catches nothing: a `SourceError` is raised before any write, any other error leaves the transaction to the caller's `session_scope`, which rolls back. Rows and cursor stay as they were and the next run retries.
-- Later modules add their rules here: Claude call errors, guardrail rejections.
+- Claude calls (M5) never raise for what the API answers: a refusal, a truncated answer, an answer outside the schema or an `anthropic.APIError` after the SDK's retries becomes an outcome on the returned `ai_call` row (§16), and the calling service decides. Wrong agent settings raise `ValidationError` before any request; any other exception is a bug and propagates.
+- Later modules add their rules here: guardrail rejections.
 
 ## 12. Schema (`backend/repository/tables.py`, M2)
 
@@ -131,6 +135,8 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | Key | Default | Consumer |
 | --- | --- | --- |
 | `analysis.batch_size` | 40 | analyse service (M7) |
+| `model_prices` | USD per million tokens per model, `input` `output` `cache_read` `cache_write`: `claude-opus-5-5` 4, 20, 0.20, 5; `claude-opus-5` 5, 25, 0.50, 6.25 (Anthropic's price list, checked 2026-11-19; cache writes at the 5-minute rate) | agent runtime (M5) |
+| `agent.<name>` | `{"model", "effort", "max_tokens", "fallback_model"}`; seeded by the module that brings the agent (M6 for the analyst) | agent runtime (M5) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
 
@@ -182,3 +188,75 @@ Customer fields: `tier` = `plan`, `segment` = `role`, both as given by the sourc
 ### Queries (`backend/repository/ingest_queries.py`)
 
 `read_cursor`, `write_cursor`, `stored_source_refs`, `find_customer`.
+
+## 16. Agent runtime (M5)
+
+### Settings (`backend/agents/runtime.py`)
+
+- `AgentSettings` (frozen, validated): `agent`, `model`, `effort` (`Effort`: `low` `medium` `high` `xhigh` `max`), `max_tokens` (positive), `fallback_model`, `prices` (the price table). A model or fallback model without a price is refused.
+- `load_agent_settings(session, agent)` reads `agent.<agent>` and `model_prices` (§13). The caller commits after it: no transaction stays open during the call.
+- `create_claude_client(config)` builds one `anthropic.Anthropic` per process with the key from `Config`. The SDK's defaults apply: 2 retries with backoff on 408, 409, 429, 5xx and connection errors, 10-minute timeout.
+
+### Call (`call_agent`)
+
+`call_agent(client, settings, system_blocks, user_content, output_schema) -> AgentResult[T]`, where `AgentResult` is `output` (the typed answer, `None` unless the outcome is `ok`) and `ai_call` (an `AiCall` row, not added to any session).
+
+The request, through `client.beta.messages.create`:
+
+| Field | Value |
+| --- | --- |
+| `model`, `max_tokens` | from the settings |
+| `system` | one text block per system block, most stable first; `cache_control` ephemeral (5 minutes) on the last only |
+| `messages` | one user message, `user_content` |
+| `output_config` | `effort` from the settings; `format` = `{"type": "json_schema", "schema": anthropic.transform_schema(output_schema)}`, the schema `messages.parse` would send |
+| `fallbacks`, `betas` | `[{"model": fallback_model}]`, `server-side-fallback-2026-07-01` (HLD-120) |
+| `thinking` | not sent: Opus 5.5 always thinks adaptively; effort is the control |
+
+`create` rather than `parse`: `parse` raises on a truncated or invalid answer and loses the token counts of a billed call. The runtime validates the answer itself with `output_schema.model_validate_json`, on the text after the last `fallback` block (text before it came from the declined attempt).
+
+| Response | `outcome` | `error` |
+| --- | --- | --- |
+| stop reason `refusal` | `refusal` | none |
+| stop reason `max_tokens` | `invalid_output` | the limit |
+| answer fails the schema | `invalid_output` | error count, first error type and field; never the answer |
+| `anthropic.APIError` | `error` | class, HTTP status, API error type, request id, API message; 300 characters at most |
+| otherwise | `ok` | none |
+
+The row: `agent`, `model` (the model that answered: the fallback model after a refusal), `effort`, the four token counts, `cost_usd`, `latency_ms` (wall clock, retries included), `outcome`, `error`. Left to the calling service: `output` (what it keeps after its guardrails, never the raw answer) and `scheduler_run_id`. An `error` row has zero tokens and zero cost.
+
+Cost: each attempt in `usage.iterations` (one on an ordinary answer, two after a fallback) is priced at the model that ran it; the API may leave an attempt's model out, then a `message` attempt ran on `model` and a `fallback_message` attempt on `fallback_model`. Without iterations, the top-level usage at `response.model`. Tokens are the sum over the attempts.
+
+One log line per call, `claude call`, INFO when ok, WARNING otherwise: agent, model, effort, outcome, the four token counts, cost, latency, error. Never the prompt or the answer.
+
+### Cost (`backend/domain/cost.py`)
+
+`ModelPrice(input, output, cache_read, cache_write)` in USD per million tokens; `TokenUsage(input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)`, addable; `cost_usd(usage, price)` returns a `Decimal` rounded half up to six places, the scale of `ai_call.cost_usd`. Thinking is billed as output and already counted there by the API.
+
+## Traceability
+
+The register of this document: every section, the HLD and ARC items it builds, and the module that built it. The TEST_BOOK names the tests that verify each item (TEST_BOOK Traceability).
+
+| ID | Item | Built in | Traces to |
+| --- | --- | --- | --- |
+| LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
+| LLD-002 | Backend module layout | M1 | HLD-013 |
+| LLD-003 | Configuration | M1, M3, M4, M5 | ARC-010 |
+| LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
+| LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
+| LLD-006 | Scheduler entry point (the loop comes with M8) | M1 | ARC-001, ARC-101, HLD-012, HLD-107 |
+| LLD-007 | Image | M1 | ARC-001, ARC-009 |
+| LLD-008 | Compose services | M0, M1 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
+| LLD-009 | Deploy loop | M0, M1 | ARC-012 |
+| LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
+| LLD-011 | Error handling conventions | M1, M4, M5 | HLD-030, HLD-090 |
+| LLD-012 | Schema | M2 | HLD-051 to HLD-061, HLD-108 |
+| LLD-013 | Settings store | M2, M5 | ARC-011, HLD-060, HLD-084, HLD-110 |
+| LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3 | ARC-005, HLD-010, HLD-030, HLD-106 |
+| LLD-015 | Ingest: customer key, service, queries | M4 | HLD-004, HLD-030, HLD-050, HLD-119 |
+| LLD-016 | Agent runtime | M5 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
+
+### Gaps
+
+- Not built yet, by the part planned for it. M6–M7 (analyst, guardrails, merge, analyse service, first rulebooks): HLD-003, HLD-020, HLD-024, HLD-031, HLD-040, HLD-080, HLD-082, HLD-102, HLD-114. M8 (scheduler loop): ARC-016. Prioritisation: HLD-001, HLD-002, HLD-021, HLD-032, HLD-081, HLD-104. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. API and assistant: HLD-011, HLD-015, HLD-023, HLD-035, HLD-037, HLD-038, HLD-039, HLD-062, HLD-105, HLD-115. Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
+- Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
+- Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.

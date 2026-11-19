@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.3, 2026-11-18. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. What the product does and how its flows work is in `HLD.md`; module internals in the LLD.
+Version 0.5, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -105,15 +105,57 @@ Each item has a known shape (the sibling products on the same host run most of t
 
 ## 10. Infrastructure decisions
 
-| ADR | Decision | Status |
+| ID | Decision | Status |
 | --- | --- | --- |
-| I-01 | Three images, four processes: `backend` runs twice (api, scheduler); the scheduler is the only process running the timer | agreed |
-| I-02 | Home AI server first; same compose file for the next host | agreed |
-| I-03 | Only `portal` exposed, through an outbound-only tunnel; api and postgres never published | agreed |
-| I-04 | Jury access by identity (Cloudflare Access) rather than a shared password | proposed |
-| I-05 | pgvector image from day one; embeddings off in this phase | agreed |
-| I-06 | No local model, no Ollama, no n8n in this phase; Claude API is the only AI | agreed |
-| I-07 | Memory limits per container to protect the other products on the host | proposed |
-| I-08 | Vercel + Supabase rejected: wrong shape for a long-running scheduler loop and SSE | agreed |
-| I-09 | Nothing of the product runs on the Mac: tests, evals and the images run on the home server inside our compose project; tests execute in the `backend` image | agreed |
-| I-10 | Schema created by the application at startup (`create_all`); a migration tool only with the first schema change that must keep live data | agreed |
+| ARC-101 | Three images, four processes: `backend` runs twice (api, scheduler); the scheduler is the only process running the timer | agreed |
+| ARC-102 | Home AI server first; same compose file for the next host | agreed |
+| ARC-103 | Only `portal` exposed, through an outbound-only tunnel; api and postgres never published | agreed |
+| ARC-104 | Jury access by identity (Cloudflare Access) rather than a shared password | proposed |
+| ARC-105 | pgvector image from day one; embeddings off in this phase | agreed |
+| ARC-106 | No local model, no Ollama, no n8n in this phase; Claude API is the only AI | agreed |
+| ARC-107 | Memory limits per container to protect the other products on the host | proposed |
+| ARC-108 | Vercel + Supabase rejected: wrong shape for a long-running scheduler loop and SSE | agreed |
+| ARC-109 | Nothing of the product runs on the Mac: tests, evals and the images run on the home server inside our compose project; tests execute in the `backend` image | agreed |
+| ARC-110 | Schema created by the application at startup (`create_all`); a migration tool only with the first schema change that must keep live data | agreed |
+
+## Traceability
+
+The register of this document: every infrastructure item and decision, where it is described, and the BRD and HLD items it serves. The LLD names the items it builds (LLD Traceability). "CLAUDE.md, development process" marks an item that serves the owner's sandbox rules rather than a product need.
+
+### Infrastructure items
+
+| ID | Item | Where | Traces to |
+| --- | --- | --- | --- |
+| ARC-001 | Three images, four processes, one compose file | §1 | HLD-012, HLD-107 |
+| ARC-002 | Home AI server, workspace `/opt/po-partner`, our footprint | §2 | BRD-801, CLAUDE.md, development process |
+| ARC-003 | Memory limits per container | §2 | CLAUDE.md, development process |
+| ARC-004 | One private network; only `portal` published, on loopback | §3 | BRD-305 |
+| ARC-005 | Outbound only: Claude API, Gmail IMAP, Jira and Airtable over HTTPS | §3 | BRD-101, HLD-010, HLD-090 |
+| ARC-006 | Jury access through an outbound tunnel, with identity | §3, §4 | BRD-305 |
+| ARC-007 | Administration behind a second password | §4 | BRD-305 |
+| ARC-008 | Source tokens encrypted in `settings`, master key from the environment | §4, §5 | BRD-142, HLD-086 |
+| ARC-009 | Non-root containers, pinned image versions | §4 | BRD-304 |
+| ARC-010 | `.env` on the server, mode 600, placed by hand; no literal in code | §5 | BRD-304, HLD-090 |
+| ARC-011 | Settings read by both processes at each run or request, no restart | §5 | BRD-143, HLD-085 |
+| ARC-012 | Deploy loop: mirror, build, tests gate the `up` | §6 | CLAUDE.md, development process |
+| ARC-013 | Schema created by the application at startup | §6 | HLD-051 to HLD-061 |
+| ARC-014 | Startup order, restart policy, health | §6 | BRD-306, HLD-058 |
+| ARC-015 | JSON logs on stdout, no customer text | §6 | BRD-304, HLD-004 |
+| ARC-016 | Demo switch of the scheduler interval | §6 | BRD-301 |
+| ARC-017 | Every Claude call and scheduler run recorded and shown | §7 | BRD-303, BRD-309, HLD-057, HLD-058 |
+
+### Decisions
+
+| ID | Decision | Traces to |
+| --- | --- | --- |
+| ARC-101 | Three images, four processes; one scheduler | HLD-012, HLD-107 |
+| ARC-102 | Home AI server first; same compose file next | BRD-801 |
+| ARC-103 | Only `portal` exposed, through an outbound tunnel | BRD-305 |
+| ARC-104 | Jury access by identity (proposed) | BRD-305 |
+| ARC-105 | pgvector image from day one, embeddings off | HLD-108 |
+| ARC-106 | No local model, no n8n; Claude API only | BRD-802 |
+| ARC-107 | Memory limits per container (proposed) | CLAUDE.md, development process |
+| ARC-108 | Vercel and Supabase rejected | HLD-023, HLD-107 |
+| ARC-109 | Nothing of the product runs on the Mac | CLAUDE.md, development process |
+| ARC-110 | Schema by `create_all`; migrations with the first schema change that must keep data | BRD-801 |
+

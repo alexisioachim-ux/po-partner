@@ -8,7 +8,7 @@ TYPE` that `create_all` never issues), defined in `backend.domain.enumerations`;
 documents whose shape belongs to another module are `jsonb`. Who writes each table is in its docstring.
 
 Never stored anywhere: raw customer text, names, emails, companies, prompts
-(HLD §8.1). Schema creation is `create_all` at process start (I-10); a column
+(HLD §8.1). Schema creation is `create_all` at process start (ARC-110); a column
 change means recreating the database volume until a migration tool arrives.
 """
 
@@ -56,7 +56,7 @@ def jsonb_column(*, nullable: bool = True) -> Column:
 
 
 class Customer(SQLModel, table=True):
-    """One row per pseudonymous customer key (D-19): segment and tier, no identity.
+    """One row per pseudonymous customer key (HLD-119): segment and tier, no identity.
 
     Written by ingest (M4).
     """

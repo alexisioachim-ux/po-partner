@@ -24,13 +24,13 @@ x-backend-environment: &backend-environment
   AIRTABLE_TOKEN: ${AIRTABLE_TOKEN:?set AIRTABLE_TOKEN in .env}
   AIRTABLE_BASE_ID: ${AIRTABLE_BASE_ID:?set AIRTABLE_BASE_ID in .env}
   AIRTABLE_TABLE_ID: ${AIRTABLE_TABLE_ID:?set AIRTABLE_TABLE_ID in .env}
-  # Key of the pseudonymous customer key (M4, D-19). Never changes once data exists.
+  # Key of the pseudonymous customer key (M4, HLD-119). Never changes once data exists.
   PSEUDONYM_SECRET: ${PSEUDONYM_SECRET:?set PSEUDONYM_SECRET in .env}
 
 services:
   postgres:
     # Same image three sibling products already run on this host: no pull, no extra
-    # disk. pgvector is unused in this phase and kept for the embeddings roadmap (I-05).
+    # disk. pgvector is unused in this phase and kept for the embeddings roadmap (ARC-105).
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: po_partner

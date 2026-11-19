@@ -10,7 +10,7 @@ from enum import StrEnum
 
 
 class Source(StrEnum):
-    """The three channels polled by the scheduler (D-06)."""
+    """The three channels polled by the scheduler (HLD-106)."""
 
     AIRTABLE = "airtable"
     GMAIL = "gmail"

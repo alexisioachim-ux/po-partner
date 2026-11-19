@@ -1,0 +1,335 @@
+# PO Partner — Business Requirements Document
+
+*Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
+
+Version 0.3, 2026-11-19. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+
+Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
+
+## 1. Context and problem
+
+### 1.1 The client's brief
+
+Thiga's Product Builder test (`../instructions/edc-product-builder (1).pdf`). A SaaS startup builds a project-management platform. Its Product Owner is overwhelmed by customer feedback and feature requests arriving through several channels (emails, tickets, comments), and must re-prioritise the backlog continuously. The mission: an AI agent that assists the PO daily on three time-consuming tasks. No dataset is provided; we build our own.
+
+The brief's nine expected capabilities, paraphrased. All three blocks are required; depth is our call and graded as completeness.
+
+| ID | Block | Capability |
+| --- | --- | --- |
+| C1 | Comprendre (analyse feedback) | process customer feedback from emails, tickets and comments |
+| C2 | Comprendre | identify recurring patterns and trends |
+| C3 | Comprendre | extract feature requests |
+| C4 | Arbitrer (prioritise) | score features on several criteria |
+| C5 | Arbitrer | apply prioritisation frameworks (MoSCoW, RICE) |
+| C6 | Arbitrer | explain and justify the recommendations |
+| C7 | Formaliser (write) | generate user stories structured to the standards |
+| C8 | Formaliser | propose relevant acceptance criteria |
+| C9 | Formaliser | estimate relative development complexity |
+
+### 1.2 Our instance
+
+**Taskflow**, a fictional project-management SaaS: about 2,000 paying teams, plans Free, Pro and Enterprise. **Camille** is its only PO, for two squads, about 40 story points per two-week sprint.
+
+| Channel | Volume | Shape |
+| --- | --- | --- |
+| Emails to support and to the PO directly | ~15 / week | long, mixed, often several requests in one mail |
+| Support tickets | ~20 / week | short, tagged by support, bugs mixed with requests |
+| In-app comments and NPS verbatims | ~15 / week | one-liners, emotional, sometimes praise |
+
+### 1.3 Problem statement
+
+The PO spends hours reading feedback that is scattered, repetitive and noisy, keeps a request list nobody trusts, re-argues the same priorities every sprint, and writes stories late. Loud voices win over broad evidence because breadth is invisible. The PO needs to know what customers say, decide and defend the next sprint, and hand the squads stories they can start, in a fraction of today's time.
+
+## 2. Stakeholders
+
+| Stakeholder | Interest | Role in the PoC |
+| --- | --- | --- |
+| Product Owner (Camille) | less reading, defensible decisions, ready stories | primary and only user |
+| Squads (developers, dev lead, designer) | stories they can start without a second round of questions | receive stories (copied out by the PO) |
+| CEO, sales lead | priorities that serve the quarter goals and key accounts | receive and challenge the PO's decisions |
+| Support team | requests acknowledged, bugs routed | author and tag the tickets |
+| Customers | being heard; their personal data respected | authors of the feedback; data subjects |
+| Thiga jury | a thought-through, defensible solution | evaluates the PoC (Traceability, grading criteria) |
+| Owner (builder) | a PoC that is complete, proportionate and finished on time | decides scope, stack and every `proposed` item |
+
+## 3. Jobs to be done
+
+| ID | Job | Today's pain | Done when |
+| --- | --- | --- | --- |
+| BRD-011 | Know what customers are saying without reading everything: what is new, what is growing, who says it | three hours of reading every Monday; trends noticed late | the week is understood from highlights and themes, with the source one click away |
+| BRD-012 | Decide what goes into the next sprint and defend it to the CEO, sales and the squads | a spreadsheet nobody trusts; the same debate every sprint; loud accounts win by default | every rank has a visible why, trade-offs are named, and the PO's own judgment overrides and sticks |
+| BRD-013 | Hand the squads stories they can start | stories written late on Thursday, questions come back | a story with criteria, complexity, assumptions and open questions, copied into the squads' tool |
+
+The PO's week with PO Partner (to-be): the inbox is already analysed when the week starts (BRD-011); the backlog is ranked and explained, the PO adjusts and builds the sprint (BRD-012); stories are drafted and refined for the retained items (BRD-013); the assistant answers questions and runs any step from every screen. The PO moves left to right once a week and jumps back whenever something new arrives.
+
+## 4. Objectives and success measures
+
+| ID | Objective | Measure in the PoC | Target | Status |
+| --- | --- | --- | --- | --- |
+| BRD-001 | Know the week without reading everything (BRD-011) | time to grasp what is new from highlights and themes | under 5 minutes, against 3 hours today | proposed |
+| BRD-002 | Decide and defend (BRD-012) | ranked items whose every RICE input and MoSCoW label carries a rationale | 100 % | agreed |
+| BRD-003 | Stories the squads can start (BRD-013) | rubric score on stories (INVEST, testable criteria, no invented scope) | ≥ 4 / 5 average | proposed |
+| BRD-004 | Analysis the PO can rely on (BRD-011) | request recall and theme precision on the hand-annotated set (BRD-406) | ≥ 0.8 each | proposed |
+| BRD-005 | Customer trust | names, emails or raw feedback text found in the database or the logs | none | agreed |
+
+## 5. Scope
+
+### 5.1 In scope (this phase)
+
+- The three blocks of the brief, end to end, on our examples (BRD-101 to BRD-128).
+- Three live channels, read-only: an email mailbox, a ticketing tool, an in-app comment and NPS form.
+- A portal of three screens (Boîte de réception, Backlog, User stories), an administration screen, and an assistant available on every screen.
+- PO-owned criteria: four rulebooks edited without a developer (BRD-140).
+- Cost and latency of the AI visible to the PO (BRD-150).
+- A synthetic French dataset with planted structure (§9).
+
+### 5.2 Out of scope (this phase)
+
+Business exclusions; technical items deferred are HLD §12.
+
+| Item | Why not now | Trigger to revisit |
+| --- | --- | --- |
+| Several users, roles, read-only access for stakeholders | one PO in the PoC | a second PO or stakeholders ask for access |
+| User accounts and sign-in | access by invitation for the session (BRD-305) | the first real client |
+| Writing back to the channels; pushing stories to Jira, Linear or Slack | BRD-203; copy as Markdown covers the hand-over | the PO asks for it, as an explicit action per story |
+| Weekly digest by email or Slack | not visible in a live demo | the PO stops opening the portal daily |
+| Several products or workspaces | one product, Taskflow | a second product team |
+| Mobile use | the PO works at a desk | — |
+| Languages other than French for the PO-facing product | French jury, French client base | a non-French client |
+| Real customer data | synthetic only (BRD-401) | a client's data-processing agreement |
+
+### 5.3 Cut order if the build runs late (proposed)
+
+Never cut: the three blocks, the "Pourquoi ?" of the backlog, the live channels, the deployed URL, the journal. Cut first, in this order: the cherry on the cake (BRD-705); Could items; evals reduced to contract tests and a hand-written verification; assistant actions (BRD-131, BRD-132), leaving an assistant that explains only.
+
+## 6. Functional requirements
+
+Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9), a job (BRD-011 to BRD-013), another BRD item, or "owner" for a decision taken with the owner in the design session of 2026-11-18.
+
+### 6.1 Comprendre — analyse feedback
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-101 | Feedback from the three channels reaches the product on its own, without the PO copying anything. PoC: a Gmail mailbox, Jira Service Management, an Airtable form | Must | C1 | agreed |
+| BRD-102 | Each feedback gets a one-line summary, a sentiment, an urgency, and the requests it carries, each classed feature, improvement, bug, question, praise or other, and backed by a short customer quote | Must | C1, C3 | agreed |
+| BRD-103 | One message with several requests yields several requests; praise and questions are recognised as such and not counted as requests | Must | C3 | agreed |
+| BRD-104 | Recurring themes, with counts, the segments that raise them, and a weekly trend: new, rising, stable, declining. Existing theme names are reused before a new one is created | Must | C2 | agreed |
+| BRD-105 | Requests that mean the same thing in different words merge into one feature candidate; a request matching an existing backlog item adds evidence to it instead of creating a duplicate | Must | C3 | agreed |
+| BRD-106 | Bug reports are kept apart from feature requests and grouped, so an urgent cluster is visible | Should | C1 | agreed |
+| BRD-107 | Highlights: three to five bullets, a 30-second read of what is new | Should | BRD-011 | agreed |
+| BRD-108 | Each feedback opens the original in its source system; the product shows the derived view only (BRD-207) | Must | BRD-011 | agreed |
+| BRD-109 | The inbox filters by channel, segment, period and status; a theme opens its feedbacks | Should | BRD-011 | proposed |
+
+### 6.2 Arbitrer — prioritise
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-110 | Every candidate gets RICE inputs (reach, impact, confidence, effort), each with a rationale citing its evidence, on scales the PO sets (BRD-140) | Must | C4, C5 | agreed |
+| BRD-111 | Every candidate gets a MoSCoW label with a rationale, plus risks and dependencies | Must | C5 | agreed |
+| BRD-112 | The backlog is ranked by RICE score; ties go to the broader evidence | Must | C4 | agreed |
+| BRD-113 | Must items are checked against the sprint capacity, with a visible warning when they exceed it | Must | C5, BRD-012 | agreed |
+| BRD-114 | "Pourquoi ?", instant: the rationale of each input, the MoSCoW rationale, evidence by segment, quotes, the theme's trend, and the two neighbours in the ranking | Must | C6 | agreed |
+| BRD-115 | "Pourquoi ?", on demand: a deeper explanation that compares the item with its neighbours and says when the evidence is thin; kept with the feature; it never changes a score | Should | C6 | agreed |
+| BRD-116 | A sprint recommendation: a narrative, the explicit trade-offs (BRD-206) and a capacity bar | Must | C6, BRD-012 | agreed |
+| BRD-117 | The PO edits any RICE input: the ranking updates at once, the value is marked "ajusté par le PO" and locked for every later run (BRD-201) | Must | BRD-012 | agreed |
+| BRD-118 | The PO marks a candidate retained or discarded (retenu, écarté) | Should | BRD-012 | agreed |
+| BRD-119 | Prioritisation runs on demand and on its own when new evidence arrives; only the items whose evidence changed are re-estimated (BRD-205) | Must | BRD-012 | agreed |
+
+### 6.3 Formaliser — write stories
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-120 | A story for a feature: title, En tant que / Je veux / Afin de | Must | C7 | agreed |
+| BRD-121 | Three to six acceptance criteria in Given / When / Then form, each testable on its own | Must | C8 | agreed |
+| BRD-122 | Relative complexity: T-shirt size and story points, with a rationale, anchored on the reference stories the PO sets (BRD-140) | Must | C9 | agreed |
+| BRD-123 | Assumptions, open questions, an INVEST check, and a split suggestion when the story is L or XL | Must | C7 | agreed |
+| BRD-124 | Regenerate with a free-text instruction from the PO ("découpe en deux", "mobile seulement"); every version is kept | Must | BRD-013 | agreed |
+| BRD-125 | Copy a story as Markdown, ready to paste into Jira or Linear | Must | BRD-013 | agreed |
+| BRD-126 | Stories are drafted on their own for Must items that have none, behind a switch the PO controls | Should | BRD-013, owner | agreed |
+| BRD-127 | The PO edits a story in place | Could | BRD-013 | proposed |
+| BRD-128 | A story's points that drift more than one size from the RICE effort are flagged | Could | C9 | proposed |
+
+### 6.4 The assistant
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-130 | A chat on every screen, in French, that answers from stored data: what is rising this week, why A is above B (naming the trade-off from the stored rationales) | Must | C6, BRD-011, BRD-012 | agreed |
+| BRD-131 | The assistant runs the same actions as the screens (analyse now, prioritise, write a story, override), asks before any change, and shows each step it takes | Should | BRD-012, BRD-013 | agreed |
+| BRD-132 | Asked to prepare a sprint of N points, the assistant proposes a set within capacity | Should | BRD-012 | agreed |
+
+### 6.5 Administration — the PO owns the criteria
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-140 | The PO edits four rulebooks without a developer: product context (quarter goals, personas, segments, capacity, constraints); judgement rules (RICE scales and anchors, MoSCoW, evidence rules, tie-breakers, explanation rules); analysis rules (theme naming, request vs bug vs praise vs question, urgency, trend meaning); story standards (format, criteria rules, INVEST, complexity anchors and reference stories, split rules, definition of ready) | Must | BRD-012, BRD-013, owner | agreed |
+| BRD-141 | Rulebooks are versioned; a change flags the backlog for re-prioritisation | Should | BRD-140, BRD-205 | agreed |
+| BRD-142 | Credentials of the three channels are entered once in the administration screen and kept secret | Should | BRD-101, owner | agreed |
+| BRD-143 | Switches: automatic story drafting, analysis batch size, AI model and effort per task, so cost and quality are traded without a release | Should | BRD-303, owner | agreed |
+
+### 6.6 Transparency
+
+| ID | Requirement | Priority | Traces to | Status |
+| --- | --- | --- | --- | --- |
+| BRD-150 | The cost and latency of every AI run are visible in the portal: what a Monday morning costs | Should | BRD-303 | agreed |
+
+## 7. Business rules
+
+| ID | Rule | Status |
+| --- | --- | --- |
+| BRD-201 | The agent proposes, the PO disposes. Every estimate is editable; an edited value is locked and survives every later run | agreed |
+| BRD-202 | Every number shown carries its "why" next to it | agreed |
+| BRD-203 | Nothing leaves the product on its own: no write-back to the channels, no push to the squads' tools | agreed |
+| BRD-204 | Scores, ranks and capacity follow a published formula the PO can check by hand; the AI estimates and explains, it never sets a score | agreed |
+| BRD-205 | The ranking moves only where new evidence arrived or the PO changed something; the backlog does not shift on every message | agreed |
+| BRD-206 | Breadth against depth is weighed in the open: a strategic account's loud request is set against broad demand and the trade-off is written down; quarter goals break ties; thin evidence lowers confidence | agreed |
+| BRD-207 | Customer data minimisation: raw text and identity stay in the source system. PO Partner keeps a reference to the item, a pseudonymous customer key, segment, plan, dates and derived data. Quotes are short and scrubbed of names, emails and companies | agreed |
+| BRD-208 | Counting customers: one customer per email address, else per author name, else per item; an anonymous submission counts as one customer of its own. Accepted limit: two people with the same name and no email count as one | agreed |
+| BRD-209 | Segment is the role given in the source; tier is the plan | agreed |
+
+## 8. Quality requirements (business level)
+
+| ID | Requirement | Status |
+| --- | --- | --- |
+| BRD-301 | Freshness: a new feedback is analysed and visible within two minutes of landing in its channel; within 30 seconds during the jury session | proposed |
+| BRD-302 | Responsiveness: an override re-ranks at once, without an AI call; a story arrives in 10 to 20 seconds; the assistant's answer streams as it is written | agreed |
+| BRD-303 | Cost: a feedback costs a few cents to analyse; a full demo run costs under 1 USD | proposed |
+| BRD-304 | Privacy (GDPR): BRD-207 holds in the database, the logs and the AI records; outside its source, feedback text goes only to the AI provider, inside a call, and PO Partner never stores it | agreed |
+| BRD-305 | Access: only invited people (the PO, the jury) reach the portal; the administration screen needs a second secret; access closes after the session | agreed |
+| BRD-306 | Resilience: every screen renders from stored results when the AI is unreachable; a failed analysis is retried at the next run and no feedback is lost | agreed |
+| BRD-307 | Consistency: the screens and the assistant show the same data and run the same actions | agreed |
+| BRD-308 | Usability: a PO uses it without training; three screens follow the weekly workflow, actions are one click, the assistant is on every screen | agreed |
+| BRD-309 | Accountability: every AI call is recorded with what triggered it, its cost and its outcome | agreed |
+| BRD-310 | Language: French for everything the PO and the jury see, AI outputs included | agreed |
+
+## 9. Demonstration data
+
+| ID | Requirement | Status |
+| --- | --- | --- |
+| BRD-401 | Synthetic, in French, realistic in tone; generated with AI from a written design, then reviewed and edited by hand; the jury is told so | agreed |
+| BRD-402 | Delivered through the three live channels (sent as emails, opened as tickets, submitted through the form), never loaded into the product directly | agreed |
+| BRD-403 | Planted structure that tests behaviour: duplicates in different words; one message carrying several requests; praise and questions as noise; a strategic account threatening to leave against broad demand; a theme that appears only in the last week; a bug cluster; segments across plans and roles | agreed |
+| BRD-404 | Size: about 60 feedbacks over four weeks, about 20 per channel, about 8 underlying themes; an existing backlog of about 10 items at the start | proposed (BRD-701, BRD-702) |
+| BRD-405 | No prompt, rule or code path is written to answer a planted case; the dataset tests behaviour, it is never answered | agreed |
+| BRD-406 | A hand-annotated subset (expected requests, themes, kinds) is the reference for BRD-004 | proposed |
+
+## 10. Acceptance of the PoC
+
+### 10.1 Acceptance scenarios (the 10-minute demo, on the deployed URL)
+
+| ID | Scenario | Covers | Status |
+| --- | --- | --- | --- |
+| BRD-501 | Monday morning: the inbox is already analysed; themes with trends and highlights are on screen; the three channels are named | BRD-101, BRD-104, BRD-107 | agreed |
+| BRD-502 | New feedback arrives live, one per channel; within BRD-301 it shows analysed: requests extracted, a theme turns rising, a duplicate joins an existing item; the run's cost is shown | BRD-101 to BRD-105, BRD-150 | agreed |
+| BRD-503 | Backlog: the changed candidates are re-prioritised; "Pourquoi ?" on the top item; the strategic account against broad demand shows its trade-off written down | BRD-110 to BRD-116, BRD-206 | agreed |
+| BRD-504 | The PO disagrees: effort changed, the ranking updates at once, "ajusté par le PO"; a later run keeps the value | BRD-117, BRD-201, BRD-302 | agreed |
+| BRD-505 | Story for the top item: criteria, complexity, open questions; regenerated with "découpe en deux", two split items, both versions kept; copied as Markdown | BRD-120 to BRD-125 | agreed |
+| BRD-506 | Assistant: "Pourquoi A passe devant B ?" answered from the stored rationales naming the trade-off; "Prépare le sprint avec 40 points" proposes a set within capacity and asks before any change | BRD-130 to BRD-132 | agreed |
+| BRD-507 | Privacy shown: a stored feedback holds no name, email or raw text, and opens its original in the source | BRD-207, BRD-108 | proposed |
+| BRD-508 | Administration: a rulebook edited (capacity, for instance); the backlog is flagged for re-prioritisation | BRD-140, BRD-141 | proposed |
+
+### 10.2 Definition of done
+
+1. The three blocks are usable on our examples, on the deployed URL (brief, deliverable 1).
+2. BRD-501 to BRD-506 run end to end within 10 minutes, rehearsed on the deployed URL.
+3. Automatic tests gate every deploy; evals have run and their report is kept; the targets of §4 are met or the gap is reported.
+4. The five documents are up to date; the journal records hypotheses, steps, iterations, dead ends, what was delegated to AI and what was checked by hand (brief, deliverable 2).
+5. A French deck supports the 30-minute session: 10 minutes demo, 5 architecture, 5 approach and difficulties, 10 questions (brief, deliverable 3).
+
+## 11. Hypotheses, constraints, assumptions
+
+### 11.1 Business hypotheses to validate
+
+| ID | Hypothesis | How it is tested |
+| --- | --- | --- |
+| BRD-601 | A PO wants a workflow (inbox → backlog → stories), not a chatbot; the chat is a companion | BRD-501 to BRD-505 run without the chat; jury questions on UX |
+| BRD-602 | Explainability is the feature: a score without a why is not trusted, a why the PO can edit is | BRD-114, BRD-117; BRD-503, BRD-504 |
+| BRD-603 | About 60 realistic synthetic feedbacks are enough to show patterns, trends and traps | BRD-501 to BRD-503 on BRD-403 |
+
+Two more hypotheses of the design session (one capable model with structured outputs beats a pipeline of small models; deterministic scoring in code) are design hypotheses, recorded as decisions in the HLD.
+
+### 11.2 Constraints
+
+| ID | Constraint |
+| --- | --- |
+| BRD-801 | Build budget: two days of eight hours, tests and deploy included; documentation and the French deck are separate |
+| BRD-802 | One PO, one product, one AI provider (the Claude API, paid by use) |
+| BRD-803 | Free tiers of the channel tools; synthetic data only |
+| BRD-804 | The brief leaves language, framework, models and tools free; AI assistants are allowed and their use must be described, since the jury will ask about it |
+
+### 11.3 Assumptions
+
+| ID | Assumption |
+| --- | --- |
+| BRD-811 | The PO works from a desktop browser, in French |
+| BRD-812 | Support already tags tickets; the product does not depend on those tags |
+| BRD-813 | Reach is counted in customers (BRD-208) and scaled per quarter as the judgement rules say |
+
+## 12. Open questions for the owner
+
+| ID | Question | Blocks |
+| --- | --- | --- |
+| BRD-701 | A weekly trend over four weeks needs dated history, but the channels stamp the arrival time and the build lasts two days. Accept a shorter window, or have each synthetic item carry its original date? | BRD-104, BRD-404, BRD-501 |
+| BRD-702 | The demo starts with about 10 existing backlog items, which are not born from feedback. Confirm they are in scope for this phase | BRD-105, BRD-404 |
+| BRD-703 | Editing a story in place (BRD-127): this phase, or read-only plus copy as Markdown? | BRD-127 |
+| BRD-704 | Confirm or change the proposed targets: BRD-001, BRD-003, BRD-004, BRD-301, BRD-303 | §4, §8 |
+| BRD-705 | The cherry on the cake, decided last: privacy gate (an EU-hosted model scrubs text before Claude sees it), what-if prioritisation, or push to Jira with approval | §5.3 |
+
+## 13. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Feedback | one item from a channel: an email, a ticket, a form submission |
+| Request | something a customer asks for or reports inside a feedback: feature, improvement, bug, question, praise, other |
+| Theme | a recurring topic in the customers' words, independent of what gets built |
+| Trend | how a theme moves week to week: new, rising, stable, declining |
+| Feature | a candidate or backlog item, backed by evidence; status candidat, retenu or écarté |
+| Evidence | the feedbacks that support a feature, with their segments and quotes |
+| Segment, tier | the customer's role and plan, as given in the source (BRD-209) |
+| RICE | Reach × Impact × Confidence ÷ Effort; scales set in the judgement rules |
+| MoSCoW | Must, Should, Could, Won't for the coming sprint |
+| Override | a value the PO set by hand; locked against every later run |
+| Rulebook | a text the PO owns and edits, given to the AI with every judgment: product context, judgement rules, analysis rules, story standards |
+| Story | En tant que / Je veux / Afin de, with acceptance criteria, complexity, assumptions, open questions |
+| INVEST | Independent, Negotiable, Valuable, Estimable, Small, Testable |
+| Loud minority | a few vocal customers, often one strategic account, whose weight must be set against broad demand |
+
+## Traceability
+
+The brief is not ours and has no IDs of our own, so this register is keyed by its capabilities; each item above also names what it traces to. Every other document's register is keyed by its own items.
+
+### To the brief: expected capabilities
+
+| Capability | Requirements | Acceptance | Depth beyond the minimum |
+| --- | --- | --- | --- |
+| C1 process feedback | BRD-101, BRD-102, BRD-106 | BRD-501, BRD-502 | three live channels; bugs kept apart |
+| C2 patterns and trends | BRD-104 | BRD-501, BRD-502 | weekly trend, segments behind each theme |
+| C3 extract requests | BRD-102, BRD-103, BRD-105 | BRD-502 | several requests per message; merge with the existing backlog |
+| C4 score on several criteria | BRD-110, BRD-112 | BRD-503 | AI estimates with a rationale each; score computed (BRD-204) |
+| C5 frameworks | BRD-110, BRD-111, BRD-113 | BRD-503 | RICE and MoSCoW together; capacity check on Must |
+| C6 explain and justify | BRD-114, BRD-115, BRD-116, BRD-130 | BRD-503, BRD-506 | two levels of "Pourquoi ?"; trade-offs named; the assistant compares items |
+| C7 standard stories | BRD-120, BRD-123, BRD-124 | BRD-505 | INVEST check, split suggestion, versions |
+| C8 acceptance criteria | BRD-121 | BRD-505 | Given / When / Then, testable one by one |
+| C9 relative complexity | BRD-122, BRD-128 | BRD-505 | T-shirt and points anchored on reference stories |
+
+### To the brief: grading criteria
+
+| Criterion (weight) | Where the PoC answers |
+| --- | --- |
+| Business understanding (20 %) | §1 to §3, BRD-201, BRD-206, BRD-403 |
+| Approach (20 %) | §11.1 hypotheses, the journal, the decision records in HLD and ARCHITECTURE, §10.2 item 4 |
+| Technical quality (15 %) | proportion and tests: HLD, ARCHITECTURE, LLD, TEST_BOOK |
+| User experience (15 %) | BRD-308, BRD-114, BRD-117, BRD-130 |
+| Completeness (10 %) | the capabilities table above: every capability covered, with depth |
+| Presentation (20 %) | §10.1 as the demo script; the deck (§10.2 item 5) |
+
+### Down the chain
+
+Where each BRD item is designed, built and verified: the Traceability registers of HLD (`HLD-nnn`, product design) and ARCHITECTURE (`ARC-nnn`, infrastructure) name the BRD items each design item serves; the LLD register (`LLD-nnn`) names the HLD and ARC items each module builds; the TEST_BOOK register (`TST-nnn`) names the LLD items each test verifies, and the acceptance scenarios (5xx) and objectives (00x) each check covers. The links are kept there, in the lower documents, so this document stays business-only.
+
+## Change log
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 0.1 | 2026-11-19 | First version, from the brief, the design session pack of 2026-11-18 and the decisions agreed in HLD and ARCHITECTURE |
+| 0.2 | 2026-11-19 | Three-letter document codes and the trace chain: Traceability moved last with a "down the chain" part, citations as `BRD <ID>`; open questions now §12, glossary §13 |
+| 0.3 | 2026-11-19 | Owner's correction: the three-letter codes belong to item numbering, not to file names. Every item numbered `BRD-nnn`, before any commit of the BRD (the one renumbering allowed): OBJ-n → BRD-00n, jobs J1–J3 → BRD-011 to BRD-013, FR-nn → BRD-1nn, RULE-nn → BRD-2nn, NFR-nn → BRD-3nn, DATA-nn → BRD-4nn, AC-nn → BRD-5nn, H1, H2, H5 → BRD-601 to BRD-603, Q-n → BRD-70n; constraints and assumptions numbered BRD-801 to BRD-804, BRD-811 to BRD-813. "Source" columns renamed "Traces to"; no reference up to the HLD left |

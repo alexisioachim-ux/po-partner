@@ -37,7 +37,7 @@ class Config(BaseSettings):
     )
     pseudonym_secret: SecretStr = Field(
         min_length=32,
-        description="Key of the customer HMAC (D-19); changing it gives every customer a new key",
+        description="Key of the customer HMAC (HLD-119); changing it gives every customer a new key",
     )
 
 

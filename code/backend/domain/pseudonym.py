@@ -1,5 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The pseudonymous customer key (D-19): who wrote a feedback, without knowing who it is.
+"""The pseudonymous customer key (HLD-119): who wrote a feedback, without knowing who it is.
 
 The key is an HMAC-SHA256 keyed by `PSEUDONYM_SECRET`, so it cannot be recomputed
 from a name or an email without the secret. It is built from the email, else the
