@@ -112,12 +112,17 @@ TST-031, moved to the dataset part (owner's decision, 2026-11-19): analyst and a
 | TST-108 | M8 | volume checked empty (0 feedback, feature, theme, ai_call, run; no edited setting), then recreated with the three new feature columns | ok |
 | TST-108 | M8 | first live run: the five samples ingested and analysed, `ok`, 0.069975 USD, 18.9 s; the run row holds the counts per step and no error | ok |
 | TST-108 | M8 | `docker compose stop scheduler`: 1 s, `scheduler stopped`, exit 0; later runs call nothing when nothing waits | ok |
-| TST-108 | M8 | owner: one entry through the public form comes out analysed within one interval | pending |
+| TST-108 | M8 | owner: one entry through the public form comes out analysed within one interval: done in M14, 20 s after it was sent (TST-114) | ok |
 | TST-109 | M9 | 10 starting items in as `selected` beside the 5 candidates; a restart inserts none (`starting_backlog_inserted: 0`) | ok |
 | TST-110 | M10 | the unedited `rulebook.product-context` row deleted, reseeded without its capacity number; `agent.prioritizer`, the scales, the capacity and `rulebook.judgement-rules` seeded at version 1 | ok |
 | TST-111 | M11 | two real batches (10, then 5) estimated the 15 items: 0 refused, 0 corrections, 0.156580 and 0.088810 USD, 57 s and 38 s; scored and ranked; 13 Must points out of 40; later runs call nothing | ok |
 | TST-112 | M12 | `api` healthy, not published; from inside the container every read answers 200, "Pourquoi ?" gives neighbours, evidence by segment and four reasons; a discard re-ranks and a restore brings the item back to #1; an override locks; 422 off scale and on an unknown input, 404 on an unknown item; both commands 200 | ok |
 | TST-112 | M12 | footprint on the host: 3 containers, 1 network, 1 volume | ok |
+| TST-114 | M14 | final deploy `226 passed`; all 57 runs since M8 `ok`, none with an error; `postgres`, `scheduler`, `api` up, `/health` ok | ok |
+| TST-114 | M14 | restart of `scheduler` and `api`: clean stop, no interrupted run, no backlog item inserted, the first run at once `ok`; 5 feedbacks for 5 references, the cursor unmoved, 15 features, no new Claude call | ok |
+| TST-114 | M14 | cost against BRD-303. Analysis: 447 output and 122 input tokens per feedback, so about 0.010 USD per feedback in a batch of 30 (0.014 measured on the first batch of 5, which wrote the cache). Estimate: 620 to 800 output tokens per item, about 0.014 USD per item. Projection for loading the 60-feedback dataset from an empty product: 0.6 USD of analysis and 0.5 to 0.7 USD of estimates, since items are re-estimated as evidence grows; 1.1 to 1.3 USD, above the proposed 1 USD. A live feedback in the PoC review: measured below at about 0.10 USD | measured; target over by about 0.2 USD |
+| TST-114 | M14 | the owner's entry through the public form, followed from ingest to the API: submitted 15:02:30 UTC; ingested by the next run 9 s later; analysed 11 s after that (French, Agency owner on Pro, negative, urgency high, one bug request with its verbatim quote, one theme, the link to the record); a new bug candidate with its evidence, estimated in the same run with a reason for each of its four inputs, MoSCoW must, score 33.33, rank 4 between ranks 3 and 5; the run closed `ok` 30 s after it started; `/feedbacks`, `/features/{id}` and `/summary` show it (inbox 6 analysed, highlights and recommendation refreshed, capacity 16 of 40). The comment and the author name given are stored in no table; no email was given; `written_on` came empty from the form | ok |
+| TST-114 | M14 | the cost of that one live feedback: 0.043910 USD of analysis and 0.059144 of estimate, 0.103054 in all. Each call alone rewrote its prompt cache after more than five minutes idle and wrote highlights or a recommendation for one item, so a live feedback costs about 0.10 USD, not the 5 cents projected above | measured |
 | TST-113 | M13 | `deploy.sh`: `226 passed` on the first run; ruff clean. Live prioritizer on the real backlog, rolled back: 10 estimated, 0 refused, 0 corrections, 5,730 output tokens (573 per item), 0.147124 USD (0.0147 per item), 50.8 s; the backlog unchanged afterwards | ok |
 
 ## Traceability
@@ -177,6 +182,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-111 | hand checks of M11 | §6 | LLD-022 |
 | TST-112 | hand checks of M12 | §6 | LLD-008, LLD-023 |
 | TST-113 | hand checks of M13 | §6 | LLD-021, LLD-022 |
+| TST-114 | hand checks of M14 | §6 | LLD-008, LLD-019, LLD-022, LLD-023 |
 
 ### Acceptance checks and objective measures
 
