@@ -17,7 +17,7 @@ ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
 
 WORKDIR /app
 
-# Unprivileged runtime user (ARCHITECTURE §4). /app stays root-owned and read-only for it.
+# Unprivileged runtime user (ARC-009). /app stays root-owned and read-only for it.
 RUN useradd --system --uid 10001 --no-create-home app
 
 # Dependencies first: this layer is cached until pyproject.toml or uv.lock changes.

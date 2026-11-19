@@ -31,6 +31,11 @@ def read_setting(session: Session, key: str) -> Any:
     return row.value
 
 
+def read_rulebook(session: Session, name: str) -> str:
+    """Return the text of the rulebook `name` (key `rulebook.<name>`); raise when absent."""
+    return read_setting(session, f"{RULEBOOK_PREFIX}{name}")
+
+
 def write_setting(session: Session, key: str, value: Any) -> Setting:
     """Insert `key` or replace its value; an existing key gets a new version and time."""
     row = session.get(Setting, key)

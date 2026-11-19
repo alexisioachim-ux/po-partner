@@ -5,12 +5,12 @@ Every value a process needs at start-up comes from here. Nothing reads
 `os.environ` anywhere else, and no literal model name, interval, threshold or
 credential lives in code (CLAUDE.md rule 3). The class is `Config`, not
 `Settings`, because `settings` is the product table holding what the PO
-configures at run time (HLD §8.2, §10).
+configures at run time (HLD-060, HLD-085).
 
 Each module adds the keys it uses when it arrives: M1 the database URL and the
 log level, M3 the Airtable source, M4 the pseudonym secret, M5 the Claude API
 key. Source credentials
-move to the encrypted `settings` table in the admin part (HLD §10).
+move to the encrypted `settings` table in the admin part (HLD-086).
 """
 
 from typing import Literal

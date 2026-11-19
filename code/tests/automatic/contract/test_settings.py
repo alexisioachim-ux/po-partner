@@ -9,6 +9,7 @@ from backend.defaults import DEFAULTS_DIR
 from backend.repository.settings import (
     MissingSettingError,
     load_defaults,
+    read_rulebook,
     read_setting,
     seed_default_settings,
     write_setting,
@@ -48,6 +49,13 @@ def test_missing_key_raises(session):
         read_setting(session, "test.absent")
 
 
+def test_read_rulebook_reads_by_name_and_raises_when_absent(session, defaults_dir):
+    seed_default_settings(session, defaults_dir)
+    assert read_rulebook(session, "demo") == "Bonjour"
+    with pytest.raises(MissingSettingError):
+        read_rulebook(session, "absent")
+
+
 def test_write_creates_then_bumps_version_and_time(session):
     created = write_setting(session, "test.gamma", "a")
     session.flush()
@@ -61,4 +69,5 @@ def test_write_creates_then_bumps_version_and_time(session):
 
 
 def test_shipped_defaults_hold_the_batch_size():
-    assert load_defaults(DEFAULTS_DIR)["analysis.batch_size"] == 40
+    # 30 x ~430 output tokens per feedback, measured in M6, stays under the analyst's 16 000
+    assert load_defaults(DEFAULTS_DIR)["analysis.batch_size"] == 30

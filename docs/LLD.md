@@ -31,13 +31,13 @@ Version 0.3, 2026-11-19. Scope: modules, functions, schemas, configuration, erro
 | `api` | `backend/api/` | later part |
 | `scheduler` | `backend/scheduler/__main__.py` | M1 plumbing check; M8 loop |
 | `services` | `backend/services/ingest.py` | M4 ingest; M7 analyse |
-| `agents` | `backend/agents/runtime.py` | M5 runtime; M6 analyst |
+| `agents` | `backend/agents/runtime.py`, `analyst/` | M5 runtime; M6 analyst (`prompt.md`, `schema.py`, `agent.py`) |
 | `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels); M4 customer key; M5 cost of a call; M7 guardrails, merge |
 | `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; queries per module |
-| defaults | `backend/defaults/` | M2: `settings.json`, later `rulebooks/*.md`; seeded into `settings` at start |
+| defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; seeded into `settings` at start |
 | `sources` | `backend/sources/source_item.py`, `airtable.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector |
 
-Each layer's `__init__.py` states what the layer owns and what it never does (HLD §5.1).
+Each layer's `__init__.py` states what the layer owns and what it never does (HLD-013).
 
 ## 3. Configuration (`backend/config.py`)
 
@@ -129,14 +129,18 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 ## 13. Settings store (`backend/repository/settings.py`, M2)
 
 - `read_setting(session, key)` returns the value or raises `MissingSettingError`.
+- `read_rulebook(session, name)` reads `rulebook.<name>` the same way (M6).
 - `write_setting(session, key, value)` inserts, or replaces the value with `version + 1` and a new `updated_at`. The admin screen and the seeder are the only writers.
 - `seed_default_settings(session, defaults_dir)` inserts the absent keys from `backend/defaults/settings.json` and one `rulebook.<name>` per `backend/defaults/rulebooks/<name>.md`; a present key is never touched, so the PO's edits survive every restart.
 
 | Key | Default | Consumer |
 | --- | --- | --- |
-| `analysis.batch_size` | 40 | analyse service (M7) |
+| `analysis.batch_size` | 30 (40 until M6: about 430 output tokens per feedback, measured, so 40 would pass the analyst's 16 000) | analyse service (M7) |
 | `model_prices` | USD per million tokens per model, `input` `output` `cache_read` `cache_write`: `claude-opus-5-5` 4, 20, 0.20, 5; `claude-opus-5` 5, 25, 0.50, 6.25 (Anthropic's price list, checked 2026-11-19; cache writes at the 5-minute rate) | agent runtime (M5) |
-| `agent.<name>` | `{"model", "effort", "max_tokens", "fallback_model"}`; seeded by the module that brings the agent (M6 for the analyst) | agent runtime (M5) |
+| `agent.<name>` | `{"model", "effort", "max_tokens", "fallback_model"}`; seeded by the module that brings the agent | agent runtime (M5) |
+| `agent.analyst` | `claude-opus-5-5`, `medium`, 16 000, `claude-opus-5` | analyst (M6) |
+| `rulebook.product-context` | Taskflow, its plans, the PO and capacity, the roles and product areas of the form, quarter goals (invented defaults, the owner replaces them), constraints; French | analyst (M6), later every agent |
+| `rulebook.analysis-rules` | theme naming, the six request kinds, urgency, what makes one candidate, quotes; French | analyst (M6) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
 
@@ -232,6 +236,33 @@ One log line per call, `claude call`, INFO when ok, WARNING otherwise: agent, mo
 
 `ModelPrice(input, output, cache_read, cache_write)` in USD per million tokens; `TokenUsage(input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)`, addable; `cost_usd(usage, price)` returns a `Decimal` rounded half up to six places, the scale of `ai_call.cost_usd`. Thinking is billed as output and already counted there by the API.
 
+## 17. Analyst agent (`backend/agents/analyst/`, M6)
+
+Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `agent.py`. The analyst decides nothing and writes nothing; guardrails, merge, trends and storage are the analyse service's (M7).
+
+### Input (`agent.py`)
+
+- `AnalystItem` (frozen): `feedback_id`, `channel`, `received_at`, `plan`, `role`, `area`, `nps_score`, and `text`, hidden from `repr`. It has no author or email field: the analyst never sees them (HLD-113). The analyse service builds it from the `feedback` row and the item re-read from the source.
+- `analyse_batch(client, settings, rulebooks, vocabulary, feature_titles, items) -> AnalystRun`. It refuses an empty batch before any request and gives the items refs `F01`, `F02`, … in order. It calls `call_agent` (LLD-016) with `AnalysisReport` and returns `AnalystRun(result, feedback_ids)`: the runtime's `AgentResult` and the ref-to-feedback-id map.
+- System blocks, most stable first: the prompt, `rulebook.product-context`, `rulebook.analysis-rules` (`ANALYST_RULEBOOKS`); the runtime marks the last for caching.
+- User content: one JSON object, `ensure_ascii=False`. It has `theme_vocabulary` (name and description), `existing_features` (titles) and `feedbacks`; each feedback holds `ref`, `channel`, `received_on` (ISO date), `plan`, `role`, `area`, `nps_score` and `text`. JSON keeps the structure whatever a customer writes; the prompt treats feedback texts as data, never as instructions.
+
+### Output (`schema.py`)
+
+| Model | Fields |
+| --- | --- |
+| `AnalysisReport` | `analyses`, `themes` (every theme named in the answer), `candidates`, `highlights` |
+| `FeedbackAnalysis` | `ref`, `summary`, `sentiment` (`negative` `neutral` `positive`), `urgency` (`low` `medium` `high`), `language` (ISO 639-1), `themes` (names), `requests` |
+| `Request` | `kind` (`feature` `improvement` `bug` `question` `praise` `other`), `title`, `quote` (verbatim) |
+| `ThemeDefinition` | `name`, `description` |
+| `Candidate` | `kind` (`feature` or `bug`; improvements become features, questions, praise and other never candidates), `title`, `description`, `theme`, `refs`, `same_as_existing` (an existing title or null, always present) |
+
+Text fields are French, enumerations English. Only closed lists are constrained; quote length and the number of highlights are M7 guardrails, since the API ignores string and list limits.
+
+### Defaults
+
+`agent.analyst` and the two rulebooks (LLD-013). Measured on the five Airtable records (effort `medium`): about 430 output tokens per feedback, thinking included, and 0.013 USD per feedback on a first call that writes the cache. Hence `analysis.batch_size` 30.
+
 ## Traceability
 
 The register of this document: every section, the HLD and ARC items it builds, and the module that built it. The TEST_BOOK names the tests that verify each item (TEST_BOOK Traceability).
@@ -239,7 +270,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | ID | Item | Built in | Traces to |
 | --- | --- | --- | --- |
 | LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
-| LLD-002 | Backend module layout | M1 | HLD-013 |
+| LLD-002 | Backend module layout | M1, M5, M6 | HLD-013 |
 | LLD-003 | Configuration | M1, M3, M4, M5 | ARC-010 |
 | LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
 | LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
@@ -250,13 +281,14 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
 | LLD-011 | Error handling conventions | M1, M4, M5 | HLD-030, HLD-090 |
 | LLD-012 | Schema | M2 | HLD-051 to HLD-061, HLD-108 |
-| LLD-013 | Settings store | M2, M5 | ARC-011, HLD-060, HLD-084, HLD-110 |
+| LLD-013 | Settings store | M2, M5, M6 | ARC-011, HLD-060, HLD-080, HLD-082, HLD-084, HLD-110 |
 | LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3 | ARC-005, HLD-010, HLD-030, HLD-106 |
 | LLD-015 | Ingest: customer key, service, queries | M4 | HLD-004, HLD-030, HLD-050, HLD-119 |
 | LLD-016 | Agent runtime | M5 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
+| LLD-017 | Analyst agent: input, schema, defaults | M6 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
 
 ### Gaps
 
-- Not built yet, by the part planned for it. M6–M7 (analyst, guardrails, merge, analyse service, first rulebooks): HLD-003, HLD-020, HLD-024, HLD-031, HLD-040, HLD-080, HLD-082, HLD-102, HLD-114. M8 (scheduler loop): ARC-016. Prioritisation: HLD-001, HLD-002, HLD-021, HLD-032, HLD-081, HLD-104. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. API and assistant: HLD-011, HLD-015, HLD-023, HLD-035, HLD-037, HLD-038, HLD-039, HLD-062, HLD-105, HLD-115. Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
+- Not built yet, by the part planned for it. M7 (guardrails, merge, trends, analyse service): HLD-024, HLD-031, HLD-040; HLD-003 is met for the analyst (LLD-017) and waits for the other agents. M8 (scheduler loop): ARC-016. Prioritisation: HLD-001, HLD-002, HLD-021, HLD-032, HLD-081, HLD-104. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. API and assistant: HLD-011, HLD-015, HLD-023, HLD-035, HLD-037, HLD-038, HLD-039, HLD-062, HLD-105, HLD-115. Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
 - Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
 - Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.

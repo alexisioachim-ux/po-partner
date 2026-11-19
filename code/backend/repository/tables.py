@@ -8,7 +8,7 @@ TYPE` that `create_all` never issues), defined in `backend.domain.enumerations`;
 documents whose shape belongs to another module are `jsonb`. Who writes each table is in its docstring.
 
 Never stored anywhere: raw customer text, names, emails, companies, prompts
-(HLD §8.1). Schema creation is `create_all` at process start (ARC-110); a column
+(HLD-050). Schema creation is `create_all` at process start (ARC-110); a column
 change means recreating the database volume until a migration tool arrives.
 """
 
@@ -98,7 +98,7 @@ class Feedback(SQLModel, table=True):
 
 
 class Theme(SQLModel, table=True):
-    """The vocabulary: a recurring topic in the customers' words (HLD §7.6).
+    """The vocabulary: a recurring topic in the customers' words (HLD-040).
 
     Written by analyse (M7).
     """
@@ -192,7 +192,7 @@ class AiCall(SQLModel, table=True):
 
     Built by the agent runtime (M5), written by the service that made the call,
     which sets `output` to what it keeps after its guardrails and links the run
-    (HLD §5.1). Never the prompt. A conversation foreign key comes with the chat part.
+    (HLD-013). Never the prompt. A conversation foreign key comes with the chat part.
     """
 
     __tablename__ = "ai_call"

@@ -1,9 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The agent runtime with the real SDK on recorded HTTP responses: request, outcomes, cost, privacy.
-
-The responses are written from the documented Messages API shape and hold no
-customer data; the live test confirms the real shape. No request leaves the image.
-"""
+"""The agent runtime with the real SDK on recorded HTTP responses: request, outcomes, cost, privacy."""
 
 import json
 import logging
@@ -11,9 +7,9 @@ from decimal import Decimal
 from typing import Literal
 
 import anthropic
-import httpx2
 import pytest
 from pydantic import BaseModel, ValidationError
+from recorded_claude import MODEL, REQUEST_ID, FakeClaude, message, text
 
 from backend.agents.runtime import (
     FALLBACK_BETA,
@@ -29,12 +25,11 @@ from backend.logging_config import configure_logging
 from backend.repository.settings import MissingSettingError, load_defaults, write_setting
 from backend.repository.tables import AiCall
 
-MODEL, FALLBACK = "claude-opus-5-5", "claude-opus-5"
+FALLBACK = "claude-opus-5"
 PRICES = {
     MODEL: {"input": "4", "output": "20", "cache_read": "0.20", "cache_write": "5"},
     FALLBACK: {"input": "5", "output": "25", "cache_read": "0.50", "cache_write": "6.25"},
 }
-REQUEST_ID = "req_test"
 SENTINEL = "Léa Martin lea.martin@example.com sentinel-4242"
 SYSTEM_BLOCKS = ["You classify one sentence.", "Rulebook: answers are short."]
 USER_CONTENT = "Le tableau est lent."
@@ -58,54 +53,7 @@ def agent_settings(**overrides) -> AgentSettings:
     return AgentSettings.model_validate(values | overrides)
 
 
-def text(value: str) -> dict:
-    return {"type": "text", "text": value}
-
-
-def message(content: list[dict], *, stop_reason="end_turn", usage=None, model=MODEL) -> dict:
-    return {
-        "id": "msg_test",
-        "type": "message",
-        "role": "assistant",
-        "model": model,
-        "content": content,
-        "stop_reason": stop_reason,
-        "stop_sequence": None,
-        "usage": usage
-        or {
-            "input_tokens": 100,
-            "output_tokens": 50,
-            "cache_read_input_tokens": 0,
-            "cache_creation_input_tokens": 1200,
-        },
-    }
-
-
 ANSWERED = message([text(json.dumps(ANSWER))])
-
-
-class FakeClaude:
-    """Answers every request with one recorded response and remembers the requests."""
-
-    def __init__(self, body: dict | None = None, status: int = 200, connection_fails=False):
-        self.body = body
-        self.status = status
-        self.connection_fails = connection_fails
-        self.requests: list[httpx2.Request] = []
-
-    def handler(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(request)
-        if self.connection_fails:
-            raise httpx2.ConnectError("connection refused", request=request)
-        return httpx2.Response(self.status, json=self.body, headers={"request-id": REQUEST_ID})
-
-    def client(self) -> anthropic.Anthropic:
-        transport = httpx2.MockTransport(self.handler)
-        return anthropic.Anthropic(
-            api_key="sk-ant-test",
-            max_retries=0,
-            http_client=anthropic.DefaultHttpxClient(transport=transport),
-        )
 
 
 def call(fake: FakeClaude, settings: AgentSettings | None = None, **kwargs):

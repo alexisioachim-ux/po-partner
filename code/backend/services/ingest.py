@@ -4,7 +4,7 @@
 Reads the items after the source's cursor, then writes one `customer` per
 pseudonymous key, one `feedback` per new item, and the new cursor, all in one
 transaction: the cursor never moves without its rows. Names, emails and comments
-stay in memory; only references, the key, the plan and the role are stored (HLD §8.1).
+stay in memory; only references, the key, the plan and the role are stored (HLD-050).
 
 The cursor is inclusive, so the last item read comes back on the next run and is
 counted as already known. Errors go up to the caller, whose `session_scope` rolls

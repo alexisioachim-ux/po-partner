@@ -160,7 +160,7 @@ flowchart LR
 
 | Agent | Flow | Input | Output | Does not |
 | --- | --- | --- | --- | --- |
-| analyst | A | up to 40 feedbacks, theme vocabulary, existing feature titles, analysis rules | per-feedback summary, sentiment, urgency, requests with short quotes; themes with trend; merged candidates; highlights | decide; dedup against the database |
+| analyst | A | a batch of feedbacks (the batch size is a setting), never their author or email; theme vocabulary, existing feature titles, product context, analysis rules | per feedback: summary, sentiment, urgency, language, themes, requests with short quotes; across the batch: candidates of kind feature or bug, linked to an existing feature when it is the same thing; highlights | decide; dedup against the database; judge trends (code counts them, §7.6) |
 | prioritizer | A | changed candidates with evidence, locked overrides, judgement rules, product context | RICE inputs with a rationale each, MoSCoW with rationale, risks, dependencies, recommendation, trade-offs | compute scores or ranks; move a locked field |
 | writer | A | one feature with evidence, story standards, optional PO instruction | story, acceptance criteria, complexity with rationale, assumptions, open questions, INVEST, split suggestion | choose which feature gets a story |
 | assistant | B | the PO's question, conversation, judgement rules | streamed answer; tool calls to read data or send a command | produce product data |
@@ -260,7 +260,7 @@ erDiagram
 | `feedback` | one row per source item: source, `source_ref`, link, received_at, status, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
-| `feature` | a candidate or backlog item: title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté) | analyse (merge), prioritise, override |
+| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté) | analyse (merge), prioritise, override |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, complexity, assumptions, questions, the PO instruction | write_story |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
@@ -375,7 +375,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-051 | Table `customer` | §8.2 | BRD-208, BRD-209 |
 | HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207 |
 | HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
-| HLD-054 | Tables `feature`, `feature_feedback` | §8.2 | BRD-105, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118 |
+| HLD-054 | Tables `feature` (of kind feature or bug), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118 |
 | HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124 |
 | HLD-056 | Table `explanation` | §8.2 | BRD-115 |
 | HLD-057 | Table `ai_call` | §8.2 | BRD-150, BRD-309 |

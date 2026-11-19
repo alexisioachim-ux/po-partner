@@ -42,7 +42,7 @@ class Moscow(StrEnum):
 
 
 class ThemeTrend(StrEnum):
-    """Trend of a theme from its counts per week (HLD §7.6)."""
+    """Trend of a theme from its counts per week (HLD-040)."""
 
     NEW = "new"
     RISING = "rising"

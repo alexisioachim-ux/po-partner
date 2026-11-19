@@ -6,7 +6,7 @@ request carries the JSON schema that the SDK's `parse` helper would send, and th
 answer is validated here, after the call: `parse` raises on a truncated or invalid
 answer and loses the token counts of a call that was billed.
 
-The runtime never touches the database (HLD §5.1). The calling service reads the
+The runtime never touches the database (HLD-013). The calling service reads the
 settings first (`load_agent_settings`) and commits before the call; afterwards it
 fills the row's `output` with what it keeps once its guardrails ran, links the
 run, and writes the row. A request declined by Claude's safety classifiers is

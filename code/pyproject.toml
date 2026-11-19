@@ -1,6 +1,6 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 # PO Partner backend. Project root is the repository root so the package is importable
-# as `backend` (ARCHITECTURE §1: `python -m backend.scheduler`, `uvicorn backend.api.main:app`).
+# as `backend` (ARC-001: `python -m backend.scheduler`, `uvicorn backend.api.main:app`).
 # Dependencies are locked in uv.lock; the image installs them with `uv sync --frozen`.
 
 [project]

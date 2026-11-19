@@ -4,7 +4,7 @@
 `SourceItem` is the contract between the sources (Airtable, later Gmail and
 Jira) and the rest of flow A. Customer content and identity (`author`, `email`,
 `text`) are excluded from `repr` and `str`, so a log line or an exception that
-prints an item never shows them (HLD §8.1). Nothing here is ever stored as is:
+prints an item never shows them (HLD-050). Nothing here is ever stored as is:
 ingest keeps the references and a pseudonymous key (M4).
 """
 

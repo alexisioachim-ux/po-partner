@@ -2,11 +2,11 @@
 """JSON logging to stdout, one line per event.
 
 Both processes log the same way and `docker compose logs` is the reader
-(ARCHITECTURE §6). Fixed fields: `time`, `level`, `logger`, `message`; then
+(ARC-015). Fixed fields: `time`, `level`, `logger`, `message`; then
 every field passed with `extra=` (run id, step, counts), then `exception` when
 one is attached.
 
-Rule (HLD §8.1): the logger receives identifiers and counts, never customer
+Rule (HLD-050): the logger receives identifiers and counts, never customer
 text. Every call site is responsible for it. The one guard here is for a library:
 the Claude SDK logs each request it sends, prompt included, at DEBUG, so its
 logger never goes below INFO, even when `LOG_LEVEL` is DEBUG.
