@@ -13,7 +13,6 @@ from backend.agents.prioritizer.agent import (
     PRIORITIZER_RULEBOOKS,
     PROMPT,
     BacklogLine,
-    EvidenceSummary,
     PrioritizerItem,
     Roadmap,
     SprintCapacity,
@@ -29,6 +28,7 @@ from backend.domain.enumerations import (
     FeatureStatus,
     ThemeTrend,
 )
+from backend.domain.evidence import EvidenceSummary
 from backend.domain.scoring import CAPACITY_SETTING, SCALES_SETTING, RiceScales
 from backend.repository.settings import RULEBOOK_PREFIX, load_defaults, read_rulebook
 

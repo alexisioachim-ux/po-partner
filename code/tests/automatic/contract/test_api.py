@@ -14,6 +14,7 @@ import pytest
 from backlog_data import add_feature, item_estimate, prioritizer_answer, rice
 from fastapi.testclient import TestClient
 from recorded_claude import FakeClaude, message, text
+from story_data import criterion, story_content
 
 from backend.api import dependencies
 from backend.api.app import create_app
@@ -410,3 +411,48 @@ def test_feedbacks_filter_by_theme_and_themes_show_their_weeks_and_items(api, ba
     assert len(view["weekly_counts"]) == 4 and view["weekly_counts"][-1] == 2
     assert (view["recent_feedbacks"], view["bug_features"]) == (2, 1)
     assert view["features"][0]["title"] == bug.title
+
+
+# --- the writer's routes (M17) -----------------------------------------------------------
+
+
+def story_answer(**fields):
+    return message([text(json.dumps(story_content(**fields)))])
+
+
+def test_a_story_is_written_regenerated_and_listed_with_its_versions(api, backlog_session):
+    feature = add_feature(backlog_session, "Élément témoin raconté", rice=rice(300, 1, 0.8, 5))
+    client = api(story_answer())
+    first = client.post(f"/features/{feature.id}/stories")
+    assert first.status_code == 200
+    assert (first.json()["outcome"], first.json()["story"]["version"]) == ("ok", 1)
+    assert first.json()["story"]["size"] == "M"
+    assert first.json()["story"]["markdown"].startswith("## Titre témoin")
+    second = client.post(f"/features/{feature.id}/stories", json={"instruction": "Découpe en deux"})
+    assert second.json()["story"]["instruction"] == "Découpe en deux"
+    listed = client.get(f"/features/{feature.id}/stories").json()
+    assert [(story["version"], story["trigger"]) for story in listed] == [
+        (2, "command"),
+        (1, "command"),
+    ]
+    [item] = [item for item in client.get("/features").json() if item["id"] == str(feature.id)]
+    assert item["story_version"] == 2
+    assert backlog_item(client.get("/backlog").json(), feature)["story_version"] == 2
+
+
+def test_a_story_breaking_a_rule_is_an_outcome_not_an_error(api, backlog_session):
+    feature = add_feature(backlog_session, "Élément témoin refusé")
+    response = api(story_answer(acceptance_criteria=[criterion(1)])).post(
+        f"/features/{feature.id}/stories"
+    )
+    assert response.status_code == 200
+    assert (response.json()["outcome"], response.json()["story"]) == ("rules_broken", None)
+    assert response.json()["broken_rules"] == ["criteria_count"]
+
+
+def test_a_story_for_an_unknown_or_discarded_item_is_refused(api, backlog_session):
+    discarded = add_feature(backlog_session, "Élément témoin écarté", status="discarded")
+    client = api(story_answer())
+    assert client.post(f"/features/{uuid4()}/stories").status_code == 404
+    assert client.get(f"/features/{uuid4()}/stories").status_code == 404
+    assert client.post(f"/features/{discarded.id}/stories").status_code == 422

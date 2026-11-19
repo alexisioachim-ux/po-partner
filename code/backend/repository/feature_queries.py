@@ -7,7 +7,6 @@ held only for a short write transaction, never during a Claude call.
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -16,21 +15,9 @@ from sqlmodel import Session, col, select
 
 from backend.domain.backlog_edits import EditableFeature
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
+from backend.domain.evidence import EvidenceRow
 from backend.domain.scoring import BacklogFacts
 from backend.repository.tables import Customer, Feature, FeatureFeedback, Feedback
-
-
-@dataclass(frozen=True)
-class EvidenceRow:
-    """One piece of evidence of a feature, with what the prioritizer counts of it."""
-
-    feature_id: UUID
-    customer_id: UUID
-    segment: str | None
-    tier: str | None
-    urgency: str | None
-    sentiment: str | None
-    quote: str | None
 
 
 def all_features(session: Session) -> list[Feature]:

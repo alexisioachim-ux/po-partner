@@ -30,6 +30,7 @@ from backend.domain.enumerations import (
     Moscow,
     SchedulerRunStatus,
     Source,
+    StoryTrigger,
     ThemeTrend,
 )
 
@@ -137,10 +138,11 @@ class Feature(SQLModel, table=True):
     Written by analyse (M7: kind, title, description, theme, evidence), by the
     starting backlog (M9) and the PO's roadmap items (M15: origin `roadmap`, target),
     by prioritise (M11: `rice`, `score`, `rank`, `moscow`, `risks`, `dependencies`,
-    `prioritization_attempts`; M15: `moscow_by_agent`, rank movement) and by the
-    PO's edits (M11, M15: locks, MoSCoW, status, target). `rice` holds one entry per
-    input (reach, impact, confidence, effort) with `value`, `rationale`, `locked`,
-    and `agent_value` once the PO locked it; its schema is owned by the domain.
+    `prioritization_attempts`; M15: `moscow_by_agent`, rank movement), by
+    write_story (M17: `story_attempts`) and by the PO's edits (M11, M15: locks,
+    MoSCoW, status, target). `rice` holds one entry per input (reach, impact,
+    confidence, effort) with `value`, `rationale`, `locked`, and `agent_value` once
+    the PO locked it; its schema is owned by the domain.
     """
 
     __tablename__ = "feature"
@@ -172,6 +174,7 @@ class Feature(SQLModel, table=True):
     risks: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
     dependencies: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
     prioritization_attempts: int = Field(default=0, description="Estimates that were refused")
+    story_attempts: int = Field(default=0, description="Automatic story drafts that were refused")
     evidence_count: int = 0
     evidence_changed_at: datetime | None = Field(
         default=None, sa_column=timestamp_column(nullable=True)
@@ -237,6 +240,28 @@ class AiCall(SQLModel, table=True):
     outcome: AiCallOutcome = Field(default=AiCallOutcome.OK, sa_column=enum_column())
     error: str | None = Field(default=None, description="Error class and message, never raw text")
     output: dict[str, Any] | None = Field(default=None, sa_column=jsonb_column())
+    created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
+class Story(SQLModel, table=True):
+    """One version of a feature's user story, as the writer wrote it and the guardrails kept it.
+
+    Written by write_story (M17), from the scheduler's draft step or a command. A
+    new version never replaces an older one (BRD-124); `content` is the guarded
+    `StoryDraft`, its shape owned by the writer agent; `ai_call_id` is the call that
+    wrote it, for its cost and latency.
+    """
+
+    __tablename__ = "story"
+    __table_args__ = (UniqueConstraint("feature_id", "version", name="story_version_unique"),)
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    feature_id: UUID = Field(foreign_key="feature.id", index=True)
+    version: int
+    trigger: StoryTrigger = Field(sa_column=enum_column())
+    instruction: str | None = Field(default=None, description="The PO's instruction for it")
+    content: dict[str, Any] = Field(sa_column=jsonb_column(nullable=False))
+    ai_call_id: UUID = Field(foreign_key="ai_call.id")
     created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
 
 

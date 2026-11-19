@@ -28,6 +28,12 @@ def oldest_ingested(
     return list(session.exec(query).all())
 
 
+def has_feedback_waiting(session: Session) -> bool:
+    """True when a feedback of any source still waits for its analysis."""
+    query = select(Feedback.id).where(Feedback.status == FeedbackStatus.INGESTED).limit(1)
+    return session.exec(query).first() is not None
+
+
 def all_themes(session: Session) -> list[Theme]:
     """Every theme, by name."""
     return list(session.exec(select(Theme).order_by(Theme.name)).all())

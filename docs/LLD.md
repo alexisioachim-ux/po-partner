@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.7, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 0.8, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -28,12 +28,12 @@ Version 0.7, 2026-11-19. Scope: modules, functions, schemas, configuration, erro
 | package | `backend/__init__.py` | M1: docstring naming the seven layers |
 | configuration | `backend/config.py` | M1 |
 | logging | `backend/logging_config.py` | M1 |
-| `api` | `backend/api/__main__.py`, `app.py`, `dependencies.py`, `routes_read.py`, `routes_command.py` | M12; M15 the portal's routes |
+| `api` | `backend/api/__main__.py`, `app.py`, `dependencies.py`, `routes_read.py`, `routes_command.py` | M12; M15 the portal's routes; M17 the writer's |
 | `scheduler` | `backend/scheduler/__main__.py`, `loop.py` | M1 plumbing check; M8 loop |
-| `services` | `backend/services/ingest.py`, `analyse.py`, `backlog.py`, `prioritise.py`, `ranking.py`, `override.py` | M4 ingest; M7 analyse; M9 starting backlog; M11 prioritise, ranking, override |
+| `services` | `backend/services/ingest.py`, `analyse.py`, `backlog.py`, `prioritise.py`, `ranking.py`, `override.py`, `write_story.py` | M4 ingest; M7 analyse; M9 starting backlog; M11 prioritise, ranking, override; M17 write story |
 | `agents` | `backend/agents/runtime.py`, `analyst/`, `prioritizer/`, `writer/` | M5 runtime; M6 analyst, M10 prioritizer, M16 writer (`prompt.md`, `schema.py`, `agent.py` each) |
-| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py`, `scoring.py`, `estimate_guardrails.py`, `backlog_edits.py`, `decisions.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds; M15 origins, decision kinds); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends; M10, M11 scoring and the estimate guardrails; M15 the PO's edits and « À décider » |
-| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py`, `scheduler_queries.py`, `feature_queries.py`, `locks.py`, `read_models.py`, `overview_read_model.py`, `backlog_read_model.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries; M8 scheduler queries; M11 feature queries and the advisory locks; M12 read models; M15 the dashboard's and the backlog's read models; queries per module |
+| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py`, `scoring.py`, `estimate_guardrails.py`, `backlog_edits.py`, `decisions.py`, `evidence.py`, `story_rules.py`, `story_guardrails.py`, `story_markdown.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds; M15 origins, decision kinds; M17 story triggers); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends; M10, M11 scoring and the estimate guardrails; M15 the PO's edits and « À décider »; M17 the evidence summary, the story rules and size, the story guardrails and Markdown |
+| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py`, `scheduler_queries.py`, `feature_queries.py`, `locks.py`, `read_models.py`, `overview_read_model.py`, `backlog_read_model.py`, `story_queries.py`, `story_read_model.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries; M8 scheduler queries; M11 feature queries and the advisory locks; M12 read models; M15 the dashboard's and the backlog's read models; M17 the story queries and read model; queries per module |
 | defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; M9: `starting_backlog.json`; M10: `rulebooks/judgement-rules.md`; M16: `rulebooks/story-standards.md`; seeded into `settings` at start, the backlog loaded by the scheduler |
 | `sources` | `backend/sources/source_item.py`, `airtable.py`, `connectors.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector; M12: `connectors_from(config)`, shared by both processes |
 
@@ -116,6 +116,7 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - Override (M11): `InvalidOverrideError` (a `ValueError`) for an unknown input or a value off its scale, `FeatureNotFoundError` (a `LookupError`) for an unknown item; nothing is written.
 - API (M12): `404` for an unknown item, `422` for an invalid override or request body, `409` when the lock of a command is held, `503` from `/health` when the database does not answer. Any other exception is a `500` and the request's unit of work rolls back.
 - Backlog edits (M15): `InvalidEditError` (a `ValueError`, `backend/domain/backlog_edits.py`) for a value off its scale, an unknown input, nothing to give back, a target on an item that is not a roadmap item, or a set naming an item twice; `FeatureNotFoundError` (a `LookupError`, same module) for an unknown item. Raised before any write; the API answers `422` and `404`. A roadmap item whose kind and normalised title exist raises `DuplicateItemError` (`409`).
+- Write story (M17): `FeatureNotFoundError` for an unknown item, `InvalidStoryRequestError` (a `ValueError`) for a discarded one; raised before any call or write, the API answers `404` and `422`. Story rules that do not fit together raise `ValidationError` when read, before any call. What the writer answers never raises: a refusal, a cut answer, an answer outside the schema, an API error or a story the guardrails refuse is an outcome on the `ai_call` row and in the result (§28). An automatic draft counts one attempt on the item for every outcome but `error`; at `stories.max_attempts` the item gets no automatic draft until a story is stored for it; a command counts none.
 - Later modules add their rules here.
 
 ## 12. Schema (`backend/repository/tables.py`, M2)
@@ -128,14 +129,15 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `feedback` | `id`, `customer_id` uuid, `source` varchar (`airtable` `gmail` `jira`), `source_ref` varchar, `link` varchar?, `received_at`, `written_at` timestamptz, `language` varchar?, `status` varchar (`ingested` `analysed` `failed`), `analysis` jsonb?, `analysis_attempts` int, `ingested_at`, `analysed_at`? timestamptz | PK `id`; FK `customer_id`; unique (`source`, `source_ref`) `feedback_source_ref_unique` |
 | `theme` | `id`, `name` varchar, `description` varchar?, `trend` varchar (`new` `rising` `stable` `declining`), `counts_by_week` jsonb, `created_at`, `updated_at` | PK `id`; unique `name` |
 | `feedback_theme` | `feedback_id`, `theme_id` uuid | PK both; FKs |
-| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `origin` varchar (`roadmap` `feedback`), `roadmap_target` varchar?, `roadmap_committed` bool, `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `previous_rank` int?, `rank_changed_at`?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `moscow_locked` bool, `moscow_by_agent` varchar?, `risks` jsonb, `dependencies` jsonb, `prioritization_attempts` int, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
+| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `origin` varchar (`roadmap` `feedback`), `roadmap_target` varchar?, `roadmap_committed` bool, `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `previous_rank` int?, `rank_changed_at`?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `moscow_locked` bool, `moscow_by_agent` varchar?, `risks` jsonb, `dependencies` jsonb, `prioritization_attempts` int, `story_attempts` int, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
 | `feature_feedback` | `feature_id`, `feedback_id` uuid, `quote` varchar?, `created_at` | PK both; FKs |
+| `story` | `id`, `feature_id` uuid, `version` int, `trigger` varchar (`automatic` `command`), `instruction` varchar?, `content` jsonb, `ai_call_id` uuid, `created_at` | PK `id`; FKs `feature_id` (indexed), `ai_call_id`; unique (`feature_id`, `version`) `story_version_unique` |
 | `scheduler_run` | `id`, `started_at`, `finished_at`?, `status` varchar (`running` `ok` `failed`), `counts` jsonb, `errors` jsonb | PK `id` |
 | `ai_call` | `id`, `scheduler_run_id` uuid?, `agent`, `model`, `effort`?, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` int, `cost_usd` numeric(12,6), `latency_ms` int, `outcome` varchar (`ok` `error` `refusal` `invalid_output`), `error` varchar?, `output` jsonb?, `created_at` | PK `id`; FK `scheduler_run_id` |
 | `source_cursor` | `source` varchar, `cursor` varchar?, `updated_at` | PK `source` |
 | `settings` | `key` varchar, `value` jsonb, `version` int, `updated_at` | PK `key` |
 
-`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`, and `agent_value`, the agent's value kept while the PO's is locked (M15); its schema is owned by the domain (M10, M11, M15). `feedback.analysis` is the guarded analysis of the feedback, without its batch ref (§18). `feedback.written_at` is the date the author wrote it when the source carries one, else `received_at`. Loaded rows hold enumeration columns as `str`; code that needs the type converts once (`Source(row.source)`). M7 added `feature.kind`, `feedback.written_at`, `feedback.analysis_attempts`; M8 added `feature.risks`, `feature.dependencies` (lists of strings) and `feature.prioritization_attempts` for M10 and M11; M15 the seven columns of origin, roadmap target, MoSCoW lock and rank movement. Until M14 the volume was recreated only when it held unedited defaults (ARC-110); for M15 the owner agreed to recreate it with live data in it (6 feedbacks re-ingested from Airtable, the backlog re-estimated).
+`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`, and `agent_value`, the agent's value kept while the PO's is locked (M15); its schema is owned by the domain (M10, M11, M15). `feedback.analysis` is the guarded analysis of the feedback, without its batch ref (§18). `feedback.written_at` is the date the author wrote it when the source carries one, else `received_at`. Loaded rows hold enumeration columns as `str`; code that needs the type converts once (`Source(row.source)`). M7 added `feature.kind`, `feedback.written_at`, `feedback.analysis_attempts`; M8 added `feature.risks`, `feature.dependencies` (lists of strings) and `feature.prioritization_attempts` for M10 and M11; M15 the seven columns of origin, roadmap target, MoSCoW lock and rank movement. Until M14 the volume was recreated only when it held unedited defaults (ARC-110); for M15 the owner agreed to recreate it with live data in it (6 feedbacks re-ingested from Airtable, the backlog re-estimated). M17 added `feature.story_attempts` and the table `story`, and the owner agreed to recreate the volume again (TST-117). `story.content` is the guarded `StoryDraft` (§27); its size is never stored, it is derived when read (§28).
 
 ## 13. Settings store (`backend/repository/settings.py`, M2)
 
@@ -172,8 +174,12 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `portal.workspace` | `{"product": "Taskflow", "po_name": "Camille"}`: the names the portal greets | overview (M15) |
 | `agent.writer` | `claude-opus-5-5`, `low` (`medium` measured at 32 s for a first story, over BRD-302; `low` 13 to 17 s, §27), 16 000, `claude-opus-5` | writer (M16) |
 | `stories.criteria_range` | `{"min": 3, "max": 6}`: acceptance criteria per story (BRD-121) | writer (M16), story guardrails (M17) |
-| `stories.size_by_points` | `{"XS": 1, "S": 3, "M": 5, "L": 8, "XL": 21}`: each T-shirt size with the most points it holds, smallest first, on the effort scale | writer (M16), size (M17) |
+| `stories.size_by_points` | `{"XS": 1, "S": 3, "M": 5, "L": 8, "XL": 21}`: each T-shirt size with the most points it holds, on the effort scale; put smallest first when read, since `jsonb` does not keep the order of keys (§28) | writer (M16), size (M17) |
 | `stories.split_sizes` | `["L", "XL"]`: sizes whose story needs a split suggestion (BRD-123) | writer (M16), story guardrails (M17) |
+| `stories.auto_draft` | `true`: the switch of the automatic drafts (BRD-126) | draft step (M17) |
+| `stories.auto_per_run` | 1: the most automatic drafts per scheduler run | draft step (M17) |
+| `stories.max_attempts` | 3: refused automatic drafts before an item gets no more | draft step (M17) |
+| `stories.quotes_per_item` | 3: the quotes the writer is shown | write story (M17) |
 | `rulebook.story-standards` | format, criteria rules, INVEST, what drives points, five reference stories with their points (invented, none from the starting backlog or the dataset), split rules, definition of ready, bug stories; no number a setting holds; French | writer (M16) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
@@ -392,7 +398,7 @@ No transaction is open during the source reads or the Claude call. The `ai_call`
   5. logs `scheduler stopped`.
 
   A stop is honoured between runs.
-- Steps, in order: `ingest.<source>` for each connector, `analyse` (one batch, §18), `prioritise` (one batch, §22). A step takes `(session, run_id)` and returns its result dataclass.
+- Steps, in order: `ingest.<source>` for each connector, `analyse` (one batch, §18), `prioritise` (one batch, §22), `draft_stories` (M17, §28). A step takes `(session, run_id)` and returns its result dataclass.
 - `run_once(open_session, steps)`:
   1. opens the `scheduler_run` row (`start_run`);
   2. runs each step in its own unit of work;
@@ -420,7 +426,7 @@ Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `
 ### Input (`agent.py`)
 
 - `PrioritizerItem` (frozen), built by the prioritise service: `feature_id`, `kind`, `title`, `description`, `status`, `roadmap` (`Roadmap(origin, roadmap_target, roadmap_committed)`, M15), `theme`, `theme_trend`, `evidence`, `locked` (input → the PO's value) and `moscow_locked` (the PO's label, or null).
-- `EvidenceSummary`: `feedbacks`, `customers`, `by_role`, `by_plan`, `by_urgency`, `by_sentiment` (counts, `unknown` for a missing value) and `quotes` (scrubbed, the first `prioritization.quotes_per_item`). No identity reaches the prioritizer.
+- `EvidenceSummary` (`backend/domain/evidence.py` since M17, shared with the writer, §28): `feedbacks`, `customers`, `by_role`, `by_plan`, `by_urgency`, `by_sentiment` (counts, `unknown` for a missing value) and `quotes` (scrubbed, the first `prioritization.quotes_per_item`). No identity reaches the prioritizer.
 - `BacklogLine`: `title`, `kind`, `status`, `roadmap`, `moscow`, `moscow_locked` (bool), `effort`, `score`.
 - `estimate_batch(client, settings, rulebooks, scales, capacity, backlog, items) -> PrioritizerRun(result, feature_ids)`, where `capacity` is `SprintCapacity(points, roadmap_reserved_points)` (M15). It refuses an empty batch before any request and gives the items refs `P01`, `P02`, … in order.
 - System blocks: the prompt, `rulebook.product-context`, `rulebook.judgement-rules` (`PRIORITIZER_RULEBOOKS`), cached on the last.
@@ -518,7 +524,7 @@ FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_c
 | `GET /health` | `HealthView`: `database`, the last run's start, status and age in seconds; `503` when the database does not answer |
 | `GET /feedbacks?status&source&since&theme&limit` | `FeedbackView` list, latest written first: references, segment, tier, summary, sentiment, urgency, requests, themes; a `failed` one has no analysis; `theme` (M15) keeps a theme's feedbacks |
 | `GET /themes` | `ThemeView` list, most discussed first: counts per week, trend, feedbacks, segments; M15: `weekly_counts` over `recent_weeks` (the two trend windows) and their sum, the items not discarded under the theme, how many are bugs, `created_at` |
-| `GET /features` | `FeatureView` list: ranked items, then items not estimated, then discarded ones; each input with value, rationale, lock and the agent's value; MoSCoW, its lock, the agent's label and its rationale; origin and roadmap target; rank, previous rank and time of the move; risks, dependencies, evidence and customers, theme and trend, attempts |
+| `GET /features` | `FeatureView` list: ranked items, then items not estimated, then discarded ones; each input with value, rationale, lock and the agent's value; MoSCoW, its lock, the agent's label and its rationale; origin and roadmap target; rank, previous rank and time of the move; risks, dependencies, evidence and customers, theme and trend, attempts; the latest story version (M17) |
 | `GET /features/{id}` | `FeatureDetail`, "Pourquoi ?" level a (BRD-114): the item, its description, evidence by segment and by plan, each quote with segment, plan, source, link and the customer label (the first 4 characters of the pseudonymous key, M15), the theme's counts per week, the two neighbours in the ranking; `404` |
 | `GET /overview?since` | `OverviewView` (M15, §24) |
 | `GET /backlog?since` | `BacklogView` (M15, §25); moves counted from `since`, else Monday |
@@ -531,6 +537,8 @@ FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_c
 | `POST /features/{id}/status` `{status}` | the item as `FeatureDetail`; `404` |
 | `POST /backlog/edits?since` `[FeatureEdit]` | the set saved together (§22), then the `BacklogView`; `422`, `404` |
 | `POST /features` `BacklogItem` | a roadmap item added (§20), as `FeatureDetail`, `201`; `409` when it exists, `422` for a blank title or target |
+| `GET /features/{id}/stories` | `StoryView` list, latest version first (M17, §28); `404` |
+| `POST /features/{id}/stories` `{instruction?}` | `StoryAnswer` (M17, §28): the outcome, the rules broken, the version stored with its size and Markdown, cost and latency; a refused story is an answer, not an error; `404` unknown, `422` discarded |
 | `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult}, analyse: AnalyseResult}`; `409` when an analysis runs |
 | `POST /commands/prioritise-now` | one prioritise batch: `PrioritiseResult`; `409` when a prioritisation runs |
 
@@ -568,8 +576,8 @@ Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `
 
 ### Input (`agent.py`)
 
-- `StoryRules` (frozen), the PO's numbers, read from the settings by the caller: `points_scale` (`scoring.scales.effort`, as whole numbers), `size_by_points`, `split_sizes`, `criteria_min`, `criteria_max` (§13). No number lives in the prompt or the rulebook (CLAUDE.md rule 3).
-- `WriterItem` (frozen): `kind`, `title`, `description`, `status`, `theme`, `theme_trend`, `rice` (`RiceInput(value, rationale)` per input already estimated), `moscow`, `moscow_rationale`, `risks`, `dependencies`, `evidence` (`EvidenceSummary` of the prioritizer, §21, imported as it is; the counting moves to the domain in M17). No id and no identity reach the writer.
+- `StoryRules` (frozen; in `backend/domain/story_rules.py` since M17, §28, shared with the guardrails), the PO's numbers, read from the settings by the caller: `points_scale` (`scoring.scales.effort`, as whole numbers), `size_by_points`, `split_sizes`, `criteria_min`, `criteria_max` (§13). No number lives in the prompt or the rulebook (CLAUDE.md rule 3).
+- `WriterItem` (frozen): `kind`, `title`, `description`, `status`, `theme`, `theme_trend`, `rice` (`RiceInput(value, rationale)` per input already estimated), `moscow`, `moscow_rationale`, `risks`, `dependencies`, `evidence` (`EvidenceSummary`, in `backend/domain/evidence.py` since M17, shared with the prioritizer, §28). No id and no identity reach the writer.
 - `write_story_draft(client, settings, rulebooks, rules, item, previous_version=None, instruction=None) -> AgentResult[StoryDraft]` calls `call_agent` (LLD-016). One item, so no ref map.
 - System blocks: the prompt, `rulebook.product-context`, `rulebook.story-standards` (`WRITER_RULEBOOKS`, HLD-124), cached on the last.
 - User content: one JSON object, `ensure_ascii=False`: `rules` (`points_scale`, `size_by_points`, `split_sizes`, `criteria` min and max), `item`, `previous_version` (the stored story, or null), `instruction` (the PO's text, or null). The prompt reads quotes as data; the instruction shapes the content, never the format or the rules, and a split it asks for comes back in `split_suggestion` (HLD-121).
@@ -589,6 +597,56 @@ Text fields are French. No closed list and no count: the criteria range, the poi
 
 `agent.writer`, the three `stories.*` keys of the writer and `rulebook.story-standards` (§13). Live, on the first item of the starting backlog without estimate or evidence (TST-062): at effort `medium` the first story took 32.0 s, 2 995 output tokens, 0.088 USD (cache written), its regeneration « Découpe en deux » 18.3 s, 0.060 USD; at effort `low` 17.4 s, 1 816 tokens, 0.039 USD, then 12.8 s, 0.046 USD, with the same shape (6 criteria, 13 points, 4 slices for an XL story, 2 slices on the instruction). Hence `low` by default, the owner's rule for BRD-302.
 
+## 28. Story service (M17)
+
+The write_story service, the domain it checks and renders with, its queries and read model, and its two doors: the scheduler's draft step and the API's routes. One implementation, two triggers (HLD-116).
+
+### Story rules and size (`backend/domain/story_rules.py`)
+
+- `StoryRules` (frozen), moved here from the writer agent (§27) so the agent and the guardrails share it: `points_scale`, `size_by_points`, `split_sizes`, `criteria_min`, `criteria_max`. Checked when read, before any call: sizes with different bounds, put smallest first (a `jsonb` value comes back with its keys sorted by length, which the first deploy found, TST-117); the largest point value has a size; the split sizes are sizes; the minimum not above the maximum.
+- `size_of(points)`: the smallest size whose bound is not below the points (HLD-122); points beyond every size raise `ValueError`.
+- `read_story_rules(session)` (`backend/repository/story_queries.py`): the points scale is `scoring.scales.effort` (§13).
+
+### Evidence (`backend/domain/evidence.py`)
+
+`EvidenceRow`, `EvidenceSummary` (§21) and `summarise_evidence(rows, quotes)`, moved from the prioritizer and the prioritise service so both agents are shown evidence counted one way (CLAUDE.md rule 7). No identity is in a row.
+
+### Guardrails (`backend/domain/story_guardrails.py`)
+
+`guard_story(story, rules) -> GuardedStory(accepted, broken_rules)`, on the answer already typed by the runtime. Every broken rule is named, in this order, and any one refuses the whole story (HLD-123):
+
+| Rule | Holds when |
+| --- | --- |
+| `criteria_count` | the criteria are between `criteria_min` and `criteria_max` (BRD-121) |
+| `blank_criterion` | every Given, When and Then says something |
+| `off_scale` | the points are on the points scale |
+| `blank_rationale` | the points rationale says something (BRD-122) |
+| `blank_invest_note` | every failed INVEST check has a note |
+| `missing_split` | a story whose size is a split size has a split suggestion (BRD-123) |
+
+The checks hold the form, not the quality (BRD-003, TST-303).
+
+### Markdown (`backend/domain/story_markdown.py`)
+
+`story_markdown(story, size)`, in French, ready to paste (BRD-125): the title; « En tant que … je veux … afin de … »; « Critères d'acceptation », numbered, « Étant donné … quand … alors … »; « Complexité », the size, the points and the rationale; « Hypothèses »; « Questions ouvertes »; « INVEST », a checklist with the note of each failed check; « Découpage proposé », numbered. A section with nothing in it has no heading.
+
+### Service (`backend/services/write_story.py`)
+
+- `write_story(session, client, feature_id, instruction=None, trigger=command, scheduler_run_id=None) -> WriteStoryResult`:
+  1. checks the item (§11); reads the writer's view of it (`WriterItem`: the RICE inputs that have a value, with their reasons, MoSCoW, risks, dependencies, theme and trend, the evidence summary with `stories.quotes_per_item` quotes), the story rules, the latest version only when an instruction is given (HLD-036), the agent's settings and rulebooks; commits;
+  2. calls the writer, with no transaction open;
+  3. checks the answer (`guard_story`);
+  4. writes the `ai_call` row with `output` `{feature_id, story, broken_rules}`, the story as answered even when refused, and commits (BRD-309);
+  5. for a story that keeps every rule, takes the feature locks (§22, every writer of features locks them all in id order), stores version `latest + 1`, resets `story_attempts`, commits. An older version is never touched (BRD-124).
+- `WriteStoryResult`: `outcome` (`ok`, `refusal`, `invalid_output`, `error`, or `rules_broken`), `broken_rules`, `story_id` and `version` when stored, `cost_usd`, `latency_ms`.
+- `draft_stories(session, client, scheduler_run_id) -> DraftResult(enabled, waiting, candidates, written, refused, cost_usd)`, the scheduler's step (HLD-033): nothing when `stories.auto_draft` is off; `waiting` when a feedback waits for analysis (`has_feedback_waiting`, `analyse_queries.py`) or an item for its estimate (`features_to_estimate`, §22), so no story is drafted for a Must about to move; else `musts_without_story(session, stories.auto_per_run, stories.max_attempts)`: not discarded, Must, under the attempts, no story, by rank (unranked last), then oldest. Each through `write_story` with trigger `automatic`.
+
+### Queries and read model (`story_queries.py`, `story_read_model.py`)
+
+- `stories_of` (latest first), `latest_story`, `next_story_version`, `latest_story_versions` (the latest version of each item, for `story_version` in `/features`, `/features/{id}` and `/backlog`), `musts_without_story`.
+- `StoryView`: `id`, `feature_id`, `version`, `trigger`, `instruction`, `created_at`, `story`, `size` (derived from the points with the current settings; `null` when they no longer hold them), `markdown` (`?` for that size), and the `cost_usd` and `latency_ms` of its call. `StoryAnswer`: `outcome`, `broken_rules`, `story` (the version stored, else `null`), `cost_usd`, `latency_ms`.
+- Routes (§23): `POST /features/{id}/stories` and `GET /features/{id}/stories`. The command is synchronous, 10 to 20 seconds at effort `low` (BRD-302, §27).
+
 ## Traceability
 
 The register of this document: every section, the HLD and ARC items it builds, and the module that built it. The TEST_BOOK names the tests that verify each item (TEST_BOOK Traceability).
@@ -596,7 +654,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | ID | Item | Built in | Traces to |
 | --- | --- | --- | --- |
 | LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
-| LLD-002 | Backend module layout | M1, M5 to M12, M15 | HLD-013 |
+| LLD-002 | Backend module layout | M1, M5 to M12, M15, M17 | HLD-013 |
 | LLD-003 | Configuration | M1, M3, M4, M5, M8, M12 | ARC-010, ARC-016 |
 | LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
 | LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
@@ -605,26 +663,27 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-008 | Compose services | M0, M1, M8, M12 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
 | LLD-009 | Deploy loop | M0, M1, M8 | ARC-012 |
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
-| LLD-011 | Error handling conventions | M1, M4, M5, M7, M8, M11, M12, M15 | HLD-030, HLD-031, HLD-032, HLD-078, HLD-090 |
-| LLD-012 | Schema | M2, M7, M8, M15 | HLD-051 to HLD-061, HLD-077, HLD-108 |
-| LLD-013 | Settings store | M2, M5, M6, M7, M10, M11, M15 | ARC-011, HLD-060, HLD-075, HLD-080, HLD-082, HLD-084, HLD-110 |
+| LLD-011 | Error handling conventions | M1, M4, M5, M7, M8, M11, M12, M15, M17 | HLD-030, HLD-031, HLD-032, HLD-078, HLD-090 |
+| LLD-012 | Schema | M2, M7, M8, M15, M17 | HLD-051 to HLD-061, HLD-077, HLD-108 |
+| LLD-013 | Settings store | M2, M5, M6, M7, M10, M11, M15, M16, M17 | ARC-011, HLD-060, HLD-075, HLD-080, HLD-082, HLD-084, HLD-110 |
 | LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3, M7 | ARC-005, HLD-010, HLD-030, HLD-106 |
 | LLD-015 | Ingest: customer key, service, queries | M4, M7, M12 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
 | LLD-016 | Agent runtime | M5 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
 | LLD-017 | Analyst agent: input, schema, defaults | M6, M7 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
 | LLD-018 | Analyse: text comparison, scrub, guardrails, merge, trends, service, queries | M7, M15 | HLD-003, HLD-004, HLD-014, HLD-024, HLD-031, HLD-040, HLD-050, HLD-052, HLD-053, HLD-054, HLD-113 |
-| LLD-019 | Scheduler loop: runs, steps, start and stop | M8 | ARC-014, ARC-016, ARC-017, HLD-012, HLD-058, HLD-107 |
+| LLD-019 | Scheduler loop: runs, steps, start and stop | M8, M17 | ARC-014, ARC-016, ARC-017, HLD-012, HLD-058, HLD-107 |
 | LLD-020 | Starting backlog and the PO's roadmap items | M9, M15 | HLD-054, HLD-077 |
-| LLD-021 | Prioritizer agent: input, schema, defaults | M10, M15 | HLD-003, HLD-021, HLD-077, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114 |
+| LLD-021 | Prioritizer agent: input, schema, defaults | M10, M15, M17 | HLD-003, HLD-021, HLD-077, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114 |
 | LLD-022 | Scoring, estimate guardrails, ranking, prioritise, the PO's edits, locks | M11, M15 | HLD-001, HLD-002, HLD-014, HLD-024, HLD-032, HLD-035, HLD-077, HLD-078, HLD-104 |
-| LLD-023 | API: routes, read models, commands | M12, M15 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
+| LLD-023 | API: routes, read models, commands | M12, M15, M17 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
 | LLD-024 | Overview: reference time, figures, highlights, scheduler state, « À décider » | M15 | HLD-070, HLD-075, HLD-079 |
 | LLD-025 | Backlog: edits, the backlog read model and its simulation | M15 | HLD-037, HLD-071, HLD-077, HLD-078 |
 | LLD-026 | Portal: project, client, screens, image, nginx | M15 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
-| LLD-027 | Writer agent: input, schema, defaults | M16 | HLD-003, HLD-022, HLD-083, HLD-102, HLD-103, HLD-111, HLD-114, HLD-121, HLD-122, HLD-124 |
+| LLD-027 | Writer agent: input, schema, defaults | M16, M17 | HLD-003, HLD-022, HLD-083, HLD-102, HLD-103, HLD-111, HLD-114, HLD-121, HLD-122, HLD-124 |
+| LLD-028 | Story service: rules and size, evidence, guardrails, Markdown, service, draft step, queries, read model, routes | M17 | HLD-004, HLD-014, HLD-022, HLD-024, HLD-033, HLD-036, HLD-055, HLD-090, HLD-113, HLD-116, HLD-121, HLD-122, HLD-123 |
 
 ### Gaps
 
-- Not built yet, by the part planned for it. HLD-003 is met for the analyst, the prioritizer and the writer (LLD-017, LLD-021, LLD-027) and waits for the assistant. Writer, M17: the story service, its checks and storage (HLD-022 in part, HLD-033, HLD-036, HLD-055, HLD-116, HLD-122 for the size, HLD-123 for the refusal). Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). Portal, next step: HLD-072 to HLD-076 (User stories, Admin, drawer, Suivi IA panel, Feedbacks; HLD-075 built in part: the refresh and today's cost), HLD-034 (the feedback's link: shown in the dashboard's theme panel, the list comes with Feedbacks), HLD-085, HLD-086, ARC-006, ARC-007, ARC-008, ARC-104.
+- Not built yet, by the part planned for it. HLD-003 is met for the analyst, the prioritizer and the writer (LLD-017, LLD-021, LLD-027) and waits for the assistant. Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). HLD-085 (switches) is built for the automatic drafts as a setting (§13); its admin screen comes with HLD-073. Portal, next step: HLD-072 to HLD-076 (User stories, Admin, drawer, Suivi IA panel, Feedbacks; HLD-075 built in part: the refresh and today's cost), HLD-034 (the feedback's link: shown in the dashboard's theme panel, the list comes with Feedbacks), HLD-085, HLD-086, ARC-006, ARC-007, ARC-008, ARC-104.
 - Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
 - Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.

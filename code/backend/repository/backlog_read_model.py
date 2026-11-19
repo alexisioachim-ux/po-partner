@@ -47,6 +47,7 @@ from backend.repository.read_models import (
     successful_calls,
 )
 from backend.repository.settings import read_scales
+from backend.repository.story_queries import latest_story_versions
 from backend.repository.tables import Feature, Theme
 
 PRIORITIZER = "prioritizer"  # the agent whose calls carry the recommendation
@@ -155,12 +156,13 @@ def _view(
     """The screen from each item's state and position; `movement` gives each item's move."""
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
     counts = evidence_counts(session)
+    stories = latest_story_versions(session)
     items = []
     for feature in features:
         state = states[feature.id]
         position = positions[feature.id]
         moved, newly_ranked = movement(feature)
-        stored = feature_view(feature, themes, counts)
+        stored = feature_view(feature, themes, counts, stories)
         items.append(
             BacklogItemView(
                 **stored.model_dump(exclude=STATE_FIELDS),

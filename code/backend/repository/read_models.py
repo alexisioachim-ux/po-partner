@@ -37,6 +37,7 @@ from backend.domain.trends import (
 )
 from backend.repository.feature_queries import evidence_counts
 from backend.repository.settings import read_setting
+from backend.repository.story_queries import latest_story_versions
 from backend.repository.tables import (
     AiCall,
     Customer,
@@ -149,6 +150,7 @@ class FeatureView(BaseModel):
     theme_trend: str | None
     prioritised_at: datetime | None
     prioritization_attempts: int
+    story_version: int | None  # the latest version of its story, or None (M17)
 
 
 class EvidenceView(BaseModel):
@@ -367,7 +369,8 @@ def list_features(session: Session) -> list[FeatureView]:
     features = session.exec(select(Feature)).all()
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
     counts = evidence_counts(session)
-    views = [feature_view(feature, themes, counts) for feature in features]
+    stories = latest_story_versions(session)
+    views = [feature_view(feature, themes, counts, stories) for feature in features]
     return sorted(views, key=backlog_order)
 
 
@@ -383,7 +386,7 @@ def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
     if feature is None:
         return None
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
-    view = feature_view(feature, themes, evidence_counts(session))
+    view = feature_view(feature, themes, evidence_counts(session), latest_story_versions(session))
     query = (
         select(FeatureFeedback.quote, Customer.key, Customer.segment, Customer.tier, Feedback)
         .join(Feedback, col(Feedback.id) == col(FeatureFeedback.feedback_id))
@@ -589,7 +592,10 @@ def _feedback_view(feedback: Feedback, customer: Customer, themes: list[str]) ->
 
 
 def feature_view(
-    feature: Feature, themes: dict[UUID, Theme], counts: dict[UUID, tuple[int, int]]
+    feature: Feature,
+    themes: dict[UUID, Theme],
+    counts: dict[UUID, tuple[int, int]],
+    story_versions: dict[UUID, int],
 ) -> FeatureView:
     """One backlog item as the backlog shows it."""
     theme = themes.get(feature.theme_id) if feature.theme_id else None
@@ -620,6 +626,7 @@ def feature_view(
         theme_trend=theme.trend if theme else None,
         prioritised_at=feature.prioritised_at,
         prioritization_attempts=feature.prioritization_attempts,
+        story_version=story_versions.get(feature.id),
     )
 
 

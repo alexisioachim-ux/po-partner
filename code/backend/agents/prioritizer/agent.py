@@ -21,24 +21,12 @@ import anthropic
 from backend.agents.prioritizer.schema import PrioritizationReport
 from backend.agents.runtime import AgentResult, AgentSettings, call_agent
 from backend.domain.enumerations import FeatureKind, FeatureOrigin, FeatureStatus, ThemeTrend
+from backend.domain.evidence import EvidenceSummary
 from backend.domain.scoring import RiceScales
 
 PRIORITIZER = "prioritizer"  # the agent's name: its settings are `agent.prioritizer`
 PRIORITIZER_RULEBOOKS = ("product-context", "judgement-rules")  # in system-block order
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
-
-
-@dataclass(frozen=True)
-class EvidenceSummary:
-    """What backs an item, counted; quotes already scrubbed (M7)."""
-
-    feedbacks: int
-    customers: int
-    by_role: dict[str, int]
-    by_plan: dict[str, int]
-    by_urgency: dict[str, int]
-    by_sentiment: dict[str, int]
-    quotes: list[str]
 
 
 @dataclass(frozen=True)

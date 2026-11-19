@@ -56,17 +56,38 @@
     "roadmap_committed": false
   },
   {
-    "kind": "bug",
-    "title": "Pièces jointes de plus de 20 Mo refusées sans message",
-    "description": "Le téléversement d'un fichier de plus de 20 Mo échoue en silence : la barre de progression s'arrête et aucun message n'explique la limite.",
-    "roadmap_target": "Sprint 13",
+    "kind": "feature",
+    "title": "Application iPhone",
+    "description": "Une application native pour iPhone : voir ses tâches du jour, en créer, commenter et recevoir les notifications, sans passer par le navigateur.",
+    "roadmap_target": "T2 2027",
     "roadmap_committed": false
   },
   {
-    "kind": "bug",
-    "title": "Échéances décalées d'un jour selon le fuseau horaire",
-    "description": "Une échéance saisie par un membre d'un autre fuseau horaire s'affiche parfois la veille ou le lendemain pour le reste de l'équipe.",
-    "roadmap_target": "Sprint 12",
-    "roadmap_committed": true
+    "kind": "feature",
+    "title": "Application Android",
+    "description": "La même application native pour les téléphones Android, avec les mêmes fonctions que sur iPhone et les notifications du système.",
+    "roadmap_target": "T3 2027",
+    "roadmap_committed": false
+  },
+  {
+    "kind": "feature",
+    "title": "Application tablette (iPad et Android)",
+    "description": "Une version pensée pour les tablettes : le tableau et le planning en grand, le glisser-déposer au doigt, pour les réunions d'équipe et le terrain.",
+    "roadmap_target": "T3 2027",
+    "roadmap_committed": false
+  },
+  {
+    "kind": "feature",
+    "title": "Applications de bureau (macOS et Windows)",
+    "description": "Taskflow dans sa propre fenêtre, lancé au démarrage, avec les notifications du système et des raccourcis clavier globaux pour créer une tâche.",
+    "roadmap_target": "T4 2027",
+    "roadmap_committed": false
+  },
+  {
+    "kind": "feature",
+    "title": "Hébergement cloud dédié pour Enterprise",
+    "description": "Une instance réservée à un compte Enterprise, avec le choix de la région d'hébergement des données en Europe, pour les clients aux exigences de sécurité fortes.",
+    "roadmap_target": "T4 2027",
+    "roadmap_committed": false
   }
 ]

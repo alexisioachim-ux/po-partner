@@ -25,7 +25,6 @@ item is left out until new evidence arrives. An API error counts nothing.
 """
 
 import logging
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -40,7 +39,6 @@ from backend.agents.prioritizer.agent import (
     PRIORITIZER,
     PRIORITIZER_RULEBOOKS,
     BacklogLine,
-    EvidenceSummary,
     PrioritizerItem,
     PrioritizerRun,
     Roadmap,
@@ -57,6 +55,7 @@ from backend.domain.enumerations import (
     ThemeTrend,
 )
 from backend.domain.estimate_guardrails import GuardedEstimates, guard_estimates
+from backend.domain.evidence import summarise_evidence
 from backend.domain.scoring import (
     CAPACITY_SETTING,
     RICE_INPUTS,
@@ -81,7 +80,6 @@ log = logging.getLogger("backend.services.prioritise")
 BATCH_SIZE_KEY = "prioritization.batch_size"
 MAX_ATTEMPTS_KEY = "prioritization.max_attempts"
 QUOTES_PER_ITEM_KEY = "prioritization.quotes_per_item"
-UNKNOWN = "unknown"  # the count key of a segment, plan, urgency or sentiment not given
 
 
 class PrioritisationSettings(BaseModel):
@@ -213,15 +211,7 @@ def _items(
     for row in rows:
         entries = evidence[row.id]
         theme = themes.get(row.theme_id) if row.theme_id else None
-        summary = EvidenceSummary(
-            feedbacks=len(entries),
-            customers=len({entry.customer_id for entry in entries}),
-            by_role=dict(Counter(entry.segment or UNKNOWN for entry in entries)),
-            by_plan=dict(Counter(entry.tier or UNKNOWN for entry in entries)),
-            by_urgency=dict(Counter(entry.urgency or UNKNOWN for entry in entries)),
-            by_sentiment=dict(Counter(entry.sentiment or UNKNOWN for entry in entries)),
-            quotes=[entry.quote for entry in entries if entry.quote][:quotes_per_item],
-        )
+        summary = summarise_evidence(entries, quotes_per_item)
         items.append(
             PrioritizerItem(
                 feature_id=row.id,

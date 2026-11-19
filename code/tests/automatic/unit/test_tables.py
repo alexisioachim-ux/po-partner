@@ -15,7 +15,7 @@ SINGULAR_EXCEPTIONS = {"settings"}  # the configuration store, owner's decision 
 
 def test_table_names_are_singular_snake_case():
     names = set(SQLModel.metadata.tables)
-    assert len(names) == 10
+    assert len(names) == 11  # M17: story
     for name in names:
         assert IDENTIFIER.fullmatch(name), name
         assert name in SINGULAR_EXCEPTIONS or not name.endswith("s"), name

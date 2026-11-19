@@ -18,7 +18,12 @@ from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
 from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
 from backend.domain.enumerations import FeedbackStatus, Source
-from backend.repository import backlog_read_model, overview_read_model, read_models
+from backend.repository import (
+    backlog_read_model,
+    overview_read_model,
+    read_models,
+    story_read_model,
+)
 from backend.repository.backlog_read_model import BacklogView
 from backend.repository.overview_read_model import OverviewView
 from backend.repository.read_models import (
@@ -32,6 +37,7 @@ from backend.repository.read_models import (
     SummaryView,
     ThemeView,
 )
+from backend.repository.story_read_model import StoryView
 
 router = APIRouter()
 SessionDependency = Annotated[Session, Depends(dependencies.session)]
@@ -81,6 +87,15 @@ def feature(feature_id: UUID, request_session: SessionDependency):
     if detail is None:
         raise HTTPException(status_code=404, detail="no such feature")
     return detail
+
+
+@router.get("/features/{feature_id}/stories", response_model=list[StoryView])
+def feature_stories(feature_id: UUID, request_session: SessionDependency):
+    """Every version of the item's story, latest first, each with its size and Markdown (M17)."""
+    stories = story_read_model.feature_stories(request_session, feature_id)
+    if stories is None:
+        raise HTTPException(status_code=404, detail="no such feature")
+    return stories
 
 
 @router.get("/overview", response_model=OverviewView)

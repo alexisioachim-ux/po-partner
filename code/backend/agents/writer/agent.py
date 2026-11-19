@@ -16,25 +16,15 @@ from pathlib import Path
 
 import anthropic
 
-from backend.agents.prioritizer.agent import EvidenceSummary
 from backend.agents.runtime import AgentResult, AgentSettings, call_agent
 from backend.agents.writer.schema import StoryDraft
 from backend.domain.enumerations import FeatureKind, FeatureStatus, ThemeTrend
+from backend.domain.evidence import EvidenceSummary
+from backend.domain.story_rules import StoryRules
 
 WRITER = "writer"  # the agent's name: its settings are `agent.writer`
 WRITER_RULEBOOKS = ("product-context", "story-standards")  # in system-block order
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
-
-
-@dataclass(frozen=True)
-class StoryRules:
-    """The PO's numbers for stories, from the settings, so none lives in a prompt."""
-
-    points_scale: list[int]  # the effort scale, in story points
-    size_by_points: dict[str, int]  # T-shirt size → the most points it holds, smallest first
-    split_sizes: list[str]  # the sizes whose stories come with a split suggestion
-    criteria_min: int
-    criteria_max: int
 
 
 @dataclass(frozen=True)

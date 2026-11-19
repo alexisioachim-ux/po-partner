@@ -61,10 +61,14 @@ def analyse_session(ingest_session):
 
 @pytest.fixture
 def backlog_session(analyse_session):
-    """As `analyse_session`, and the product's own features set aside from estimation.
+    """As `analyse_session`, and the product's own features set aside from estimation and drafting.
 
     They stay in the backlog and in the ranking; tests compare their own items' ranks.
     """
-    analyse_session.execute(update(Feature).values(prioritization_attempts=SET_ASIDE_ATTEMPTS))
+    analyse_session.execute(
+        update(Feature).values(
+            prioritization_attempts=SET_ASIDE_ATTEMPTS, story_attempts=SET_ASIDE_ATTEMPTS
+        )
+    )
     analyse_session.commit()
     return analyse_session

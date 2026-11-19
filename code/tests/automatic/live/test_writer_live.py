@@ -11,19 +11,13 @@ quality (that is the owner's rubric, BRD-003). Stores nothing. Prints counts,
 latency and cost, never content.
 """
 
-from backend.agents.prioritizer.agent import EvidenceSummary
 from backend.agents.runtime import create_claude_client, load_agent_settings
-from backend.agents.writer.agent import (
-    WRITER,
-    WRITER_RULEBOOKS,
-    StoryRules,
-    WriterItem,
-    write_story_draft,
-)
+from backend.agents.writer.agent import WRITER, WRITER_RULEBOOKS, WriterItem, write_story_draft
 from backend.config import load_config
 from backend.domain.enumerations import AiCallOutcome, FeatureStatus
-from backend.domain.scoring import SCALES_SETTING, RiceScales
-from backend.repository.settings import read_rulebook, read_setting
+from backend.domain.evidence import EvidenceSummary
+from backend.repository.settings import read_rulebook
+from backend.repository.story_queries import read_story_rules
 from backend.services.backlog import read_starting_backlog
 
 NO_EVIDENCE = EvidenceSummary(0, 0, {}, {}, {}, {}, [])
@@ -44,15 +38,7 @@ def describe(label, result) -> str:
 
 
 def test_a_story_is_written_then_split_in_two_on_instruction(session):
-    scales = RiceScales.model_validate(read_setting(session, SCALES_SETTING))
-    criteria = read_setting(session, "stories.criteria_range")
-    rules = StoryRules(
-        points_scale=[int(value) for value in scales.effort],
-        size_by_points=read_setting(session, "stories.size_by_points"),
-        split_sizes=read_setting(session, "stories.split_sizes"),
-        criteria_min=criteria["min"],
-        criteria_max=criteria["max"],
-    )
+    rules = read_story_rules(session)
     backlog_item = read_starting_backlog()[0]
     item = WriterItem(
         kind=backlog_item.kind,

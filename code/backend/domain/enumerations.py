@@ -102,3 +102,10 @@ class SchedulerRunStatus(StrEnum):
     RUNNING = "running"
     OK = "ok"
     FAILED = "failed"
+
+
+class StoryTrigger(StrEnum):
+    """What asked for a story version: the scheduler's draft step or the PO (screen or chat)."""
+
+    AUTOMATIC = "automatic"
+    COMMAND = "command"

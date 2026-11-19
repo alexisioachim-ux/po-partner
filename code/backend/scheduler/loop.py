@@ -3,8 +3,8 @@
 
 Each run opens its `scheduler_run` row, then runs its steps, each in its own unit
 of work: ingest from each source, then analyse one batch, then prioritise one
-batch (M11). At start, before the
-first run, it closes the runs a kill left open and puts the starting backlog in
+batch (M11), then draft the stories of Must items without one when the switch is
+on (M17). At start, before the first run, it closes the runs a kill left open and puts the starting backlog in
 place (M9). A failing step is
 recorded in the run's `errors` (its class and message, never content) and the
 next steps still run: an Airtable outage does not stop the analysis of what was
@@ -36,6 +36,7 @@ from backend.services.analyse import analyse_pending
 from backend.services.backlog import load_starting_backlog, read_starting_backlog
 from backend.services.ingest import ingest_source
 from backend.services.prioritise import prioritise_pending
+from backend.services.write_story import draft_stories
 from backend.sources.airtable import AirtableSource
 from backend.sources.connectors import connectors_from
 
@@ -92,6 +93,7 @@ def build_steps(config: Config) -> list[tuple[str, Step]]:
     steps.append(
         ("prioritise", lambda session, run_id: prioritise_pending(session, client, run_id))
     )
+    steps.append(("draft_stories", lambda session, run_id: draft_stories(session, client, run_id)))
     return steps
 
 

@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.8, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 0.9, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -10,7 +10,7 @@ PO Partner reads three feedback channels (email, support tickets, in-app comment
 
 ## 2. Design principles
 
-The business rules the design honours are BRD §7 (BRD-201 to BRD-209). The principles below are how the design honours them.
+The business rules the design honours are BRD §7 (BRD-201 to BRD-210). The principles below are how the design honours them.
 
 1. PO edits are locks: an edited field is a constraint every later agent call receives and no code path overwrites (BRD-201).
 2. LLM for judgment, code for arithmetic. Claude estimates and explains; code merges, scores, ranks, checks capacity (BRD-204).
@@ -181,7 +181,7 @@ Léa, PM at an agency on the Pro plan, writes to support@ asking for a Gantt vie
 | 4 | Analyst | agents | one structured call: summary, two requests (Gantt = feature, slow board = bug), themes, candidates | nothing yet |
 | 5 | Guardrails and merge | domain | coverage and enum checks; quotes scrubbed; "Vue Gantt" matched to an existing feature, evidence +1; the bug joins its cluster | `feedback.analysis`, `theme` counts and trend, `feature` evidence; `ai_call` row |
 | 6 | Prioritise | services, if anything changed | prioritizer re-estimates only the features never estimated or whose evidence changed, up to 10 per run, locked overrides respected; every value needs its reason or the item waits for the next run; score, rank, capacity recomputed in code for all | `feature` RICE, score, rank, MoSCoW, risks, dependencies; `ai_call` row with the recommendation and trade-offs |
-| 7 | Automatic story | services, if the switch is on | "Vue Gantt" is Must without a current story → writer | `story` v1; `ai_call` row |
+| 7 | Automatic story | services, if the switch is on and nothing waits for analysis or estimation | "Vue Gantt" is Must without a story → writer, one item per run in rank order; the story checked in code, refused whole if it breaks a rule (HLD-123) and drafted again at a later run, a few times at most | `story` v1; `ai_call` row with the story and the rules it broke |
 | 8 | Portal | api | Tableau de bord counts it as new and shows its theme; the theme's feedbacks show the summary with a link to Gmail; Backlog shows the new rank and its move | nothing |
 
 Mailbox to analysed: about 90 seconds. Cost for this mail: a few cents. The scheduler interval, the batch size and the portal refresh are settings; the numbers in this document are their defaults.
@@ -281,7 +281,7 @@ erDiagram
 | `feedback_theme` | which feedbacks carry which themes | analyse |
 | `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`) with the roadmap target and whether it is committed, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence; so does a roadmap item the PO adds | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
-| `story` | one row per version of a feature's story: narrative, criteria, complexity, assumptions, questions, the PO instruction | write_story |
+| `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it. The size is derived from the points when read (HLD-122) | write_story |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
 | `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it | every service, assistant |
 | `scheduler_run` | one row per scheduler run: start, duration, counts per step, errors | scheduler |
@@ -422,7 +422,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-074 | Assistant drawer on every screen | §9 | BRD-130, BRD-308 |
 | HLD-075 | Refresh from stored data; cost and latency panel | §9 | BRD-150, BRD-303, BRD-306 |
 | HLD-076 | Screen Feedbacks | §9 | BRD-102, BRD-103, BRD-108, BRD-109 |
-| HLD-077 | Roadmap in the backlog: origin and target, reserved share, plan-or-feedback trade-offs with changes, settled by the PO's locks | §7.7 | BRD-162, BRD-163, BRD-164, BRD-206 |
+| HLD-077 | Roadmap in the backlog: origin and target, reserved share, plan-or-feedback trade-offs with changes, settled by the PO's locks | §7.7 | BRD-162, BRD-163, BRD-164, BRD-206, BRD-210 |
 | HLD-078 | Staged edits: a simulation read and one save command on the same edit code; the agent's values kept | §7.2 | BRD-117, BRD-165, BRD-166, BRD-201, BRD-302 |
 | HLD-079 | What changed since the last visit and « À décider », from stored facts | §7.8 | BRD-160, BRD-161 |
 | HLD-080 | Rulebook product-context | §10 | BRD-113, BRD-140, BRD-206 |

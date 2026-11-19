@@ -22,6 +22,7 @@ EXPECTED_TABLES = {
     "scheduler_run",
     "source_cursor",
     "settings",
+    "story",
 }
 
 

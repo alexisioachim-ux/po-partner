@@ -5,8 +5,11 @@ The PO's edits are instant: a staged set saved together (M15), or one override o
 status, answered with the backlog or the item as it now stands. A roadmap item
 is added the same way, estimated by the next prioritisation. "Analyse now" and
 "prioritise now" run one batch synchronously (about 20 seconds with a Claude
-call) and answer with its counts; `409` when the same work is already running or
-the item exists, `404` for an unknown item, `422` for a refused edit.
+call) and answer with its counts. « Rédiger la story » writes the next version of
+an item's story, with the PO's instruction, in 10 to 20 seconds (M17); a story the
+writer could not give or the rules refused is an outcome, not an error. `409` when
+the same work is already running or the item exists, `404` for an unknown item,
+`422` for a refused edit or a discarded item.
 """
 
 from dataclasses import asdict
@@ -22,14 +25,16 @@ from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
 from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
 from backend.domain.enumerations import FeatureStatus
-from backend.repository import backlog_read_model, read_models
+from backend.repository import backlog_read_model, read_models, story_read_model
 from backend.repository.backlog_read_model import BacklogView
 from backend.repository.read_models import FeatureDetail
+from backend.repository.story_read_model import StoryAnswer
 from backend.services.analyse import analyse_pending
 from backend.services.backlog import BacklogItem, DuplicateItemError, add_roadmap_item
 from backend.services.ingest import ingest_source
 from backend.services.override import override_input, save_backlog_edits, set_status
 from backend.services.prioritise import prioritise_pending
+from backend.services.write_story import InvalidStoryRequestError, write_story
 
 router = APIRouter()
 SessionDependency = Annotated[Session, Depends(dependencies.session)]
@@ -41,6 +46,12 @@ class OverrideRequest(BaseModel):
 
     input: str
     value: float
+
+
+class StoryRequest(BaseModel):
+    """The PO's instruction for the new version (« découpe en deux »), or none."""
+
+    instruction: str | None = None
 
 
 class StatusRequest(BaseModel):
@@ -119,3 +130,30 @@ def prioritise_now(request_session: SessionDependency, process: ResourcesDepende
     if result.busy:
         raise HTTPException(status_code=409, detail="a prioritisation is already running")
     return asdict(result)
+
+
+@router.post("/features/{feature_id}/stories", response_model=StoryAnswer)
+def write_story_now(
+    feature_id: UUID,
+    request_session: SessionDependency,
+    process: ResourcesDependency,
+    body: StoryRequest | None = None,
+):
+    """Write the next version of the item's story; the answer carries the call's cost and time."""
+    instruction = body.instruction if body else None
+    try:
+        result = write_story(request_session, process.claude, feature_id, instruction)
+    except FeatureNotFoundError as error:
+        raise HTTPException(status_code=404, detail="no such feature") from error
+    except InvalidStoryRequestError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    story = (
+        story_read_model.story_view(request_session, result.story_id) if result.story_id else None
+    )
+    return StoryAnswer(
+        outcome=result.outcome,
+        broken_rules=result.broken_rules,
+        story=story,
+        cost_usd=result.cost_usd,
+        latency_ms=result.latency_ms,
+    )
