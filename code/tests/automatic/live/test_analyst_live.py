@@ -6,7 +6,7 @@
 The records are read in memory and sent through the analyst with the seeded
 settings and rulebooks, an empty vocabulary and no existing feature: the state of
 a fresh product. Checks the report's shape, not its judgement (that is the
-evaluation set, M9). Stores nothing. Prints counts, usage and cost, never content.
+evaluation set, M13). Stores nothing. Prints counts, usage and cost, never content.
 """
 
 from uuid import uuid4
@@ -34,7 +34,7 @@ def test_the_real_records_are_analysed_once_each_with_verbatim_quotes(session):
         AnalystItem(
             feedback_id=uuid4(),
             channel=record.source,
-            received_at=record.received_at,
+            written_at=record.written_at or record.received_at,
             plan=record.plan,
             role=record.role,
             area=record.area,
@@ -74,7 +74,9 @@ def test_the_real_records_are_analysed_once_each_with_verbatim_quotes(session):
         for request in analysis.requests:
             assert comparable(request.quote) in text_of[analysis.ref], f"{analysis.ref} quote"
     for candidate in report.candidates:
-        assert set(candidate.refs) <= set(run.feedback_ids)
+        assert {entry.ref for entry in candidate.evidence} <= set(run.feedback_ids)
+        for entry in candidate.evidence:
+            assert comparable(entry.quote) in text_of[entry.ref], f"{candidate.title} evidence"
         assert candidate.same_as_existing is None  # there is no existing feature
     used = {name for analysis in report.analyses for name in analysis.themes}
     used |= {candidate.theme for candidate in report.candidates}

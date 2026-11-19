@@ -55,6 +55,14 @@ FIELDS = [
     {"name": "nps_score", "type": "number", "options": {"precision": 0}, "description": "0 to 10"},
     {"name": "comment", "type": "multilineText", "description": "The feedback itself, free text."},
     {"name": "created_time", "type": "createdTime"},
+    {
+        "name": "written_on",
+        "type": "date",
+        "options": {"dateFormat": {"name": "iso", "format": "YYYY-MM-DD"}},
+        "description": "Optional, not on the form. The date the customer wrote the feedback "
+        "when it was written before reaching this table (the demo dataset); empty on a "
+        "form submission, whose arrival time applies.",
+    },
 ]
 
 SAMPLE_RECORDS = [

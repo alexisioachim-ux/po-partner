@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.4, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 0.5, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -177,7 +177,7 @@ Léa, PM at an agency on the Pro plan, writes to support@ asking for a Gantt vie
 | --- | --- | --- | --- | --- |
 | 1 | Mail lands | Gmail | stays there | nothing |
 | 2 | Scheduler run | scheduler, every 60 s | `ingest` polls Gmail from its cursor, reads the mail in memory | `feedback` reference: source, source_ref, received_at, pseudonymous customer key, segment; cursor advanced |
-| 3 | Batch | services | groups new feedbacks, up to 40; re-reads text in memory; loads vocabulary and feature titles | nothing |
+| 3 | Batch | services | takes the oldest new feedbacks by the date they were written, up to 30; re-reads text in memory; loads vocabulary and feature titles | nothing |
 | 4 | Analyst | agents | one structured call: summary, two requests (Gantt = feature, slow board = bug), themes, candidates | nothing yet |
 | 5 | Guardrails and merge | domain | coverage and enum checks; quotes scrubbed; "Vue Gantt" matched to an existing feature, evidence +1; the bug joins its cluster | `feedback.analysis`, `theme` counts and trend, `feature` evidence; `ai_call` row |
 | 6 | Prioritise | services, if anything changed | prioritizer re-estimates only the features whose evidence changed, locked overrides respected; score, rank, capacity recomputed in code for all | `feature` RICE, score, rank, MoSCoW; `ai_call` row |
@@ -185,6 +185,8 @@ Léa, PM at an agency on the Pro plan, writes to support@ asking for a Gantt vie
 | 8 | Portal | api | Inbox shows the summary with a link to Gmail; Backlog shows the new rank | nothing |
 
 Mailbox to analysed: about 90 seconds. Cost for this mail: a few cents. The scheduler interval, the batch size and the portal refresh are settings; the numbers in this document are their defaults.
+
+When an analysis fails: the `ai_call` row is written first and kept whatever follows. An unreachable API counts nothing, and the next run retries. A feedback left out of the answer, or every feedback of an answer refused, cut or outside the schema, counts one failed attempt. A feedback that failed once is retried alone, so it cannot hold back the others. At the third failed attempt it is `failed`, shown in the inbox as not analysed with its link. A record gone from its source is `failed` at once (BRD-306).
 
 Stability: estimates of a feature are re-run only when its evidence changes, so the ranking moves only where new evidence arrived. The backlog does not jiggle on every mail.
 
@@ -207,7 +209,16 @@ PO edits effort on a feature → `api` command `override` → service locks the 
 
 ### 7.6 Themes and trends
 
-A theme is a recurring topic in the customers' words, independent of what we build. The analyst reuses the vocabulary before inventing; counts per week give the trend (new, rising, stable, declining). Several candidates may sit under one theme.
+A theme is a recurring topic in the customers' words, independent of what we build. The analyst reuses the vocabulary before inventing; code matches names exactly once accents, case and spacing are set aside. Several candidates may sit under one theme.
+
+Code, not the analyst, gives the trend, from counts per ISO week of the date each feedback was written, not the day it reached the channel (BRD-404). Counted back from the day of the run, the window is the last two weeks and the previous window the two before:
+
+- **new:** the theme's first feedback falls in the window;
+- **rising:** the window holds at least two more feedbacks than the previous one;
+- **declining:** it holds at least two fewer;
+- **stable:** otherwise.
+
+A difference rather than a ratio, which over-reacts at the counts of a young product. Both numbers are settings. Counts and trends are recomputed for every theme at each analysis that stores something.
 
 ## 8. Data
 
@@ -217,7 +228,7 @@ A theme is a recurring topic in the customers' words, independent of what we bui
 | --- | --- |
 | raw text, subject, attachments, full thread | source, source_ref, link to open the item |
 | sender identity, email address | pseudonymous customer key, segment, company tier |
-| | received_at, channel, language |
+| | the date it was written, received_at, channel, language |
 | | derived: summary, sentiment, urgency, themes, requests, candidates, RICE, stories, explanations, runs |
 
 Short quotes are kept as evidence, scrubbed of names, emails and companies. `ai_call` rows hold output and usage, never the prompt. Re-processing re-fetches by reference.
@@ -257,7 +268,7 @@ erDiagram
 | Table | What it holds | Written by |
 | --- | --- | --- |
 | `customer` | one row per pseudonymous customer key (keyed hash of the sender; an anonymous submission is its own customer), with segment (the role given in the source) and plan tier; no identity | ingest |
-| `feedback` | one row per source item: source, `source_ref`, link, received_at, status, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
+| `feedback` | one row per source item: source, `source_ref`, link, the date its author wrote it (the arrival time when the source has none) and received_at, status (`ingested`, `analysed`, `failed`), failed attempts, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
 | `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté) | analyse (merge), prioritise, override |
@@ -361,7 +372,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-023 | Assistant agent, read and command tools | §6 | BRD-130, BRD-131, BRD-132 |
 | HLD-024 | Merge, guardrails and scoring in code | §5.1, §6 | BRD-105, BRD-112, BRD-113, BRD-204 |
 | HLD-030 | Ingest from each source from its cursor | §7.1 steps 1–2 | BRD-101, BRD-207, BRD-208, BRD-209 |
-| HLD-031 | Batch analysis: re-read in memory, analyst, guardrails, merge | §7.1 steps 3–5 | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-301 |
+| HLD-031 | Batch analysis: re-read in memory, analyst, guardrails, merge; a failed analysis retried, a problem feedback alone | §7.1 steps 3–5, "When an analysis fails" | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-207, BRD-301, BRD-306 |
 | HLD-032 | Re-prioritise only the features whose evidence changed | §7.1 step 6, "Stability" | BRD-119, BRD-205 |
 | HLD-033 | Automatic story for a Must without one | §7.1 step 7 | BRD-126 |
 | HLD-034 | A feedback shown with its link to the source | §7.1 step 8 | BRD-108 |
@@ -370,10 +381,10 @@ The register of this document: every design item and decision, where it is descr
 | HLD-037 | "Pourquoi ?" level a, from stored rationales | §7.4 | BRD-114, BRD-202 |
 | HLD-038 | "Pourquoi ?" level b, by the assistant, stored, never re-scores | §7.4 | BRD-115 |
 | HLD-039 | A question or a command in the chat | §7.5 | BRD-130, BRD-131 |
-| HLD-040 | Themes and trends by week | §7.6 | BRD-104 |
+| HLD-040 | Themes and trends by week of the date written | §7.6 | BRD-104, BRD-404 |
 | HLD-050 | What we keep, what stays at the source | §8.1 | BRD-108, BRD-207, BRD-304, BRD-402 |
 | HLD-051 | Table `customer` | §8.2 | BRD-208, BRD-209 |
-| HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207 |
+| HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207, BRD-306, BRD-404 |
 | HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
 | HLD-054 | Tables `feature` (of kind feature or bug), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118 |
 | HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124 |
@@ -426,6 +437,6 @@ The register of this document: every design item and decision, where it is descr
 
 ### Gaps
 
-- Not designed yet: BRD-109 (inbox filters), BRD-127 (story edited in place), BRD-128 (drift flag), BRD-404 (dataset size and dates, BRD-701, BRD-702); in part: BRD-132 (the sprint proposal itself), BRD-306 (retry of a failed analysis).
+- Not designed yet: BRD-109 (inbox filters), BRD-127 (story edited in place), BRD-128 (drift flag); in part: BRD-132 (the sprint proposal itself), BRD-404 (the starting backlog, designed with M9; the original dates are HLD-040 and HLD-052).
 - Infrastructure only: BRD-305 (ARCHITECTURE Traceability).
 - Verified, not designed: BRD-406 (TEST_BOOK).

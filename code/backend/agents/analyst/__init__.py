@@ -4,5 +4,5 @@
 Files, not a framework (HLD-102): `prompt.md` (the instructions), `schema.py` (the
 answer it must return) and `agent.py` (one call through the shared runtime). It
 never decides, never checks its answer against the database and never writes:
-guardrails, merge and storage belong to the analyse service (M7).
+guardrails, merge and storage belong to the analyse service (`backend/services/analyse.py`).
 """

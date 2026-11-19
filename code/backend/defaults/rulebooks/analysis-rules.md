@@ -30,3 +30,7 @@ Deux demandes forment le même candidat quand elles expriment le même besoin, m
 ## Citations
 
 Courtes et mot pour mot : un extrait du retour qui montre la demande, sans le reformuler.
+
+## Tendances
+
+La tendance d'un thème n'est pas à juger : elle est calculée à partir de la date à laquelle chaque retour a été écrit, compté par semaine. Un thème est **nouveau** si son premier retour tombe dans la période récente, **en hausse** si la période récente compte nettement plus de retours que la précédente, **en baisse** si elle en compte nettement moins, **stable** sinon. La durée de la période et l'écart qui compte sont des réglages.

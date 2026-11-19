@@ -15,7 +15,7 @@ Rate limit: 5 requests per second per base. A 429, like any other error, raises
 `SourceError`; the next scheduler run is the retry.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -37,6 +37,7 @@ FIELD_AREA = "area"
 FIELD_NPS = "nps_score"
 FIELD_TEXT = "comment"
 FIELD_CREATED = "created_time"
+FIELD_WRITTEN_ON = "written_on"  # optional date, filled by the demo dataset, not on the form
 
 
 class AirtableSource:
@@ -107,6 +108,7 @@ class AirtableSource:
             source=self.source,
             source_ref=record["id"],
             received_at=datetime.fromisoformat(record["createdTime"]),
+            written_at=_written_at(fields.get(FIELD_WRITTEN_ON)),
             link=f"{self._link_prefix}/{record['id']}",
             plan=fields.get(FIELD_PLAN),
             role=fields.get(FIELD_ROLE),
@@ -116,6 +118,14 @@ class AirtableSource:
             email=fields.get(FIELD_EMAIL),
             text=fields.get(FIELD_TEXT, ""),
         )
+
+
+def _written_at(value: str | None) -> datetime | None:
+    """The `written_on` date (`2026-10-05`) as midnight UTC that day; a date with a time keeps it."""
+    if not value:
+        return None
+    written = datetime.fromisoformat(value)
+    return written if written.tzinfo else written.replace(tzinfo=UTC)
 
 
 def _formula_safe(value: str) -> str:

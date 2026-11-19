@@ -23,6 +23,7 @@ from sqlmodel import Field, SQLModel
 
 from backend.domain.enumerations import (
     AiCallOutcome,
+    FeatureKind,
     FeatureStatus,
     FeedbackStatus,
     Moscow,
@@ -76,9 +77,11 @@ class Customer(SQLModel, table=True):
 class Feedback(SQLModel, table=True):
     """One row per source item: references and derived data, never the text.
 
-    Written by ingest (M4: reference, customer, status `ingested`) and by analyse
-    (M7: `analysis`, `language`, status `analysed`). `(source, source_ref)` is
-    unique, which makes ingest idempotent.
+    Written by ingest (M4: reference, customer, dates, status `ingested`) and by
+    analyse (M7: `analysis`, `language`, `analysis_attempts`, status `analysed` or
+    `failed`). `(source, source_ref)` is unique, which makes ingest idempotent.
+    `written_at` is when the author wrote it, when the source carries that date,
+    else the arrival time; trends count by it (BRD-404). `received_at` stays the arrival.
     """
 
     __tablename__ = "feedback"
@@ -90,9 +93,11 @@ class Feedback(SQLModel, table=True):
     source_ref: str = Field(description="The item's id in its source")
     link: str | None = Field(default=None, description="URL to open the item in its source")
     received_at: datetime = Field(sa_column=timestamp_column())
+    written_at: datetime = Field(sa_column=timestamp_column())
     language: str | None = Field(default=None, description="Set by the analyst")
     status: FeedbackStatus = Field(default=FeedbackStatus.INGESTED, sa_column=enum_column())
     analysis: dict[str, Any] | None = Field(default=None, sa_column=jsonb_column())
+    analysis_attempts: int = Field(default=0, description="Analyses that left it unanalysed")
     ingested_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
     analysed_at: datetime | None = Field(default=None, sa_column=timestamp_column(nullable=True))
 
@@ -126,18 +131,20 @@ class FeedbackTheme(SQLModel, table=True):
 
 
 class Feature(SQLModel, table=True):
-    """A candidate or backlog item with its evidence, estimates and rank.
+    """A candidate or backlog item, of kind feature or bug, with its evidence, estimates and rank.
 
-    Written by analyse (M7: title, description, theme, evidence), by prioritise
-    (Part 2: `rice`, `score`, `rank`, `moscow`) and by override (Part 2: locks).
-    `rice` holds one entry per input (reach, impact, confidence, effort) with
-    `value`, `rationale` and `locked`; its schema is owned by the domain.
+    Written by analyse (M7: kind, title, description, theme, evidence), by the
+    starting backlog (M9), by prioritise (M11: `rice`, `score`, `rank`, `moscow`)
+    and by override (M12: locks). `rice` holds one entry per input (reach, impact,
+    confidence, effort) with `value`, `rationale` and `locked`; its schema is owned
+    by the domain.
     """
 
     __tablename__ = "feature"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     theme_id: UUID | None = Field(default=None, foreign_key="theme.id", index=True)
+    kind: FeatureKind = Field(default=FeatureKind.FEATURE, sa_column=enum_column())
     title: str
     description: str | None = None
     status: FeatureStatus = Field(default=FeatureStatus.CANDIDATE, sa_column=enum_column())

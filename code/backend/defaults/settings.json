@@ -1,5 +1,16 @@
 {
   "analysis.batch_size": 30,
+  "analysis.max_attempts": 3,
+  "guardrails.quote_max_chars": 200,
+  "guardrails.max_highlights": 5,
+  "guardrails.free_mail_domains": [
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.fr", "hotmail.com", "hotmail.fr",
+    "outlook.com", "outlook.fr", "live.com", "live.fr", "msn.com", "icloud.com", "me.com",
+    "aol.com", "proton.me", "protonmail.com", "gmx.com", "gmx.fr", "orange.fr", "wanadoo.fr",
+    "free.fr", "sfr.fr", "neuf.fr", "laposte.net", "bbox.fr"
+  ],
+  "trend.window_weeks": 2,
+  "trend.min_change": 2,
   "agent.analyst": {"model": "claude-opus-5-5", "effort": "medium", "max_tokens": 16000, "fallback_model": "claude-opus-5"},
   "model_prices": {
     "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},

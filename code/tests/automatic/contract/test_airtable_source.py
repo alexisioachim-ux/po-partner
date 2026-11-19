@@ -85,6 +85,14 @@ def test_items_are_mapped_from_the_record():
     assert item.author == fields["author_name"]
     assert item.text == fields["comment"]
     assert item.email is None  # the samples carry none
+    assert item.written_at is None  # a form submission has no written_on
+
+
+def test_written_on_becomes_written_at_midnight_utc():
+    page = load_page("page.json")
+    page["records"][0]["fields"]["written_on"] = "2026-10-05"
+    item = make_source(FakeAirtable({None: page})).fetch_since(None).items[0]
+    assert item.written_at == datetime(2026, 10, 5, tzinfo=UTC)
 
 
 def test_empty_result_keeps_the_cursor():
@@ -149,6 +157,13 @@ def test_repr_and_str_hide_identity_and_text():
             assert private not in rendering
 
 
-def test_naive_received_at_is_refused():
+def test_naive_dates_are_refused():
     with pytest.raises(ValueError):
         SourceItem(source=Source.AIRTABLE, source_ref="rec1", received_at=datetime(2026, 1, 1))
+    with pytest.raises(ValueError):
+        SourceItem(
+            source=Source.AIRTABLE,
+            source_ref="rec1",
+            received_at=datetime.now(UTC),
+            written_at=datetime(2026, 1, 1),
+        )

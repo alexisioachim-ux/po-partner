@@ -23,6 +23,9 @@ class SourceItem(BaseModel):
     source: Source
     source_ref: str = Field(description="The item's id in its source")
     received_at: datetime = Field(description="When the source received it; timezone-aware")
+    written_at: datetime | None = Field(
+        default=None, description="When its author wrote it, if the source carries that date"
+    )
     link: str | None = Field(default=None, description="URL to open the item in its source")
     plan: str | None = None
     role: str | None = None
@@ -32,11 +35,11 @@ class SourceItem(BaseModel):
     email: str | None = Field(default=None, repr=False)
     text: str = Field(default="", repr=False)
 
-    @field_validator("received_at")
+    @field_validator("received_at", "written_at")
     @classmethod
-    def _timezone_aware(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            raise ValueError("received_at must be timezone-aware")
+    def _timezone_aware(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("dates must be timezone-aware")
         return value
 
 

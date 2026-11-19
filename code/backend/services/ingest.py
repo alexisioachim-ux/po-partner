@@ -13,6 +13,7 @@ back; the next scheduler run is the retry.
 
 import logging
 from dataclasses import asdict, dataclass
+from datetime import datetime
 
 from sqlmodel import Session
 
@@ -77,8 +78,12 @@ def ingest_source(
 
 
 def _store_item(session: Session, item: SourceItem, pseudonym_secret: str) -> None:
-    """Add the `feedback` of one new item, attached to its created or updated customer."""
-    customer = _customer_of(session, item, pseudonym_secret)
+    """Add the `feedback` of one new item, attached to its created or updated customer.
+
+    The item's own date when the source carries one, else its arrival (BRD-404).
+    """
+    written_at = item.written_at or item.received_at
+    customer = _customer_of(session, item, written_at, pseudonym_secret)
     session.add(
         Feedback(
             customer_id=customer.id,
@@ -86,11 +91,14 @@ def _store_item(session: Session, item: SourceItem, pseudonym_secret: str) -> No
             source_ref=item.source_ref,
             link=item.link,
             received_at=item.received_at,
+            written_at=written_at,
         )
     )
 
 
-def _customer_of(session: Session, item: SourceItem, pseudonym_secret: str) -> Customer:
+def _customer_of(
+    session: Session, item: SourceItem, written_at: datetime, pseudonym_secret: str
+) -> Customer:
     """Find the item's customer or create it; a plan or role given in the item is the latest."""
     key = customer_key(
         pseudonym_secret,
@@ -105,13 +113,13 @@ def _customer_of(session: Session, item: SourceItem, pseudonym_secret: str) -> C
             key=key,
             segment=item.role,
             tier=item.plan,
-            first_seen_at=item.received_at,
-            last_seen_at=item.received_at,
+            first_seen_at=written_at,
+            last_seen_at=written_at,
         )
         session.add(customer)
         return customer
     customer.segment = item.role or customer.segment
     customer.tier = item.plan or customer.tier
-    customer.first_seen_at = min(customer.first_seen_at, item.received_at)
-    customer.last_seen_at = max(customer.last_seen_at, item.received_at)
+    customer.first_seen_at = min(customer.first_seen_at, written_at)
+    customer.last_seen_at = max(customer.last_seen_at, written_at)
     return customer

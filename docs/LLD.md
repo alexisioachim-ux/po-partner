@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.3, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 0.4, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -30,10 +30,10 @@ Version 0.3, 2026-11-19. Scope: modules, functions, schemas, configuration, erro
 | logging | `backend/logging_config.py` | M1 |
 | `api` | `backend/api/` | later part |
 | `scheduler` | `backend/scheduler/__main__.py` | M1 plumbing check; M8 loop |
-| `services` | `backend/services/ingest.py` | M4 ingest; M7 analyse |
+| `services` | `backend/services/ingest.py`, `analyse.py` | M4 ingest; M7 analyse |
 | `agents` | `backend/agents/runtime.py`, `analyst/` | M5 runtime; M6 analyst (`prompt.md`, `schema.py`, `agent.py`) |
-| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels); M4 customer key; M5 cost of a call; M7 guardrails, merge |
-| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; queries per module |
+| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends |
+| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries and the analysis lock; queries per module |
 | defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; seeded into `settings` at start |
 | `sources` | `backend/sources/source_item.py`, `airtable.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector |
 
@@ -105,7 +105,9 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - `MissingSettingError` (a `KeyError`) when code reads a settings key that is absent: the defaults were not seeded or the key was removed. Loud on purpose, never a silent default.
 - Ingest (M4) catches nothing: a `SourceError` is raised before any write, any other error leaves the transaction to the caller's `session_scope`, which rolls back. Rows and cursor stay as they were and the next run retries.
 - Claude calls (M5) never raise for what the API answers: a refusal, a truncated answer, an answer outside the schema or an `anthropic.APIError` after the SDK's retries becomes an outcome on the returned `ai_call` row (§16), and the calling service decides. Wrong agent settings raise `ValidationError` before any request; any other exception is a bug and propagates.
-- Later modules add their rules here: guardrail rejections.
+- Guardrails (M7) never raise on an answer: whatever breaks a rule is dropped or emptied, and counted (§18).
+- Analyse (M7): an `error` outcome counts no attempt; a refused, cut or invalid answer counts one for each feedback of the batch; a feedback left out of a usable answer counts one; at `analysis.max_attempts` the feedback is `failed`. A `SourceError` while re-reading raises before any write. Any exception after the `ai_call` commit propagates, and the caller's `session_scope` rolls the merge back.
+- Later modules add their rules here.
 
 ## 12. Schema (`backend/repository/tables.py`, M2)
 
@@ -114,17 +116,17 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | Table | Columns (type) | Constraints |
 | --- | --- | --- |
 | `customer` | `id` uuid, `key` varchar, `segment` varchar?, `tier` varchar?, `first_seen_at`, `last_seen_at` timestamptz | PK `id`; unique `key` |
-| `feedback` | `id`, `customer_id` uuid, `source` varchar (`airtable` `gmail` `jira`), `source_ref` varchar, `link` varchar?, `received_at` timestamptz, `language` varchar?, `status` varchar (`ingested` `analysed`), `analysis` jsonb?, `ingested_at`, `analysed_at`? timestamptz | PK `id`; FK `customer_id`; unique (`source`, `source_ref`) `feedback_source_ref_unique` |
+| `feedback` | `id`, `customer_id` uuid, `source` varchar (`airtable` `gmail` `jira`), `source_ref` varchar, `link` varchar?, `received_at`, `written_at` timestamptz, `language` varchar?, `status` varchar (`ingested` `analysed` `failed`), `analysis` jsonb?, `analysis_attempts` int, `ingested_at`, `analysed_at`? timestamptz | PK `id`; FK `customer_id`; unique (`source`, `source_ref`) `feedback_source_ref_unique` |
 | `theme` | `id`, `name` varchar, `description` varchar?, `trend` varchar (`new` `rising` `stable` `declining`), `counts_by_week` jsonb, `created_at`, `updated_at` | PK `id`; unique `name` |
 | `feedback_theme` | `feedback_id`, `theme_id` uuid | PK both; FKs |
-| `feature` | `id`, `theme_id` uuid?, `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
+| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
 | `feature_feedback` | `feature_id`, `feedback_id` uuid, `quote` varchar?, `created_at` | PK both; FKs |
 | `scheduler_run` | `id`, `started_at`, `finished_at`?, `status` varchar (`running` `ok` `failed`), `counts` jsonb, `errors` jsonb | PK `id` |
 | `ai_call` | `id`, `scheduler_run_id` uuid?, `agent`, `model`, `effort`?, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` int, `cost_usd` numeric(12,6), `latency_ms` int, `outcome` varchar (`ok` `error` `refusal` `invalid_output`), `error` varchar?, `output` jsonb?, `created_at` | PK `id`; FK `scheduler_run_id` |
 | `source_cursor` | `source` varchar, `cursor` varchar?, `updated_at` | PK `source` |
 | `settings` | `key` varchar, `value` jsonb, `version` int, `updated_at` | PK `key` |
 
-`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`; its schema is owned by the domain (Part 2). `feedback.analysis` is the analyst's output (M6).
+`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`; its schema is owned by the domain (M10, M11). `feedback.analysis` is the guarded analysis of the feedback, without its batch ref (§18). `feedback.written_at` is the date the author wrote it when the source carries one, else `received_at`. Loaded rows hold enumeration columns as `str`; code that needs the type converts once (`Source(row.source)`). M7 added `feature.kind`, `feedback.written_at`, `feedback.analysis_attempts` and recreated the database volume, which held only unedited defaults (ARC-110).
 
 ## 13. Settings store (`backend/repository/settings.py`, M2)
 
@@ -139,8 +141,14 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `model_prices` | USD per million tokens per model, `input` `output` `cache_read` `cache_write`: `claude-opus-5-5` 4, 20, 0.20, 5; `claude-opus-5` 5, 25, 0.50, 6.25 (Anthropic's price list, checked 2026-11-19; cache writes at the 5-minute rate) | agent runtime (M5) |
 | `agent.<name>` | `{"model", "effort", "max_tokens", "fallback_model"}`; seeded by the module that brings the agent | agent runtime (M5) |
 | `agent.analyst` | `claude-opus-5-5`, `medium`, 16 000, `claude-opus-5` | analyst (M6) |
+| `analysis.max_attempts` | 3: failed analyses before a feedback is `failed` | analyse service (M7) |
+| `guardrails.quote_max_chars` | 200 | guardrails (M7) |
+| `guardrails.max_highlights` | 5 | guardrails (M7) |
+| `guardrails.free_mail_domains` | 25 public mail domains (`gmail.com`, `orange.fr`, ...): an address there names no company | scrub (M7) |
+| `trend.window_weeks` | 2 | trends (M7) |
+| `trend.min_change` | 2 | trends (M7) |
 | `rulebook.product-context` | Taskflow, its plans, the PO and capacity, the roles and product areas of the form, quarter goals (invented defaults, the owner replaces them), constraints; French | analyst (M6), later every agent |
-| `rulebook.analysis-rules` | theme naming, the six request kinds, urgency, what makes one candidate, quotes; French | analyst (M6) |
+| `rulebook.analysis-rules` | theme naming, the six request kinds, urgency, what makes one candidate, quotes, and the trend rule in words without its numbers (M7); French | analyst (M6) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
 
@@ -148,7 +156,7 @@ Each module adds the keys it consumes, with their defaults, in the module that i
 
 `source_item.py` is the contract between a source and flow A.
 
-- `SourceItem` (frozen): `source`, `source_ref`, `received_at` (timezone-aware, validated), `link`, `plan`, `role`, `area`, `nps_score`, and `author`, `email`, `text` excluded from `repr` and `str`, so a log line or an exception never shows identity or content.
+- `SourceItem` (frozen): `source`, `source_ref`, `received_at` (timezone-aware, validated), `written_at` (the date its author wrote it, when the source carries one; timezone-aware, validated, M7), `link`, `plan`, `role`, `area`, `nps_score`, and `author`, `email`, `text` excluded from `repr` and `str`, so a log line or an exception never shows identity or content.
 - `FetchResult(items, next_cursor)`.
 - `SourceError(source, status, message)`: HTTP status or `None` for a network failure, the source's own error message, never a record. The scheduler's next run is the retry.
 
@@ -157,7 +165,7 @@ Each module adds the keys it consumes, with their defaults, in the module that i
 - `AirtableSource(token, base_id, table_id, client=None)`: records endpoint `/v0/{base}/{table}`, record link `https://airtable.com/{base}/{table}/{record}`, Bearer header on every request; the `httpx.Client` is injectable, the offline tests use `MockTransport`. Timeout 30 s.
 - `fetch_since(cursor)`: `pageSize=100`, sort `created_time` ascending, filter `NOT(IS_BEFORE({created_time}, 'cursor'))` when a cursor is given; follows `offset` until absent; `next_cursor` is the last record's `createdTime`, else the input cursor. The boundary is inclusive by design: the record at the cursor comes back once more and ingest drops it on `(source, source_ref)`. Strict `IS_AFTER` would skip records created in the same millisecond (the five samples share one `createdTime`).
 - `fetch_by_refs(refs)`: `OR(RECORD_ID() = '...')` in chunks of 50; no request for an empty list.
-- Mapping: record `id` → `source_ref`; record `createdTime` → `received_at`; fields `author_name`, `email`, `plan`, `role`, `area`, `nps_score`, `comment` → `author`, `email`, `plan`, `role`, `area`, `nps_score`, `text`. The field names are module constants: the source contract that `scripts/airtable_bootstrap.py` creates.
+- Mapping: record `id` → `source_ref`; record `createdTime` → `received_at`; field `written_on` (an optional date, not on the form, filled by the demo dataset; M7) → `written_at` at midnight UTC; fields `author_name`, `email`, `plan`, `role`, `area`, `nps_score`, `comment` → `author`, `email`, `plan`, `role`, `area`, `nps_score`, `text`. The field names are module constants: the source contract that `scripts/airtable_bootstrap.py` creates.
 - Errors: any non-200 response or `httpx` error becomes a `SourceError` (429 rate limit included: 5 requests per second per base). A formula value holding a quote or a backslash is refused with `ValueError` before any request.
 - `AirtableSource.source` names the channel, so ingest knows which cursor to use even when nothing comes back.
 
@@ -182,12 +190,12 @@ Normalised means NFKC, trimmed, case-folded. A blank value counts as absent. The
 1. Read the cursor of `connector.source`, then commit: no transaction stays open during the network calls.
 2. `connector.fetch_since(cursor)`.
 3. Skip the items already stored or already seen in this fetch (`already_known`) and those with a blank comment (`skipped_blank`).
-4. For each remaining item, oldest first: find or create the `customer`, add the `feedback` (status `ingested`).
+4. For each remaining item, oldest first: find or create the `customer`, add the `feedback` (status `ingested`; `written_at` is the item's `written_at`, else its `received_at`, M7).
 5. Write the cursor if it moved, commit, log one line with the counts.
 
 `IngestResult(fetched, stored, already_known, skipped_blank)`; `fetched` is the sum of the other three. Rows and cursor share one transaction; the unique `(source, source_ref)` is the backstop.
 
-Customer fields: `tier` = `plan`, `segment` = `role`, both as given by the source; a non-empty value in a newer item replaces the stored one. `first_seen_at` and `last_seen_at` come from `received_at`. No advisory lock: only the scheduler runs ingest, one step at a time. M8 calls the service inside `session_scope` and builds the connector from `Config`.
+Customer fields: `tier` = `plan`, `segment` = `role`, both as given by the source; a non-empty value in a newer item replaces the stored one. `first_seen_at` and `last_seen_at` come from `written_at` (M7). No advisory lock: only the scheduler runs ingest, one step at a time. M8 calls the service inside `session_scope` and builds the connector from `Config`.
 
 ### Queries (`backend/repository/ingest_queries.py`)
 
@@ -242,10 +250,10 @@ Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `
 
 ### Input (`agent.py`)
 
-- `AnalystItem` (frozen): `feedback_id`, `channel`, `received_at`, `plan`, `role`, `area`, `nps_score`, and `text`, hidden from `repr`. It has no author or email field: the analyst never sees them (HLD-113). The analyse service builds it from the `feedback` row and the item re-read from the source.
+- `AnalystItem` (frozen): `feedback_id`, `channel`, `written_at` (M7), `plan`, `role`, `area`, `nps_score`, and `text`, hidden from `repr`. It has no author or email field: the analyst never sees them (HLD-113). The analyse service builds it from the `feedback` row and the item re-read from the source.
 - `analyse_batch(client, settings, rulebooks, vocabulary, feature_titles, items) -> AnalystRun`. It refuses an empty batch before any request and gives the items refs `F01`, `F02`, … in order. It calls `call_agent` (LLD-016) with `AnalysisReport` and returns `AnalystRun(result, feedback_ids)`: the runtime's `AgentResult` and the ref-to-feedback-id map.
 - System blocks, most stable first: the prompt, `rulebook.product-context`, `rulebook.analysis-rules` (`ANALYST_RULEBOOKS`); the runtime marks the last for caching.
-- User content: one JSON object, `ensure_ascii=False`. It has `theme_vocabulary` (name and description), `existing_features` (titles) and `feedbacks`; each feedback holds `ref`, `channel`, `received_on` (ISO date), `plan`, `role`, `area`, `nps_score` and `text`. JSON keeps the structure whatever a customer writes; the prompt treats feedback texts as data, never as instructions.
+- User content: one JSON object, `ensure_ascii=False`. It has `theme_vocabulary` (name and description), `existing_features` (titles) and `feedbacks`; each feedback holds `ref`, `channel`, `written_on` (ISO date, M7), `plan`, `role`, `area`, `nps_score` and `text`. JSON keeps the structure whatever a customer writes; the prompt treats feedback texts as data, never as instructions.
 
 ### Output (`schema.py`)
 
@@ -255,13 +263,96 @@ Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `
 | `FeedbackAnalysis` | `ref`, `summary`, `sentiment` (`negative` `neutral` `positive`), `urgency` (`low` `medium` `high`), `language` (ISO 639-1), `themes` (names), `requests` |
 | `Request` | `kind` (`feature` `improvement` `bug` `question` `praise` `other`), `title`, `quote` (verbatim) |
 | `ThemeDefinition` | `name`, `description` |
-| `Candidate` | `kind` (`feature` or `bug`; improvements become features, questions, praise and other never candidates), `title`, `description`, `theme`, `refs`, `same_as_existing` (an existing title or null, always present) |
+| `Candidate` | `kind` (`feature` or `bug`; improvements become features, questions, praise and other never candidates), `title`, `description`, `theme`, `evidence` (M7, replacing `refs`), `same_as_existing` (an existing title or null, always present) |
+| `Evidence` | `ref`, `quote` (verbatim, from that feedback) |
 
-Text fields are French, enumerations English. Only closed lists are constrained; quote length and the number of highlights are M7 guardrails, since the API ignores string and list limits.
+Text fields are French, enumerations English. The prompt asks for no name of a person or of a customer's company in summaries, titles, descriptions and highlights (M7); quotes stay verbatim and the scrub handles them. Only closed lists are constrained; quote length and the number of highlights are M7 guardrails, since the API ignores string and list limits.
 
 ### Defaults
 
 `agent.analyst` and the two rulebooks (LLD-013). Measured on the five Airtable records (effort `medium`): about 430 output tokens per feedback, thinking included, and 0.013 USD per feedback on a first call that writes the cache. Hence `analysis.batch_size` 30.
+
+## 18. Analyse (M7)
+
+The guarded path from an analyst answer to stored product data: four pure domain modules, one service, its queries.
+
+### Text comparison (`backend/domain/text.py`)
+
+- `comparable(value)`: NFKC, apostrophes `’ ‘ ʼ` → `'`, spaces collapsed, case folded. A quote is verbatim when its comparable form is inside the feedback's.
+- `normalise_title(value)`: `comparable` without accents. Two theme names or feature titles are equal when their normalised forms are.
+
+### Scrub (`backend/domain/scrub.py`)
+
+- `Identity(author, email)`: both hidden from `repr`. It is built from the re-read source item and lives in memory only.
+- `Scrubber(identities, free_mail_domains).scrub(text) -> (text, replacements)`, built once per batch from every author of the batch. It applies, in order:
+
+  | What | Replaced by | Rule |
+  | --- | --- | --- |
+  | email address | `[e-mail]` | `local@domain.tld` |
+  | phone number | `[téléphone]` | 9 to 15 digits, optional `+`, spaces, dots or dashes between digits; prices, counts and dates have fewer digits |
+  | company of an author's email domain | `[entreprise]` | the label before the top-level domain (`acme-studio` in `lea@mail.acme-studio.fr`), 3 characters or more, not a free mail domain; whole word, any case, parts joined or not |
+  | an author's name | `[nom]` | each word of 2 characters or more; whole word where it is capitalised (the rest ignores case), so « petit » and particles such as « de » are left alone |
+
+- Companies go before names: a surname that is also the company name would hide the company.
+- Limits, stated in the TEST_BOOK: a third person's name is not recognised (BRD-705), accents must match, and a two-part suffix such as `co.uk` names no company.
+
+### Guardrails (`backend/domain/guardrails.py`)
+
+`guard_report(report, texts, scrubber, feature_titles, limits) -> GuardedReport(report, missing_refs, corrections)`. `texts` maps each ref of the batch to its feedback's text; `limits` is `GuardrailLimits(quote_max_chars, max_highlights)`.
+
+| Rule | Correction counted |
+| --- | --- |
+| an analysis whose ref is not in the batch is dropped | `unknown_ref` |
+| a second analysis of one ref is dropped; the first stays | `repeated_analysis` |
+| a ref of the batch without analysis is returned in `missing_refs` | (the service counts the attempt) |
+| a quote (request or evidence) is trimmed of wrapping marks, then kept only when verbatim in its own feedback, else empty | `quote_not_verbatim` |
+| a quote over `quote_max_chars` is cut at a word, with `…` | `quote_cut` |
+| a language that is not two letters becomes empty | `language_dropped` |
+| evidence whose ref is unknown, not analysed in this answer, or given twice is dropped | `evidence_dropped` |
+| a candidate left without a title or evidence is dropped | `candidate_dropped` |
+| `same_as_existing` that is not exactly an existing title becomes null | `same_as_existing_unknown` |
+| blank highlights are dropped, then at most `max_highlights` kept | `highlights_dropped` |
+| every text the analyst wrote (summaries, titles, quotes, theme names and descriptions, candidate descriptions, highlights) goes through the scrubber | `identity_scrubbed` (replacements) |
+
+Enumerations need no check: the schema enforces them. An empty value is stored as null.
+
+### Merge (`backend/domain/merge.py`)
+
+`plan_merge(report, known_theme_keys, known_features) -> MergePlan`, pure. `KnownFeature(id, title, kind)` describes a feature that is not discarded.
+
+- `theme_keys_by_ref`: each analysis's theme names, normalised, each once, blanks left out.
+- `new_themes`: the used names, from analyses and candidates, whose key is not known; each spelled and described as in the answer's `themes`, else as first used with no description.
+- A candidate joins, in order: the feature whose title is exactly `same_as_existing` (that feature keeps its kind); else a known feature of the same kind with the same normalised title; else a new feature (`NewFeature(kind, title, description, theme_key, quotes)`), shared by every candidate of the answer with the same kind and normalised title.
+- `evidence_for_existing` (feature id → ref → quote) and `NewFeature.quotes`: one entry per ref, the first quote given.
+
+### Trends (`backend/domain/trends.py`)
+
+- `TrendRule(window_weeks, min_change)`, both positive.
+- `week_label(day)` gives `2026-W47` (ISO). `counts_by_week(days)` is sorted and leaves weeks without feedback out.
+- `theme_trend(days, today, rule)`: the window starts on the Monday `window_weeks - 1` weeks before the current week's Monday, and the previous window covers the `window_weeks` weeks before it. It returns `new` when the first day falls in the window, `rising` or `declining` when the two windows differ by at least `min_change`, and `stable` otherwise or with no day.
+
+### Service (`backend/services/analyse.py`)
+
+`analyse_pending(session, client, connectors, scheduler_run_id=None) -> AnalyseResult`. It takes the analysis lock on its own connection and returns `busy` when the lock is taken. With the lock:
+
+1. Read `AnalysisSettings` (batch size, attempts, free mail domains, `GuardrailLimits`, `TrendRule`). Choose the batch: the oldest `ingested` feedback with an attempt, alone; else up to `analysis.batch_size` of the oldest `ingested` ones by `written_at`, then `ingested_at`, then `id`. Only sources that have a connector count. An empty batch commits and returns.
+2. Read the analyst's settings and rulebooks, every theme (name, description, id by normalised name) and the open features; snapshot what is needed; commit.
+3. `fetch_by_refs` per source. A record absent from its source, or with a blank text, is gone.
+4. Every record gone: mark the feedbacks `failed`, commit, return. Otherwise build the `AnalystItem`s (row: id, channel, `written_at`; source: plan, role, area, NPS, text) and call `analyse_batch`.
+5. On a typed answer, run `guard_report`, with a `Scrubber` built from the authors and emails of the re-read items, and log the corrections by rule when there are any. Set the row's `scheduler_run_id` and its `output` (the guarded report as JSON, highlights included; null otherwise). Add the row, mark the gone feedbacks `failed`, commit.
+6. Depending on the outcome:
+   - `error`: return.
+   - No guarded answer (refusal, cut, schema): one attempt for each feedback sent, `failed` at the limit; commit.
+   - A guarded answer: `plan_merge`, then create the new themes. Store each analysis (`analysis` without `ref`, `language`, status `analysed`, `analysed_at`). Raise each existing feature's `evidence_count`, `evidence_changed_at` and `updated_at`; create the new features (status `candidate`, `evidence_count`, `evidence_changed_at`, `theme_id` when the theme is known). Flush, then add the `feedback_theme` and `feature_feedback` rows (an empty quote stored as null). Count an attempt for each missing ref. Recompute `counts_by_week` and `trend` for every theme from `written_dates_by_theme`, the day of the run in UTC; commit.
+
+`AnalyseResult(busy, batch, analysed, missing, failed, new_features, evidence_added, corrections, outcome, cost_usd)`: counts of feedbacks unless named otherwise. `outcome` is null when no call was made. One log line, `analyse done`, carries these fields and never content. M8 stores the counts in `scheduler_run.counts`.
+
+No transaction is open during the source reads or the Claude call. The `ai_call` row is committed before the merge, so it survives a merge that fails.
+
+### Queries (`backend/repository/analyse_queries.py`)
+
+- `analysis_lock(engine)`: a context manager that yields whether the lock was taken. It runs `pg_try_advisory_lock(7_410_002)` on a connection of its own, commits so no transaction stays open, and unlocks on that connection at exit. The service gets the engine from `session.get_bind().engine`, which also works in the tests, where the session is bound to a connection.
+- `oldest_ingested(session, sources, limit, *, retries_only)`, `all_themes`, `open_features` (not discarded, oldest first), `written_dates_by_theme` (theme id → the UTC days its feedbacks were written).
 
 ## Traceability
 
@@ -270,7 +361,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | ID | Item | Built in | Traces to |
 | --- | --- | --- | --- |
 | LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
-| LLD-002 | Backend module layout | M1, M5, M6 | HLD-013 |
+| LLD-002 | Backend module layout | M1, M5, M6, M7 | HLD-013 |
 | LLD-003 | Configuration | M1, M3, M4, M5 | ARC-010 |
 | LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
 | LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
@@ -279,16 +370,17 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-008 | Compose services | M0, M1 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
 | LLD-009 | Deploy loop | M0, M1 | ARC-012 |
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
-| LLD-011 | Error handling conventions | M1, M4, M5 | HLD-030, HLD-090 |
-| LLD-012 | Schema | M2 | HLD-051 to HLD-061, HLD-108 |
-| LLD-013 | Settings store | M2, M5, M6 | ARC-011, HLD-060, HLD-080, HLD-082, HLD-084, HLD-110 |
-| LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3 | ARC-005, HLD-010, HLD-030, HLD-106 |
-| LLD-015 | Ingest: customer key, service, queries | M4 | HLD-004, HLD-030, HLD-050, HLD-119 |
+| LLD-011 | Error handling conventions | M1, M4, M5, M7 | HLD-030, HLD-031, HLD-090 |
+| LLD-012 | Schema | M2, M7 | HLD-051 to HLD-061, HLD-108 |
+| LLD-013 | Settings store | M2, M5, M6, M7 | ARC-011, HLD-060, HLD-080, HLD-082, HLD-084, HLD-110 |
+| LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3, M7 | ARC-005, HLD-010, HLD-030, HLD-106 |
+| LLD-015 | Ingest: customer key, service, queries | M4, M7 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
 | LLD-016 | Agent runtime | M5 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
-| LLD-017 | Analyst agent: input, schema, defaults | M6 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
+| LLD-017 | Analyst agent: input, schema, defaults | M6, M7 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
+| LLD-018 | Analyse: text comparison, scrub, guardrails, merge, trends, service, queries | M7 | HLD-003, HLD-004, HLD-014, HLD-024, HLD-031, HLD-040, HLD-050, HLD-052, HLD-053, HLD-054, HLD-113 |
 
 ### Gaps
 
-- Not built yet, by the part planned for it. M7 (guardrails, merge, trends, analyse service): HLD-024, HLD-031, HLD-040; HLD-003 is met for the analyst (LLD-017) and waits for the other agents. M8 (scheduler loop): ARC-016. Prioritisation: HLD-001, HLD-002, HLD-021, HLD-032, HLD-081, HLD-104. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. API and assistant: HLD-011, HLD-015, HLD-023, HLD-035, HLD-037, HLD-038, HLD-039, HLD-062, HLD-105, HLD-115. Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
+- Not built yet, by the module or part planned for it. M8 (scheduler loop): ARC-016. M11 (scoring): the scoring part of HLD-024. HLD-003 is met for the analyst (LLD-017, LLD-018) and waits for the other agents. M10 and M11 (prioritisation): HLD-001, HLD-002, HLD-021, HLD-032, HLD-081, HLD-104. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. API and assistant: HLD-011, HLD-015, HLD-023, HLD-035, HLD-037, HLD-038, HLD-039, HLD-062, HLD-105, HLD-115. Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
 - Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
 - Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.

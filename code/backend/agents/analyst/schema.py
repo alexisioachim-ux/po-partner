@@ -2,8 +2,9 @@
 """The analyst's answer, as a Pydantic schema sent to Claude as structured output (HLD-103).
 
 Only closed lists are constrained here (kinds, sentiment, urgency). Lengths and
-counts (quote length, three to five highlights) are guardrails in code (M7): the
-API ignores string and list limits, and a whole batch should not fail on one of them.
+counts (quote length, three to five highlights) are guardrails in code
+(`backend/domain/guardrails.py`): the API ignores string and list limits, and a
+whole batch should not fail on one of them.
 Trends are not asked for: code computes them from counts per week (HLD-040).
 """
 
@@ -41,6 +42,13 @@ class ThemeDefinition(BaseModel):
     description: str = Field(description="One sentence, in French")
 
 
+class Evidence(BaseModel):
+    """One feedback that supports a candidate, with the words that show it."""
+
+    ref: str = Field(description="The feedback's ref from the batch")
+    quote: str = Field(description="A short excerpt copied word for word from that feedback")
+
+
 class Candidate(BaseModel):
     """What we could build or fix, backed by the feedbacks that ask for it."""
 
@@ -48,7 +56,7 @@ class Candidate(BaseModel):
     title: str = Field(description="Short, in French")
     description: str = Field(description="Two or three sentences, in French")
     theme: str = Field(description="One of the theme names used in this answer")
-    refs: list[str] = Field(description="Refs of the feedbacks that support it")
+    evidence: list[Evidence] = Field(description="One entry per feedback that supports it")
     same_as_existing: str | None = Field(
         description="The exact title from existing_features when it is the same thing, else null"
     )

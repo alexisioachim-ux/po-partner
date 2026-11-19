@@ -18,10 +18,18 @@ class Source(StrEnum):
 
 
 class FeedbackStatus(StrEnum):
-    """Where a feedback stands in flow A."""
+    """Where a feedback stands in flow A; `failed` is shown as not analysed, with its link."""
 
     INGESTED = "ingested"
     ANALYSED = "analysed"
+    FAILED = "failed"
+
+
+class FeatureKind(StrEnum):
+    """What a backlog item is: something to build, or a malfunction to fix (BRD-106)."""
+
+    FEATURE = "feature"
+    BUG = "bug"
 
 
 class FeatureStatus(StrEnum):

@@ -2,13 +2,14 @@
 """Fixtures shared by the tests that use Postgres: the real engine and sessions that leave nothing behind."""
 
 import pytest
+from sqlalchemy import update
 from sqlmodel import Session
 
 from backend.config import load_config
 from backend.defaults import DEFAULTS_DIR
-from backend.domain.enumerations import Source
+from backend.domain.enumerations import FeedbackStatus, Source
 from backend.repository.database import create_engine_from, prepare_database
-from backend.repository.tables import SourceCursor
+from backend.repository.tables import Feedback, SourceCursor
 
 
 @pytest.fixture(scope="session")
@@ -43,3 +44,12 @@ def ingest_session(session):
         session.delete(cursor)
         session.commit()
     return session
+
+
+@pytest.fixture
+def analyse_session(ingest_session):
+    """A session where no feedback but the test's own waits for analysis, and Airtable has no cursor."""
+    pending = Feedback.status == FeedbackStatus.INGESTED
+    ingest_session.execute(update(Feedback).where(pending).values(status=FeedbackStatus.ANALYSED))
+    ingest_session.commit()
+    return ingest_session

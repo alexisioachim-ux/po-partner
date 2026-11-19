@@ -30,7 +30,7 @@ REPORT = {
             "title": "Rappels d'échéance",
             "description": "Prévenir l'équipe avant une échéance.",
             "theme": "Échéances difficiles à suivre",
-            "refs": ["F01"],
+            "evidence": [{"ref": "F01", "quote": "un rappel la veille"}],
             "same_as_existing": None,
         }
     ],
@@ -53,7 +53,7 @@ def object_schemas(node):
 def test_the_sdk_transform_accepts_the_schema_and_closes_every_object():
     schema = anthropic.transform_schema(AnalysisReport)
     objects = list(object_schemas(schema))
-    assert len(objects) >= 5  # report, analysis, request, theme, candidate
+    assert len(objects) >= 6  # report, analysis, request, theme, candidate, evidence
     for obj in objects:
         assert obj["additionalProperties"] is False
         assert set(obj["required"]) == set(obj["properties"])

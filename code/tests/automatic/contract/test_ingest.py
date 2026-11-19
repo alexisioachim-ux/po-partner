@@ -101,8 +101,10 @@ def test_a_new_item_becomes_a_customer_and_a_feedback(ingest_session):
     assert feedback.source_ref == item.source_ref
     assert feedback.link == item.link
     assert feedback.received_at == item.received_at
+    assert feedback.written_at == item.received_at  # no original date: the arrival applies
     assert feedback.status == FeedbackStatus.INGESTED
     assert feedback.analysis is None
+    assert feedback.analysis_attempts == 0
 
     customer = ingest_session.get(Customer, feedback.customer_id)
     assert customer.key == key_of(item)
@@ -124,6 +126,17 @@ def test_two_items_of_one_customer_share_one_row_and_keep_the_latest_values(inge
     assert customer.segment == "Designer"  # absent in the latest item: the known role stays
     assert customer.first_seen_at == first.received_at
     assert customer.last_seen_at == second.received_at
+
+
+def test_an_original_date_is_stored_and_dates_the_customer(ingest_session):
+    older, newer = START - timedelta(days=40), START - timedelta(days=10)
+    ingest(ingest_session, make_item(1, written_at=newer), make_item(2, written_at=older))
+
+    feedbacks = stored_feedback(ingest_session)
+    assert [feedback.written_at for feedback in feedbacks] == [newer, older]
+    assert feedbacks[0].received_at == START + timedelta(minutes=1)  # the arrival is kept apart
+    customer = ingest_session.get(Customer, feedbacks[0].customer_id)
+    assert (customer.first_seen_at, customer.last_seen_at) == (older, newer)
 
 
 def test_a_later_run_updates_the_existing_customer(ingest_session):

@@ -1,8 +1,8 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """One analyst call: a batch of feedbacks in, a typed `AnalysisReport` out.
 
-The analyst sees, per feedback, a short ref, the channel, the date, plan, role,
-area, NPS and the text; never the author or the email (HLD-113). Short refs
+The analyst sees, per feedback, a short ref, the channel, the date it was written,
+plan, role, area, NPS and the text; never the author or the email (HLD-113). Short refs
 (`F01`, `F02`, ...) cost fewer tokens than UUIDs and cannot be miscopied; the
 returned map turns them back into feedback ids. The reference data and the batch
 go as JSON, so a customer's text cannot break the structure, whatever it holds.
@@ -32,7 +32,7 @@ class AnalystItem:
 
     feedback_id: UUID
     channel: Source
-    received_at: datetime
+    written_at: datetime
     plan: str | None
     role: str | None
     area: str | None
@@ -78,7 +78,7 @@ def _user_content(
         {
             "ref": ref,
             "channel": item.channel.value,
-            "received_on": item.received_at.date().isoformat(),
+            "written_on": item.written_at.date().isoformat(),
             "plan": item.plan,
             "role": item.role,
             "area": item.area,

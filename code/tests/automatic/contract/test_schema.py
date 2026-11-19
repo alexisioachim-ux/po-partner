@@ -53,6 +53,7 @@ def test_duplicate_source_ref_is_rejected(session):
             source=Source.AIRTABLE,
             source_ref=source_ref,
             received_at=utc_now(),
+            written_at=utc_now(),
         )
     )
     session.flush()
@@ -62,6 +63,7 @@ def test_duplicate_source_ref_is_rejected(session):
             source=Source.AIRTABLE,
             source_ref=source_ref,
             received_at=utc_now(),
+            written_at=utc_now(),
         )
     )
     with pytest.raises(IntegrityError):

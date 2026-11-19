@@ -29,14 +29,14 @@ PRICES = {
 RULEBOOKS = {"product-context": "Contexte produit de test.", "analysis-rules": "Règles de test."}
 VOCABULARY = [ThemeDefinition(name="Échéances difficiles à suivre", description="Les dates.")]
 FEATURE_TITLES = ["Rappels d'échéance"]
-FEEDBACK_KEYS = {"ref", "channel", "received_on", "plan", "role", "area", "nps_score", "text"}
+FEEDBACK_KEYS = {"ref", "channel", "written_on", "plan", "role", "area", "nps_score", "text"}
 
 
 def item(feedback_text: str, **overrides) -> AnalystItem:
     values = {
         "feedback_id": uuid4(),
         "channel": Source.AIRTABLE,
-        "received_at": datetime(2026, 11, 18, 9, 30, tzinfo=UTC),
+        "written_at": datetime(2026, 11, 18, 9, 30, tzinfo=UTC),
         "plan": "Pro",
         "role": "Product manager",
         "area": "Tableau",
@@ -122,7 +122,7 @@ def test_the_user_content_is_json_with_refs_in_order_and_no_identity():
     assert feedbacks[0] | {"text": None} == {
         "ref": "F01",
         "channel": "airtable",
-        "received_on": "2026-11-18",
+        "written_on": "2026-11-18",
         "plan": "Pro",
         "role": "Product manager",
         "area": "Tableau",
