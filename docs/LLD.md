@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.4, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 0.5, 2026-11-19. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -28,14 +28,14 @@ Version 0.4, 2026-11-19. Scope: modules, functions, schemas, configuration, erro
 | package | `backend/__init__.py` | M1: docstring naming the seven layers |
 | configuration | `backend/config.py` | M1 |
 | logging | `backend/logging_config.py` | M1 |
-| `api` | `backend/api/` | later part |
-| `scheduler` | `backend/scheduler/__main__.py` | M1 plumbing check; M8 loop |
-| `services` | `backend/services/ingest.py`, `analyse.py` | M4 ingest; M7 analyse |
-| `agents` | `backend/agents/runtime.py`, `analyst/` | M5 runtime; M6 analyst (`prompt.md`, `schema.py`, `agent.py`) |
-| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends |
-| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries and the analysis lock; queries per module |
-| defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; seeded into `settings` at start |
-| `sources` | `backend/sources/source_item.py`, `airtable.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector |
+| `api` | `backend/api/__main__.py`, `app.py`, `dependencies.py`, `routes_read.py`, `routes_command.py` | M12 |
+| `scheduler` | `backend/scheduler/__main__.py`, `loop.py` | M1 plumbing check; M8 loop |
+| `services` | `backend/services/ingest.py`, `analyse.py`, `backlog.py`, `prioritise.py`, `ranking.py`, `override.py` | M4 ingest; M7 analyse; M9 starting backlog; M11 prioritise, ranking, override |
+| `agents` | `backend/agents/runtime.py`, `analyst/`, `prioritizer/` | M5 runtime; M6 analyst, M10 prioritizer (`prompt.md`, `schema.py`, `agent.py` each) |
+| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py`, `scoring.py`, `estimate_guardrails.py` | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends; M10, M11 scoring and the estimate guardrails |
+| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py`, `scheduler_queries.py`, `feature_queries.py`, `locks.py`, `read_models.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries; M8 scheduler queries; M11 feature queries and the advisory locks; M12 read models; queries per module |
+| defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; M9: `starting_backlog.json`; M10: `rulebooks/judgement-rules.md`; seeded into `settings` at start, the backlog loaded by the scheduler |
+| `sources` | `backend/sources/source_item.py`, `airtable.py`, `connectors.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector; M12: `connectors_from(config)`, shared by both processes |
 
 Each layer's `__init__.py` states what the layer owns and what it never does (HLD-013).
 
@@ -47,11 +47,13 @@ Each layer's `__init__.py` states what the layer owns and what it never does (HL
 | --- | --- | --- | --- | --- |
 | `DATABASE_URL` | `PostgresDsn` | required | both processes | derived in `compose.yaml` from `POSTGRES_PASSWORD` |
 | `LOG_LEVEL` | `DEBUG` `INFO` `WARNING` `ERROR` | `INFO` | both processes | `.env` |
-| `AIRTABLE_TOKEN` | `SecretStr` | required | scheduler (ingest, analyse) | `.env`, until the encrypted `settings` table (admin part) |
+| `AIRTABLE_TOKEN` | `SecretStr` | required | both processes (ingest, analyse; the api through « analyse now ») | `.env`, until the encrypted `settings` table (admin part) |
 | `AIRTABLE_BASE_ID` | str | required | scheduler | `.env` |
 | `AIRTABLE_TABLE_ID` | str (`tbl...`) | required | scheduler | `.env`; the table id, not the name: it serves the API path and the record links |
 | `PSEUDONYM_SECRET` | `SecretStr`, at least 32 characters | required | scheduler (ingest) | `.env`; `openssl rand -hex 32`, never changed once data exists: every customer would get a new key |
 | `ANTHROPIC_API_KEY` | `SecretStr` | required | both processes (agent calls) | `.env`; a Console key. Passed to the SDK by `create_claude_client`, so `Config` stays the one reader of the environment |
+| `SCHEDULER_INTERVAL_SECONDS` | positive int | 60 | scheduler (M8) | `compose.yaml` passes `.env`'s value or 60; 15 for the PoC review (ARC-016) |
+| `API_HOST`, `API_PORT` | str, positive int | `0.0.0.0`, 8000 | api (M12) | defaults; the port is inside the network only |
 
 A missing or invalid value raises pydantic's `ValidationError` at start; the process exits non-zero with the traceback. Deliberate: a misconfigured container must fail loudly, not run with defaults.
 
@@ -74,7 +76,7 @@ Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then ever
 
 ## 6. Scheduler entry point (`backend/scheduler/__main__.py`)
 
-`main() -> int`: load config, configure logging, build the engine, `prepare_database`. Exit 0 after logging `database ready` with `settings_seeded`; exit 1 after logging `database not ready` with the exception (`SQLAlchemyError`). M8 replaces the body with the timer loop and `scheduler_run` rows.
+`main(stop=None) -> int`: load config, configure logging, build the engine, `prepare_database`; log `database ready` with `settings_seeded`, then hand over to the loop (§19) until `stop` is set, and exit 0. Without `stop`, SIGTERM (docker stop) and SIGINT set it. Exit 1 after logging `database not ready` with the exception (`SQLAlchemyError`).
 
 ## 7. Image (`backend/Dockerfile`)
 
@@ -85,18 +87,19 @@ Fixed fields `time` (UTC, milliseconds), `level`, `logger`, `message`; then ever
 | Service | Image | Command | Restart | Memory | Ports | Needs |
 | --- | --- | --- | --- | --- | --- | --- |
 | `postgres` | `pgvector/pgvector:pg16` | postgres | unless-stopped | 512 MiB | none published | — |
-| `scheduler` | `po_partner-backend` (built) | `python -m backend.scheduler` | `"no"` until M8 | 768 MiB | none | `postgres` healthy |
+| `scheduler` | `po_partner-backend` (built) | `python -m backend.scheduler` | unless-stopped; `stop_grace_period: 120s`, so a run with two Claude calls ends | 768 MiB | none | `postgres` healthy |
+| `api` | same image | `python -m backend.api` | unless-stopped | 512 MiB | 8000 exposed inside the network, none published; healthcheck `GET /health` every 30 s | `postgres` healthy |
 | `test` | same image, profile `test` | `pytest` | — | 768 MiB | none | `postgres` healthy; mounts `./tests` read-only |
 
-`DATABASE_URL` is derived once in an anchor from `POSTGRES_PASSWORD` (`${VAR:?}` fails loudly); `LOG_LEVEL` defaults to `INFO`. Project `po_partner`, network `po_partner`, volume `po_partner_pgdata`.
+`DATABASE_URL` is derived once in an anchor from `POSTGRES_PASSWORD` (`${VAR:?}` fails loudly); `LOG_LEVEL` defaults to `INFO`, `SCHEDULER_INTERVAL_SECONDS` to 60. Project `po_partner`, network `po_partner`, volume `po_partner_pgdata`.
 
 ## 9. Deploy loop (`scripts/deploy.sh`)
 
-Reads `DEPLOY_SSH`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` from `../private/.env`. Refuses a workspace that is missing, or neither empty nor ours (no `compose.yaml`). Rsync mirror of `code/` with `--delete`, excluding `.venv`, `node_modules`, `dist`, caches and `.DS_Store`, protecting the server's `.env`; the server holds exactly what runs. Then over SSH: `docker compose build`, `docker compose run --rm test`, `docker compose up -d`, `docker compose ps -a`. A failing test stops before `up`. The script never writes the server's `.env`.
+Reads `DEPLOY_SSH`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` from `../private/.env`. Refuses a workspace that is missing, or neither empty nor ours (no `compose.yaml`). Rsync mirror of `code/` with `--delete`, excluding `.venv`, `node_modules`, `dist`, caches and `.DS_Store`, protecting the server's `.env`; the server holds exactly what runs. Then over SSH: `docker compose build`, `docker compose stop scheduler` (so no analysis runs beside the tests, M8), `docker compose run --rm test`, `docker compose up -d`, `docker compose ps -a`. A failing test restarts the scheduler that ran before (`docker compose start scheduler`, its old image) and stops before `up`. The script never writes the server's `.env`.
 
 ## 10. Tests layout
 
-Two families. `tests/automatic/` is the build's, grown with each module: `unit/` (pure functions, configuration), `contract/` (the compose Postgres, the sources on recorded responses), `live/` (the real sources, on demand), `evals/` (agent evaluation sets, M9, on demand, cost money). `tests/functional/` is the owner's; the build never writes there. `pytest` runs `unit` and `contract` (`testpaths`) and gates every deploy; `pytest tests/automatic/live` or `.../evals` run by explicit path. Everything runs inside the image on the server, by hand with `docker compose run --rm test [path]`; `-p no:cacheprovider` because the runtime user cannot write `/app`. Details per test in TEST_BOOK.
+Two families. `tests/automatic/` is the build's, grown with each module: `unit/` (pure functions, configuration), `contract/` (the compose Postgres, the sources on recorded responses), `live/` (the real sources, on demand), `evals/` (agent evaluation sets, with the dataset part, on demand, cost money). `tests/functional/` is the owner's; the build never writes there. `pytest` runs `unit` and `contract` (`testpaths`) and gates every deploy; `pytest tests/automatic/live` or `.../evals` run by explicit path. Everything runs inside the image on the server, by hand with `docker compose run --rm test [path]`; `-p no:cacheprovider` because the runtime user cannot write `/app`. Details per test in TEST_BOOK.
 
 ## 11. Error handling conventions
 
@@ -107,6 +110,10 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - Claude calls (M5) never raise for what the API answers: a refusal, a truncated answer, an answer outside the schema or an `anthropic.APIError` after the SDK's retries becomes an outcome on the returned `ai_call` row (§16), and the calling service decides. Wrong agent settings raise `ValidationError` before any request; any other exception is a bug and propagates.
 - Guardrails (M7) never raise on an answer: whatever breaks a rule is dropped or emptied, and counted (§18).
 - Analyse (M7): an `error` outcome counts no attempt; a refused, cut or invalid answer counts one for each feedback of the batch; a feedback left out of a usable answer counts one; at `analysis.max_attempts` the feedback is `failed`. A `SourceError` while re-reading raises before any write. Any exception after the `ai_call` commit propagates, and the caller's `session_scope` rolls the merge back.
+- Scheduler loop (M8): a step that raises is logged with its traceback and recorded on the run as `<step>: <class>: <message>` (300 characters at most); the next steps still run and the run ends `failed`. A run that cannot start or finish (database unreachable) is logged and skipped; the loop never stops on an error.
+- Prioritise (M11): the same rule as analyse. An `error` outcome counts nothing; a refused, cut or invalid answer counts one attempt for each item of the batch; an item whose estimate the guardrails refuse counts one; at `prioritization.max_attempts` the item is left out until new evidence arrives.
+- Override (M11): `InvalidOverrideError` (a `ValueError`) for an unknown input or a value off its scale, `FeatureNotFoundError` (a `LookupError`) for an unknown item; nothing is written.
+- API (M12): `404` for an unknown item, `422` for an invalid override or request body, `409` when the lock of a command is held, `503` from `/health` when the database does not answer. Any other exception is a `500` and the request's unit of work rolls back.
 - Later modules add their rules here.
 
 ## 12. Schema (`backend/repository/tables.py`, M2)
@@ -119,14 +126,14 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `feedback` | `id`, `customer_id` uuid, `source` varchar (`airtable` `gmail` `jira`), `source_ref` varchar, `link` varchar?, `received_at`, `written_at` timestamptz, `language` varchar?, `status` varchar (`ingested` `analysed` `failed`), `analysis` jsonb?, `analysis_attempts` int, `ingested_at`, `analysed_at`? timestamptz | PK `id`; FK `customer_id`; unique (`source`, `source_ref`) `feedback_source_ref_unique` |
 | `theme` | `id`, `name` varchar, `description` varchar?, `trend` varchar (`new` `rising` `stable` `declining`), `counts_by_week` jsonb, `created_at`, `updated_at` | PK `id`; unique `name` |
 | `feedback_theme` | `feedback_id`, `theme_id` uuid | PK both; FKs |
-| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
+| `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `title`, `description`?, `status` varchar (`candidate` `selected` `discarded`), `rice` jsonb?, `score` float?, `rank` int?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `risks` jsonb, `dependencies` jsonb, `prioritization_attempts` int, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
 | `feature_feedback` | `feature_id`, `feedback_id` uuid, `quote` varchar?, `created_at` | PK both; FKs |
 | `scheduler_run` | `id`, `started_at`, `finished_at`?, `status` varchar (`running` `ok` `failed`), `counts` jsonb, `errors` jsonb | PK `id` |
 | `ai_call` | `id`, `scheduler_run_id` uuid?, `agent`, `model`, `effort`?, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` int, `cost_usd` numeric(12,6), `latency_ms` int, `outcome` varchar (`ok` `error` `refusal` `invalid_output`), `error` varchar?, `output` jsonb?, `created_at` | PK `id`; FK `scheduler_run_id` |
 | `source_cursor` | `source` varchar, `cursor` varchar?, `updated_at` | PK `source` |
 | `settings` | `key` varchar, `value` jsonb, `version` int, `updated_at` | PK `key` |
 
-`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`; its schema is owned by the domain (M10, M11). `feedback.analysis` is the guarded analysis of the feedback, without its batch ref (§18). `feedback.written_at` is the date the author wrote it when the source carries one, else `received_at`. Loaded rows hold enumeration columns as `str`; code that needs the type converts once (`Source(row.source)`). M7 added `feature.kind`, `feedback.written_at`, `feedback.analysis_attempts` and recreated the database volume, which held only unedited defaults (ARC-110).
+`?` marks a nullable column. `feature.rice` holds one entry per input (`reach`, `impact`, `confidence`, `effort`) with `value`, `rationale`, `locked`; its schema is owned by the domain (M10, M11). `feedback.analysis` is the guarded analysis of the feedback, without its batch ref (§18). `feedback.written_at` is the date the author wrote it when the source carries one, else `received_at`. Loaded rows hold enumeration columns as `str`; code that needs the type converts once (`Source(row.source)`). M7 added `feature.kind`, `feedback.written_at`, `feedback.analysis_attempts`; M8 added `feature.risks`, `feature.dependencies` (lists of strings) and `feature.prioritization_attempts` for M10 and M11. Each time the database volume was recreated, holding only unedited defaults (ARC-110); live data has stayed since M8.
 
 ## 13. Settings store (`backend/repository/settings.py`, M2)
 
@@ -147,7 +154,14 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `guardrails.free_mail_domains` | 25 public mail domains (`gmail.com`, `orange.fr`, ...): an address there names no company | scrub (M7) |
 | `trend.window_weeks` | 2 | trends (M7) |
 | `trend.min_change` | 2 | trends (M7) |
-| `rulebook.product-context` | Taskflow, its plans, the PO and capacity, the roles and product areas of the form, quarter goals (invented defaults, the owner replaces them), constraints; French | analyst (M6), later every agent |
+| `agent.prioritizer` | `claude-opus-5-5`, `medium`, 16 000, `claude-opus-5` | prioritizer (M10) |
+| `prioritization.batch_size` | 10 | prioritise service (M11) |
+| `prioritization.quotes_per_item` | 3 | prioritise service (M11) |
+| `prioritization.max_attempts` | 3: refused estimates before an item waits for new evidence | prioritise service (M11) |
+| `scoring.scales` | `reach_max` 2000 (whole numbers from 0); `impact` 0.25, 0.5, 1, 2, 3; `confidence` 0.5, 0.8, 1; `effort` 1, 2, 3, 5, 8, 13, 21 (story points) | prioritizer, guardrails, override, scoring (M10, M11) |
+| `planning.sprint_capacity_points` | 40 | prioritizer, capacity (M10, M11) |
+| `rulebook.judgement-rules` | how to choose on each scale, MoSCoW, evidence rules, rationales, the recommendation; no number a setting holds; French | prioritizer (M10) |
+| `rulebook.product-context` | Taskflow, its plans, the PO and the two squads (the capacity number lives in `planning.sprint_capacity_points` since M10), the roles and product areas of the form, quarter goals (invented defaults, the owner replaces them), constraints; French | analyst (M6), prioritizer (M10), later every agent |
 | `rulebook.analysis-rules` | theme naming, the six request kinds, urgency, what makes one candidate, quotes, and the trend rule in words without its numbers (M7); French | analyst (M6) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
@@ -193,9 +207,9 @@ Normalised means NFKC, trimmed, case-folded. A blank value counts as absent. The
 4. For each remaining item, oldest first: find or create the `customer`, add the `feedback` (status `ingested`; `written_at` is the item's `written_at`, else its `received_at`, M7).
 5. Write the cursor if it moved, commit, log one line with the counts.
 
-`IngestResult(fetched, stored, already_known, skipped_blank)`; `fetched` is the sum of the other three. Rows and cursor share one transaction; the unique `(source, source_ref)` is the backstop.
+`IngestResult(fetched, stored, already_known, skipped_blank, busy)`; `fetched` is the sum of the next three. Rows and cursor share one transaction; the unique `(source, source_ref)` is the backstop.
 
-Customer fields: `tier` = `plan`, `segment` = `role`, both as given by the source; a non-empty value in a newer item replaces the stored one. `first_seen_at` and `last_seen_at` come from `written_at` (M7). No advisory lock: only the scheduler runs ingest, one step at a time. M8 calls the service inside `session_scope` and builds the connector from `Config`.
+Customer fields: `tier` = `plan`, `segment` = `role`, both as given by the source; a non-empty value in a newer item replaces the stored one. `first_seen_at` and `last_seen_at` come from `written_at` (M7). Since M12 « analyse now » ingests too, so the service holds the ingest lock (§22, `7_410_004`) and returns `IngestResult(..., busy=True)` with zero counts when another ingest holds it. The scheduler (§19) calls it inside its unit of work, with the connector from `connectors_from(config)`.
 
 ### Queries (`backend/repository/ingest_queries.py`)
 
@@ -343,7 +357,7 @@ Enumerations need no check: the schema enforces them. An empty value is stored a
 6. Depending on the outcome:
    - `error`: return.
    - No guarded answer (refusal, cut, schema): one attempt for each feedback sent, `failed` at the limit; commit.
-   - A guarded answer: `plan_merge`, then create the new themes. Store each analysis (`analysis` without `ref`, `language`, status `analysed`, `analysed_at`). Raise each existing feature's `evidence_count`, `evidence_changed_at` and `updated_at`; create the new features (status `candidate`, `evidence_count`, `evidence_changed_at`, `theme_id` when the theme is known). Flush, then add the `feedback_theme` and `feature_feedback` rows (an empty quote stored as null). Count an attempt for each missing ref. Recompute `counts_by_week` and `trend` for every theme from `written_dates_by_theme`, the day of the run in UTC; commit.
+   - A guarded answer: `plan_merge`, then create the new themes. Store each analysis (`analysis` without `ref`, `language`, status `analysed`, `analysed_at`). Lock every feature in id order (§22), then raise each existing feature's `evidence_count`, `evidence_changed_at` and `updated_at`, and reset its `prioritization_attempts` (new evidence is worth estimating again, M11); create the new features (status `candidate`, `evidence_count`, `evidence_changed_at`, `theme_id` when the theme is known). Flush, then add the `feedback_theme` and `feature_feedback` rows (an empty quote stored as null). Count an attempt for each missing ref. Recompute `counts_by_week` and `trend` for every theme from `written_dates_by_theme`, the day of the run in UTC; commit.
 
 `AnalyseResult(busy, batch, analysed, missing, failed, new_features, evidence_added, corrections, outcome, cost_usd)`: counts of feedbacks unless named otherwise. `outcome` is null when no call was made. One log line, `analyse done`, carries these fields and never content. M8 stores the counts in `scheduler_run.counts`.
 
@@ -351,8 +365,154 @@ No transaction is open during the source reads or the Claude call. The `ai_call`
 
 ### Queries (`backend/repository/analyse_queries.py`)
 
-- `analysis_lock(engine)`: a context manager that yields whether the lock was taken. It runs `pg_try_advisory_lock(7_410_002)` on a connection of its own, commits so no transaction stays open, and unlocks on that connection at exit. The service gets the engine from `session.get_bind().engine`, which also works in the tests, where the session is bound to a connection.
+- The analysis lock is `analysis_lock(engine)` in `repository/locks.py` since M11 (§22). The service gets the engine from `session.get_bind().engine`, which also works in the tests, where the session is bound to a connection.
 - `oldest_ingested(session, sources, limit, *, retries_only)`, `all_themes`, `open_features` (not discarded, oldest first), `written_dates_by_theme` (theme id → the UTC days its feedbacks were written).
+
+## 19. Scheduler loop (`backend/scheduler/loop.py`, M8)
+
+- `run_loop(engine, config, stop)` builds the steps (`build_steps`: one Claude client and the connectors for the life of the process) and calls `run_until_stopped` with `session_scope` as the unit of work.
+- `run_until_stopped(open_session, steps, interval_seconds, stop)`:
+  1. closes the runs a kill left `running` (`close_interrupted_runs`: status `failed`, error « interrupted »);
+  2. loads the starting backlog (§20);
+  3. logs `scheduler started` (interval, runs closed, items inserted, `null` when the analysis lock was taken);
+  4. runs `run_once` every `interval_seconds`, counted from the start of a run, until `stop` is set;
+  5. logs `scheduler stopped`.
+
+  A stop is honoured between runs.
+- Steps, in order: `ingest.<source>` for each connector, `analyse` (one batch, §18), `prioritise` (one batch, §22). A step takes `(session, run_id)` and returns its result dataclass.
+- `run_once(open_session, steps)`:
+  1. opens the `scheduler_run` row (`start_run`);
+  2. runs each step in its own unit of work;
+  3. closes the row (`finish_run`): `failed` when a step raised, else `ok`.
+
+  `counts` holds the whole-number fields of each result as `<step>.<field>`, flags as 0 or 1 (`ingest.airtable.stored`, `analyse.analysed`, `prioritise.estimated`). `errors` holds one line per failed step. It never raises.
+- Queries (`backend/repository/scheduler_queries.py`): `start_run`, `finish_run`, `close_interrupted_runs`.
+- The unit of work is passed in as a factory, so the tests run the loop on their rolled-back session.
+
+## 20. Starting backlog (`backend/services/backlog.py`, M9)
+
+- `read_starting_backlog(path)` validates `backend/defaults/starting_backlog.json` as `BacklogItem(kind, title, description)`: 10 items in French, 8 features and 2 bugs, written for Taskflow (BRD-404).
+- `load_starting_backlog(session, items) -> int | None`, under the analysis lock, which the merge shares:
+  - it inserts each item whose kind and normalised title (`normalise_title`) no feature has, whatever that feature's status;
+  - an inserted item gets status `selected` (retenu), no theme, no evidence;
+  - it commits and returns the count; when the lock is taken it does nothing and returns `None`.
+
+  So a second load inserts nothing, and an item the PO discarded never returns. The scheduler calls it at start (§19).
+
+## 21. Prioritizer agent (`backend/agents/prioritizer/`, M10)
+
+Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `agent.py`. The prioritizer estimates and explains; it never scores, ranks or writes.
+
+### Input (`agent.py`)
+
+- `PrioritizerItem` (frozen), built by the prioritise service: `feature_id`, `kind`, `title`, `description`, `status`, `theme`, `theme_trend`, `evidence`, and `locked` (input → the PO's value).
+- `EvidenceSummary`: `feedbacks`, `customers`, `by_role`, `by_plan`, `by_urgency`, `by_sentiment` (counts, `unknown` for a missing value) and `quotes` (scrubbed, the first `prioritization.quotes_per_item`). No identity reaches the prioritizer.
+- `BacklogLine`: `title`, `kind`, `status`, `moscow`, `effort`, `score`.
+- `estimate_batch(client, settings, rulebooks, scales, capacity_points, backlog, items) -> PrioritizerRun(result, feature_ids)`. It refuses an empty batch before any request and gives the items refs `P01`, `P02`, … in order.
+- System blocks: the prompt, `rulebook.product-context`, `rulebook.judgement-rules` (`PRIORITIZER_RULEBOOKS`), cached on the last.
+- User content: one JSON object with `scales`, `sprint_capacity_points`, `backlog` (every item not discarded) and `items` (ref, kind, title, description, status, theme, theme trend, evidence, locked).
+
+### Output (`schema.py`)
+
+| Model | Fields |
+| --- | --- |
+| `PrioritizationReport` | `estimates`, `recommendation`, `trade_offs` |
+| `ItemEstimate` | `ref`, `reach`, `impact`, `confidence`, `effort` (each an `InputEstimate`), `moscow` (`must` `should` `could` `wont`), `moscow_rationale`, `risks`, `dependencies` (backlog titles) |
+| `InputEstimate` | `value`, `rationale` |
+
+Only MoSCoW is a closed list; scales, reasons and dependencies are checked in code (§22). Measured on the real backlog, effort `medium`: about 570 output tokens per item, 0.015 USD per item on a first call that writes the cache.
+
+## 22. Scoring, prioritise and override (M11)
+
+### Scoring (`backend/domain/scoring.py`)
+
+- `RiceScales(reach_max, impact, confidence, effort)`, the setting `scoring.scales`. `is_on_scale(scales, input, value)`: reach is a whole number from 0 to `reach_max`; the others must be one of their listed values.
+- `rice_score(values)`: reach × impact × confidence ÷ effort, two decimals. `rice_values(rice)`: the four values of a stored `feature.rice`, or `None` when one is missing. `stored_value(value)`: whole numbers stored as integers.
+- `rank(entries)`: rank 1 for the highest score; ties go to more distinct customers, then more feedbacks, then the older (`RankingEntry(id, score, customers, feedbacks, created_at)`).
+- `capacity(must_efforts, capacity_points) -> Capacity(must_points, capacity_points, unestimated_musts)` with `exceeded`.
+- The two settings keys live here (`SCALES_SETTING`, `CAPACITY_SETTING`), read by the services and the read models.
+
+### Estimate guardrails (`backend/domain/estimate_guardrails.py`)
+
+`guard_estimates(report, titles, locked, scales, backlog_titles) -> GuardedEstimates(accepted, refused, recommendation, trade_offs, corrections)`.
+
+| Rule | Correction counted |
+| --- | --- |
+| an estimate whose ref is not in the batch is dropped | `unknown_ref` |
+| a second estimate of one ref is dropped; the first stays | `repeated_estimate` |
+| a ref of the batch without an accepted estimate is returned in `refused` | (the service counts the attempt) |
+| a locked input takes the PO's value, whatever the answer | none |
+| an unlocked value off its scale refuses the whole item | `off_scale` |
+| an unlocked value, or the MoSCoW label, without a rationale refuses the whole item | `blank_rationale` |
+| dependencies keep only backlog titles other than the item's own, once each | `dependency_dropped` |
+| blank risks are dropped; blank trade-offs are dropped | `trade_off_dropped` |
+
+### Ranking (`backend/services/ranking.py`)
+
+- `rerank_backlog(session)`: inside the caller's transaction, it locks every feature, gives a score to each with its four inputs, and ranks those not discarded by `rank` with the counts of `evidence_counts`. Discarded items keep their score but lose their rank.
+- `read_scales(session)` reads `scoring.scales`.
+
+### Prioritise (`backend/services/prioritise.py`)
+
+`prioritise_pending(session, client, scheduler_run_id=None) -> PrioritiseResult`. It runs under the prioritisation lock and returns `busy` when that lock is taken.
+
+1. Read `PrioritisationSettings` (batch size, attempts, quotes per item, scales, capacity). Choose the batch: an item with a refused estimate, alone; else up to `prioritization.batch_size` items not discarded, under the attempt limit, never estimated or with `evidence_changed_at` after `prioritised_at`, oldest first (`features_to_estimate`). An empty batch commits and returns.
+2. Build the items (evidence from `evidence_rows`, theme and trend, locked values) and the backlog lines; read `agent.prioritizer` and the two rulebooks; note `read_at`; commit.
+3. `estimate_batch`.
+4. On a typed answer, run `guard_estimates` and log the corrections. The row's `output` holds the accepted estimates, the refused refs, the recommendation and the trade-offs; write the row and commit.
+5. Depending on the outcome:
+   - `error`: return.
+   - No typed answer: one attempt for every item; commit.
+   - Otherwise, `lock_features`, then store each accepted estimate:
+     - `rice`, with every input the PO locked kept as stored, even one locked during the call;
+     - `moscow`, `moscow_rationale`, `risks`, `dependencies`;
+     - `prioritised_at = read_at`, attempts reset.
+
+     Count one attempt for each refused item, `rerank_backlog`, commit.
+
+`PrioritiseResult(busy, batch, estimated, refused, failed, corrections, outcome, cost_usd)`. One log line, `prioritise done`. Evidence that arrives during the call is newer than `read_at`, so its item comes back at the next run.
+
+### Override (`backend/services/override.py`)
+
+- `override_input(session, feature_id, input, value)` checks the input name and the scale before any write. It locks every feature, sets `rice[input] = {value, rationale kept, locked: true}`, re-ranks, commits and returns the feature.
+- `set_status(session, feature_id, status)`: `candidate`, `selected` or `discarded`; it locks, re-ranks and commits.
+- Neither calls Claude, and neither waits for a call, since no lock is held during one.
+
+### Locks (`backend/repository/locks.py`, `feature_queries.py`)
+
+- `try_advisory_lock(engine, id)` runs a session-level `pg_try_advisory_lock` on a connection of its own, commits, yields whether it was taken, and unlocks on that connection at exit. The locks:
+
+  | Lock | Id | Used by |
+  | --- | --- | --- |
+  | `analysis_lock` | `7_410_002` | analyse, the starting backlog |
+  | `prioritisation_lock` | `7_410_003` | prioritise |
+  | `ingest_lock` | `7_410_004` | ingest |
+
+  `7_410_001` is `prepare_database`, which waits for its lock (§5).
+- `lock_features(session)` reads every feature `for update`, in id order, with `populate_existing`. Every writer of features (merge, prioritise, ranking, override) calls it first, in a short transaction, so two writers wait for each other instead of deadlocking, and a value set meanwhile is read fresh.
+- `features_to_estimate`, `evidence_rows` (feature, customer, segment, tier, urgency, sentiment, quote), `evidence_counts` (distinct customers and feedbacks per feature), `all_features`.
+
+## 23. API (`backend/api/`, M12)
+
+FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_config=None`, so access lines go through the JSON handler with no body). `create_app(config)` builds `ProcessResources` once: the engine, the Claude client, the connectors and the pseudonym secret. The database is prepared at start (lifespan). Each request gets one unit of work (`dependencies.session`). Routes hold no logic and no SQL: reads return the read models (`backend/repository/read_models.py`), commands call the services.
+
+| Route | Answer |
+| --- | --- |
+| `GET /health` | `HealthView`: `database`, the last run's start, status and age in seconds; `503` when the database does not answer |
+| `GET /feedbacks?status&source&since&limit` | `FeedbackView` list, latest written first: references, segment, tier, summary, sentiment, urgency, requests, themes; a `failed` one has no analysis |
+| `GET /themes` | `ThemeView` list, most discussed first: counts per week, trend, feedbacks, segments |
+| `GET /features` | `FeatureView` list: ranked items, then items not estimated, then discarded ones; each input with value, rationale and lock; MoSCoW and its rationale, risks, dependencies, evidence and customers, theme and trend, attempts |
+| `GET /features/{id}` | `FeatureDetail`, "Pourquoi ?" level a (BRD-114): the item, its description, evidence by segment and by plan, each quote with segment, plan, source and link, the theme's counts per week, the two neighbours in the ranking; `404` |
+| `GET /summary` | `SummaryView`: the latest analyst highlights, the latest prioritizer recommendation and trade-offs, with their times; capacity; feedbacks by status; the last run |
+| `GET /runs?limit` | `RunView` list: the run, its counts, errors and the cost of its Claude calls |
+| `GET /costs?recent` | `CostsView`: total, per agent (calls, cost, tokens, average latency), the latest calls without content (BRD-150) |
+| `GET /settings` | `SettingView` list: every key with version and time; no secret lives in the table in this part |
+| `POST /features/{id}/override` `{input, value}` | the item as `FeatureDetail` after the lock and the re-rank; `422`, `404` |
+| `POST /features/{id}/status` `{status}` | the item as `FeatureDetail`; `404` |
+| `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult}, analyse: AnalyseResult}`; `409` when an analysis runs |
+| `POST /commands/prioritise-now` | one prioritise batch: `PrioritiseResult`; `409` when a prioritisation runs |
+
+List routes take `limit` (default 100, at most 500). Commands are synchronous: about 20 to 60 seconds with a Claude call. No authentication: the service is not published; access control comes with the portal (ARC-104, ARC-007).
 
 ## Traceability
 
@@ -361,26 +521,31 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | ID | Item | Built in | Traces to |
 | --- | --- | --- | --- |
 | LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
-| LLD-002 | Backend module layout | M1, M5, M6, M7 | HLD-013 |
-| LLD-003 | Configuration | M1, M3, M4, M5 | ARC-010 |
+| LLD-002 | Backend module layout | M1, M5 to M12 | HLD-013 |
+| LLD-003 | Configuration | M1, M3, M4, M5, M8, M12 | ARC-010, ARC-016 |
 | LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
 | LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
-| LLD-006 | Scheduler entry point (the loop comes with M8) | M1 | ARC-001, ARC-101, HLD-012, HLD-107 |
+| LLD-006 | Scheduler entry point | M1, M8 | ARC-001, ARC-101, HLD-012, HLD-107 |
 | LLD-007 | Image | M1 | ARC-001, ARC-009 |
-| LLD-008 | Compose services | M0, M1 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
-| LLD-009 | Deploy loop | M0, M1 | ARC-012 |
+| LLD-008 | Compose services | M0, M1, M8, M12 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
+| LLD-009 | Deploy loop | M0, M1, M8 | ARC-012 |
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
-| LLD-011 | Error handling conventions | M1, M4, M5, M7 | HLD-030, HLD-031, HLD-090 |
-| LLD-012 | Schema | M2, M7 | HLD-051 to HLD-061, HLD-108 |
-| LLD-013 | Settings store | M2, M5, M6, M7 | ARC-011, HLD-060, HLD-080, HLD-082, HLD-084, HLD-110 |
+| LLD-011 | Error handling conventions | M1, M4, M5, M7, M8, M11, M12 | HLD-030, HLD-031, HLD-032, HLD-090 |
+| LLD-012 | Schema | M2, M7, M8 | HLD-051 to HLD-061, HLD-108 |
+| LLD-013 | Settings store | M2, M5, M6, M7, M10, M11 | ARC-011, HLD-060, HLD-080, HLD-082, HLD-084, HLD-110 |
 | LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3, M7 | ARC-005, HLD-010, HLD-030, HLD-106 |
-| LLD-015 | Ingest: customer key, service, queries | M4, M7 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
+| LLD-015 | Ingest: customer key, service, queries | M4, M7, M12 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
 | LLD-016 | Agent runtime | M5 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
 | LLD-017 | Analyst agent: input, schema, defaults | M6, M7 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
 | LLD-018 | Analyse: text comparison, scrub, guardrails, merge, trends, service, queries | M7 | HLD-003, HLD-004, HLD-014, HLD-024, HLD-031, HLD-040, HLD-050, HLD-052, HLD-053, HLD-054, HLD-113 |
+| LLD-019 | Scheduler loop: runs, steps, start and stop | M8 | ARC-014, ARC-016, ARC-017, HLD-012, HLD-058, HLD-107 |
+| LLD-020 | Starting backlog | M9 | HLD-054 |
+| LLD-021 | Prioritizer agent: input, schema, defaults | M10 | HLD-003, HLD-021, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114 |
+| LLD-022 | Scoring, estimate guardrails, ranking, prioritise, override, locks | M11 | HLD-001, HLD-002, HLD-014, HLD-024, HLD-032, HLD-035, HLD-104 |
+| LLD-023 | API: routes, read models, commands | M12 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
 
 ### Gaps
 
-- Not built yet, by the module or part planned for it. M8 (scheduler loop): ARC-016. M11 (scoring): the scoring part of HLD-024. HLD-003 is met for the analyst (LLD-017, LLD-018) and waits for the other agents. M10 and M11 (prioritisation): HLD-001, HLD-002, HLD-021, HLD-032, HLD-081, HLD-104. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. API and assistant: HLD-011, HLD-015, HLD-023, HLD-035, HLD-037, HLD-038, HLD-039, HLD-062, HLD-105, HLD-115. Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
+- Not built yet, by the part planned for it. HLD-003 is met for the analyst and the prioritizer (LLD-017, LLD-021) and waits for the writer and the assistant. Writer: HLD-022, HLD-033, HLD-036, HLD-083, HLD-116. Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). Portal and administration: HLD-034, HLD-070 to HLD-075, HLD-085, HLD-086, HLD-109, ARC-006, ARC-007, ARC-008, ARC-104.
 - Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
 - Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.

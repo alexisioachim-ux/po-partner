@@ -8,7 +8,9 @@ stay in memory; only references, the key, the plan and the role are stored (HLD-
 
 The cursor is inclusive, so the last item read comes back on the next run and is
 counted as already known. Errors go up to the caller, whose `session_scope` rolls
-back; the next scheduler run is the retry.
+back; the next scheduler run is the retry. The ingest lock keeps the scheduler and
+an "analyse now" command from ingesting at the same time (M12); the one that does
+not get it returns `busy`.
 """
 
 import logging
@@ -24,6 +26,7 @@ from backend.repository.ingest_queries import (
     stored_source_refs,
     write_cursor,
 )
+from backend.repository.locks import ingest_lock
 from backend.repository.tables import Customer, Feedback
 from backend.sources.airtable import AirtableSource
 from backend.sources.source_item import SourceItem
@@ -33,18 +36,27 @@ log = logging.getLogger("backend.services.ingest")
 
 @dataclass(frozen=True)
 class IngestResult:
-    """What one ingest did; `fetched` is always the sum of the other three."""
+    """What one ingest did; `fetched` is always the sum of the next three."""
 
     fetched: int
     stored: int
     already_known: int
     skipped_blank: int
+    busy: bool = False  # another ingest held the lock: nothing was read
 
 
 def ingest_source(
     session: Session, connector: AirtableSource, pseudonym_secret: str
 ) -> IngestResult:
     """Store the new items of one source and move its cursor; return the counts."""
+    with ingest_lock(session.get_bind().engine) as acquired:
+        if not acquired:
+            return IngestResult(fetched=0, stored=0, already_known=0, skipped_blank=0, busy=True)
+        return _ingest(session, connector, pseudonym_secret)
+
+
+def _ingest(session: Session, connector: AirtableSource, pseudonym_secret: str) -> IngestResult:
+    """The ingest itself, with the lock held."""
     source = connector.source
     cursor = read_cursor(session, source)
     session.commit()  # no transaction stays open during the network calls

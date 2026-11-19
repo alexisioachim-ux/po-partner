@@ -9,7 +9,11 @@ from backend.config import load_config
 from backend.defaults import DEFAULTS_DIR
 from backend.domain.enumerations import FeedbackStatus, Source
 from backend.repository.database import create_engine_from, prepare_database
-from backend.repository.tables import Feedback, SourceCursor
+from backend.repository.tables import Feature, Feedback, SourceCursor
+
+SET_ASIDE_ATTEMPTS = (
+    1000  # beyond any max_attempts: the product's own features wait for no estimate
+)
 
 
 @pytest.fixture(scope="session")
@@ -53,3 +57,14 @@ def analyse_session(ingest_session):
     ingest_session.execute(update(Feedback).where(pending).values(status=FeedbackStatus.ANALYSED))
     ingest_session.commit()
     return ingest_session
+
+
+@pytest.fixture
+def backlog_session(analyse_session):
+    """As `analyse_session`, and the product's own features set aside from estimation.
+
+    They stay in the backlog and in the ranking; tests compare their own items' ranks.
+    """
+    analyse_session.execute(update(Feature).values(prioritization_attempts=SET_ASIDE_ATTEMPTS))
+    analyse_session.commit()
+    return analyse_session

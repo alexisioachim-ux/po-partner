@@ -1,0 +1,52 @@
+[
+  {
+    "kind": "feature",
+    "title": "Intégration Slack",
+    "description": "Publier dans un canal Slack les événements d'un projet : tâche assignée, échéance proche, commentaire. Chaque équipe choisit les événements et le canal."
+  },
+  {
+    "kind": "feature",
+    "title": "Champs personnalisés sur les tâches",
+    "description": "Ajouter à une tâche des champs définis par l'équipe (liste, nombre, date, texte), filtrables et visibles sur le tableau."
+  },
+  {
+    "kind": "feature",
+    "title": "Tâches récurrentes",
+    "description": "Créer une tâche qui revient chaque jour, semaine ou mois, avec son assigné et sa checklist, sans la recréer à la main."
+  },
+  {
+    "kind": "feature",
+    "title": "Authentification unique (SSO SAML)",
+    "description": "Connexion par le fournisseur d'identité de l'entreprise (Okta, Azure AD, Google Workspace) pour les comptes Enterprise, avec création automatique des membres."
+  },
+  {
+    "kind": "feature",
+    "title": "Vue charge de travail par membre",
+    "description": "Voir, semaine par semaine, la charge assignée à chaque membre de l'équipe pour repérer les surcharges avant qu'elles bloquent un projet."
+  },
+  {
+    "kind": "feature",
+    "title": "Import depuis Trello et Asana",
+    "description": "Reprendre en quelques minutes les tableaux, tâches, membres et pièces jointes d'un compte Trello ou Asana, pour faciliter l'arrivée de nouvelles équipes."
+  },
+  {
+    "kind": "feature",
+    "title": "Automatisations « quand… alors… »",
+    "description": "Des règles simples que l'équipe définit elle-même : quand une tâche passe en « Terminé », alors notifier le demandeur et archiver la carte."
+  },
+  {
+    "kind": "feature",
+    "title": "Application mobile hors connexion",
+    "description": "Consulter et mettre à jour ses tâches sans réseau sur l'application mobile ; les changements se synchronisent au retour de la connexion."
+  },
+  {
+    "kind": "bug",
+    "title": "Pièces jointes de plus de 20 Mo refusées sans message",
+    "description": "Le téléversement d'un fichier de plus de 20 Mo échoue en silence : la barre de progression s'arrête et aucun message n'explique la limite."
+  },
+  {
+    "kind": "bug",
+    "title": "Échéances décalées d'un jour selon le fuseau horaire",
+    "description": "Une échéance saisie par un membre d'un autre fuseau horaire s'affiche parfois la veille ou le lendemain pour le reste de l'équipe."
+  }
+]

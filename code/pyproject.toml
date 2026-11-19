@@ -1,6 +1,6 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 # PO Partner backend. Project root is the repository root so the package is importable
-# as `backend` (ARC-001: `python -m backend.scheduler`, `uvicorn backend.api.main:app`).
+# as `backend` (ARC-001: `python -m backend.scheduler`, `python -m backend.api`).
 # Dependencies are locked in uv.lock; the image installs them with `uv sync --frozen`.
 
 [project]
@@ -14,6 +14,8 @@ dependencies = [
     "pydantic-settings>=2.5",    # configuration from the environment
     "httpx>=0.28.1",             # Airtable source
     "anthropic>=2.10",           # Claude Python SDK, called directly (HLD-101)
+    "fastapi>=0.115",            # the api process (M12, HLD-062)
+    "uvicorn>=0.32",             # its server
 ]
 
 [dependency-groups]

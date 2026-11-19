@@ -2,21 +2,21 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.4, 2026-11-19. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
+Version 0.5, 2026-11-19. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
 
 ## 1. How tests run
 
 Two families. **Automatic tests** (`code/tests/automatic/`) are the build's and grow with each module: `unit/` and `contract/` run by default and gate every deploy; `live/` (real sources) and `evals/` (agents, cost money) run on demand by path. **Functional tests** (`code/tests/functional/`) are designed by the owner; the build never writes there.
 
-Everything runs on the server, inside the `backend` image, never on the Mac (CLAUDE.md, development process). `code/scripts/deploy.sh` runs the default suite between the image build and `docker compose up`; a failing test stops the deploy. By hand in `/opt/po-partner`: `docker compose run --rm test` (default), `docker compose run --rm test pytest tests/automatic/live` (real Airtable base and four real Claude calls, about 60 s, about 14 US cents; `-s` prints usage and cost). Lint inside the image: `docker compose run --rm --no-deps test sh -c 'ruff check --no-cache backend tests && ruff format --check --no-cache backend tests'`.
+Everything runs on the server, inside the `backend` image, never on the Mac (CLAUDE.md, development process). `code/scripts/deploy.sh` runs the default suite between the image build and `docker compose up`; a failing test stops the deploy. By hand in `/opt/po-partner`: `docker compose run --rm test` (default), `docker compose run --rm test pytest tests/automatic/live` (real Airtable base and five real Claude calls, about 2 minutes, about 30 US cents; `-s` prints usage and cost). Lint inside the image: `docker compose run --rm --no-deps test sh -c 'ruff check --no-cache backend tests && ruff format --check --no-cache backend tests'`.
 
-Current count: 169 automatic tests by default, about 3.3 s; 5 live tests on demand.
+Current count: 226 automatic tests by default, about 4.9 s; 6 live tests on demand.
 
 ## 2. Unit tests (`tests/automatic/unit/`)
 
 | ID | File | Checks |
 | --- | --- | --- |
-| TST-001 | `test_config.py` | `DATABASE_URL` and `LOG_LEVEL` read from the environment; `LOG_LEVEL` defaults to `INFO`; a missing `DATABASE_URL`, a missing `AIRTABLE_TOKEN`, a missing or too short `PSEUDONYM_SECRET`, a missing `ANTHROPIC_API_KEY` or an unknown level fails with `ValidationError`; the token, the secret and the API key are `SecretStr`s that never print |
+| TST-001 | `test_config.py` | `DATABASE_URL` and `LOG_LEVEL` read from the environment; the scheduler interval (60) and the API address (`0.0.0.0:8000`) have defaults and read the environment, and an interval of 0 is refused (M13); `LOG_LEVEL` defaults to `INFO`; a missing `DATABASE_URL`, a missing `AIRTABLE_TOKEN`, a missing or too short `PSEUDONYM_SECRET`, a missing `ANTHROPIC_API_KEY` or an unknown level fails with `ValidationError`; the token, the secret and the API key are `SecretStr`s that never print |
 | TST-002 | `test_logging_config.py` | one record becomes one JSON line with `time` (UTC), `level`, `logger`, rendered `message` and the `extra` fields, without the record's internals; an attached exception appears under `exception`; configuring twice keeps one handler; the Claude SDK's logger stays at INFO when the level is DEBUG and follows a higher level |
 | TST-003 | `test_cost.py` | input, output, cache read and cache write each at their own price per million; categories add up; no usage costs 0; rounding half up to six decimals; two attempts' usage adds up; prices read from JSON numbers cost exactly; a price with an unknown field is refused |
 | TST-004 | `test_tables.py` | ten tables, singular snake_case names (`settings` excepted); every enumeration value is a lowercase identifier; every timestamp column is `timestamptz` |
@@ -26,23 +26,28 @@ Current count: 169 automatic tests by default, about 3.3 s; 5 live tests on dema
 | TST-008 | `test_guardrails.py` (M7) | a clean answer passes unchanged with no correction; unknown and repeated analyses dropped, missing refs reported; a quote kept when verbatim whatever its case, spacing, apostrophes or wrapping marks; a quote not in its own feedback becomes empty; a long quote cut at a word with an ellipsis, within the limit; identity scrubbed from summaries, titles, quotes, descriptions and highlights; a language that is not two letters becomes empty; evidence only from analysed feedbacks, once each; a candidate without evidence or title dropped; `same_as_existing` kept only when exact; blank highlights dropped and the rest capped; each correction counted |
 | TST-009 | `test_merge.py`, `test_trends.py` (M7) | an existing theme reused by its normalised name; a new theme created once, spelled as the answer defines it, without description when undefined; `same_as_existing` joins that feature, which keeps its kind; the same title joins a feature of the same kind only, so a bug stays apart; candidates on one new title become one feature with the first quote per feedback. ISO week labels across the new year; counts sorted, empty weeks absent; the trend rule: new, rising, declining, stable, a change below the minimum, no feedback; the window starts on a Monday; a zero setting refused |
 
+| TST-041 | `test_scoring.py` (M13) | reach a whole number within range, the other inputs one of their values; the published formula to two decimals; values read only when all four inputs are there; rank by score, then customers, then feedbacks, then the older; capacity sums the Must effort and counts the unestimated; whole values stored as integers; a scale refuses zero |
+| TST-042 | `test_estimate_guardrails.py` (M13) | a clean answer accepted whole; unknown and repeated estimates dropped, missing refs refused; a locked value is the PO's whatever the answer; a value off its scale, or a value or label without its reason, refuses the item; dependencies are other backlog items, once each; blank risks and trade-offs dropped; each correction counted |
+| TST-043 | `test_prioritizer_schema.py` (M13) | the SDK's transform accepts `PrioritizationReport` and closes every object; a sample validates; MoSCoW is a closed list |
+| TST-044 | `test_starting_backlog.py` (M13) | the shipped file is valid, with about ten items, each with a title and a description; no two share a kind and a normalised title |
+
 Known limits of the scrub (LLD-018), which no test checks because code cannot meet them: the name of a third person written in a quote (a model would be needed, BRD-705), a name written without its accents, a company behind a two-part suffix such as `co.uk`. The analyst is asked to write no names (LLD-017), and the evaluation set (TST-031) checks quotes for identity.
 
 ## 3. Contract tests (`tests/automatic/contract/`)
 
-`tests/automatic/conftest.py`, shared with the live tests: the engine (which runs `prepare_database` first, since the suite runs before the scheduler on a fresh volume), a `session` fixture inside a transaction rolled back at the end, so the product database never keeps a test row, `ingest_session`, which also removes the Airtable cursor inside that transaction, and `analyse_session` (M7), which also sets aside the feedbacks already waiting for analysis in the product database.
+`tests/automatic/conftest.py`, shared with the live tests: the engine (which runs `prepare_database` first, since the suite runs before the scheduler on a fresh volume), a `session` fixture inside a transaction rolled back at the end, so the product database never keeps a test row, `ingest_session`, which also removes the Airtable cursor inside that transaction, `analyse_session` (M7), which also sets aside the feedbacks already waiting for analysis in the product database, and `backlog_session` (M13), which also sets the product's own features aside from estimation; they stay ranked, so the tests compare their own items' ranks. `contract/backlog_data.py` (M13) builds features, their evidence and recorded prioritizer answers for TST-053 to TST-056.
 
 `contract/recorded_claude.py` (M6): the recorded Claude responses and the fake HTTP transport for the real SDK, shared by TST-016 and TST-018.
 
 | ID | File | Talks to | Checks |
 | --- | --- | --- | --- |
 | TST-011 | `test_postgres.py` | compose Postgres | the engine built from the configuration completes `select 1` |
-| TST-012 | `test_scheduler_main.py` | compose Postgres, and a closed port | `main()` returns 0 and logs exactly one JSON line `database ready` with `settings_seeded`; with an unreachable URL it returns 1 and logs `database not ready` with the `OperationalError` |
+| TST-012 | `test_scheduler_main.py` | compose Postgres, and a closed port | `main()` prepares the database, logs one JSON line `database ready` with `settings_seeded`, hands over to the loop (replaced by a recorder, so nothing reaches the product database, M13) and returns 0; with an unreachable URL it returns 1 and logs `database not ready` with the `OperationalError` |
 | TST-013 | `test_schema.py` | compose Postgres | `prepare_database` creates exactly the ten tables and is idempotent; a second feedback with the same `(source, source_ref)` raises `IntegrityError`; timestamps come back timezone-aware |
 | TST-014 | `test_airtable_source.py` | recorded Airtable responses (`fixtures/airtable/`, `httpx.MockTransport`) | query built as documented (page size, sort, inclusive formula, Bearer header); no filter without a cursor; two pages followed and the last `createdTime` returned as cursor; fields mapped and `received_at` timezone-aware; no `written_at` without `written_on`, and `written_on` read as midnight UTC (M7); empty result keeps the cursor; `fetch_by_refs` chunks 120 ids into 50/50/20 and sends nothing for an empty list; 429 and a network failure become `SourceError`; a quote in a formula value is refused; `repr` and `str` hide author, email and text; a naive `received_at` or `written_at` is refused |
 | TST-021 | `live/test_airtable_live.py` (on demand, by path) | the real Airtable base | at least five items with `rec` ids, timezone-aware times, links ending in the id and a text; `next_cursor` equals the latest time; querying from that cursor returns the boundary records (inclusive); `fetch_by_refs` returns the asked record |
 | TST-022 | `live/test_ingest_live.py` (on demand, by path) | the real Airtable base, compose Postgres, rolled back | every record with a comment gets a `feedback`; the counts add up; a second run stores nothing; no name, email or comment among the stored values |
-| TST-015 | `test_ingest.py` | compose Postgres, fake connector | a new item gives a `customer` and a `feedback` with the right fields, its written date the arrival when the item has none, no attempt yet; an original date is stored apart from the arrival and dates the customer (M7); one customer across items and runs, with the right dates and latest plan and role; anonymous items are separate customers; a second run stores nothing; a record returned twice is stored once; the counts add up; a blank comment is skipped and the cursor still moves; the cursor is stored and reused, not written when nothing moved; a `SourceError` or a failure inside the batch leaves no row and the old cursor; no transaction is open during the fetch; name, email and comment reach no row and no log |
+| TST-015 | `test_ingest.py` | compose Postgres, fake connector | a new item gives a `customer` and a `feedback` with the right fields, its written date the arrival when the item has none, no attempt yet; an original date is stored apart from the arrival and dates the customer (M7); one customer across items and runs, with the right dates and latest plan and role; anonymous items are separate customers; a second run stores nothing; a record returned twice is stored once; the counts add up; a blank comment is skipped and the cursor still moves; the cursor is stored and reused, not written when nothing moved; a `SourceError` or a failure inside the batch leaves no row and the old cursor; an ingest is `busy`, reads nothing and stores nothing while another holds its lock (M13); no transaction is open during the fetch; name, email and comment reach no row and no log |
 | TST-016 | `test_agent_runtime.py` | the real SDK on recorded Claude responses (`httpx2.MockTransport`), compose Postgres, rolled back | the request carries model, output limit, effort, the SDK's JSON schema, the system blocks with the cache marker on the last only, one user message, the fallback model and its beta header, and no thinking parameter; no system block is refused before any request; an answer gives the typed output, tokens, cost (0.0074 USD on the recorded usage) and an empty `output` column for the service to fill; a refusal, a `max_tokens` cut and an answer outside the schema return no output and keep the usage, the schema error without the answer's content; an HTTP 500 and a connection failure become `error` with class, status, type and request id, zero tokens and cost; a fallback answer is priced per attempt at each model and only the text after the switch is read; attempts with no model named, the live API's shape, are priced by their kind; the prompt reaches neither the row nor the logs, with the product's logging at DEBUG; unknown effort, unpriced model or fallback, zero output limit are refused; the shipped price table prices both models; `load_agent_settings` reads the agent key and the seeded prices, refuses an unpriced model, fails loudly on an unknown agent; the row stores in Postgres |
 | TST-023 | `live/test_agent_runtime_live.py` (on demand, by path) | the Claude API, rolled back | two calls on a synthetic French sentence each, effort `low`, a system prefix above the cache minimum: outcome `ok`, the expected sentiment, output tokens and cost above zero, the second call reads from the cache; prints usage and cost only |
 | TST-024 | `live/test_analyst_live.py` (on demand, by path) | the real Airtable base and the Claude API, nothing stored | the records, read in memory, through the analyst with the seeded settings and rulebooks, an empty vocabulary and no existing feature: outcome `ok`; one analysis per record, no unknown ref; every quote found word for word in its text (spaces, case and apostrophe style aside); language `fr`; candidate evidence from the batch with verbatim quotes (M7) and no `same_as_existing`; every theme used is defined; highlights present; prints counts, usage and cost per feedback |
@@ -50,10 +55,19 @@ Known limits of the scrub (LLD-018), which no test checks because code cannot me
 | TST-018 | `test_analyst_agent.py` | the real SDK on a recorded answer, compose Postgres, rolled back | the system blocks are the prompt, `product-context` and `analysis-rules`, the cache marker on the last only; the user content is JSON with the vocabulary, the feature titles and the feedbacks under refs `F01`, `F02` in order, with exactly the documented keys (`written_on` since M7) and no author or email; a text shaped like JSON or markup stays inside its field; an empty batch is refused before any request; the answer is a typed `AnalysisReport` and the refs map back to the feedback ids; an item never shows its text in `repr`; the shipped `agent.analyst` is valid and priced; both rulebooks ship and are seeded; the seeded settings load |
 | TST-019 | `test_analyse_service.py` (M7) | compose Postgres, fake source, the real SDK on recorded answers, rolled back | a batch is analysed, merged and traced: statuses, analyses without ref, language, a theme with counts per week and trend `new`, a feature and a bug with their evidence and quotes, the `ai_call` row linked to its run with the highlights; a candidate joins the existing feature it names, which is shown to the analyst; a theme reused by its normalised name, its description kept; an invented quote stored as null and counted. Retry rule: a feedback left out counts an attempt; a feedback that failed once goes alone; a refusal counts an attempt for each; a cut answer at the limit makes `failed`; an API error counts nothing and keeps its trace; a record gone or blank in its source becomes `failed`. The trace survives a failed merge and the feedbacks wait; no transaction open during the source read or the call; busy while the lock is held, no call; nothing waiting, no call; names, emails, phones and texts reach no row and no log |
 | TST-025 | `live/test_analyse_live.py` (on demand, by path) | the real Airtable base and the Claude API, compose Postgres, rolled back | the records ingested then analysed by the service with the seeded settings: outcome `ok`, every record analysed, none missing; themes with counts, features with evidence, quotes within the limit; no record text and no author name among the stored values; prints counts, usage, cost per feedback and corrections |
+| TST-051 | `test_scheduler_loop.py` (M13) | compose Postgres, rolled back | a failing step is recorded on its run and the next steps still run; the run is `failed`, with the whole-number and flag fields of the results as counts; a run whose steps pass is `ok`; runs left running are closed as interrupted; the loop starts, logs its interval and the starting backlog count, runs until stopped, then stops |
+| TST-052 | `test_backlog.py` (M13) | compose Postgres, rolled back | missing items enter as `selected` without theme or evidence, once; a discarded item is never brought back; an item matches by kind and normalised title; nothing is loaded while an analysis holds the lock |
+| TST-053 | `test_prioritizer_agent.py` (M13) | the real SDK on a recorded answer, compose Postgres, rolled back | the system blocks are the prompt and the two rulebooks, cached on the last; the user content holds the scales, the capacity, the backlog and the items under `P01`, with evidence counts, quotes and locked values exactly as documented; an empty batch is refused before any request; the answer is typed and the refs map back; the shipped `agent.prioritizer`, scales, capacity and rulebooks are valid, priced and seeded |
+| TST-054 | `test_prioritise_service.py` (M13) | compose Postgres, the real SDK on recorded answers, rolled back | only items never estimated or with newer evidence are sent, with their evidence counted; estimates stored with their reasons, MoSCoW, dependencies, `prioritised_at` the time of reading; scores by the formula and ranks; an item unchanged stays; recommendation and trade-offs in the `ai_call` row of the run; a value locked before is sent and kept; a value locked during the call is kept; a value off its scale refuses the item and counts an attempt; an item refused once goes alone; a cut answer counts an attempt for each; an item out of attempts is left out, with no call; an API error counts nothing and keeps its trace; nothing changed, no call; busy while the lock is held, no call |
+| TST-055 | `test_override_service.py` (M13) | compose Postgres, rolled back | an override locks the value, keeps its rationale and re-ranks at once; a value off its scale or an unknown input changes nothing; an unknown item is reported for an override and a status; a discarded item leaves the ranking and comes back to its rank; equal scores go to the item more customers ask for |
+| TST-056 | `test_api.py` (M13) | FastAPI's test client on the real app, the rolled-back session, a fake source, recorded answers | every read answers 200 with its shape, health `ok`; an item shows its why (values with reasons and locks, evidence by segment and plan, neighbours) and an unknown one is 404; an override answers with the locked item and its new score, 422 off scale, 404 unknown; a discard removes the rank; « analyse now » ingests then analyses; « prioritise now » estimates; both answer 409 while their lock is held |
+| TST-061 | `live/test_prioritise_live.py` (on demand, by path) | the Claude API, compose Postgres, rolled back | the real backlog marked as never estimated, one batch through the service: outcome `ok`, every item estimated, none refused; every stored value on its scale with a reason (the PO's locks excepted), every MoSCoW label with one, every item scored and ranked; a recommendation; prints usage and cost per item (BRD-002) |
+
+Not tested, stated: two writers of the backlog wait for each other instead of deadlocking. It holds by design, since each locks every feature in id order first (LLD-022), and a test would need two committed transactions on the product database.
 
 ## 4. Evals (`tests/automatic/evals/`, on demand)
 
-TST-031, M13: analyst and analyse service on a synthetic French set (coverage, valid enums, no identity in quotes, duplicates merged).
+TST-031, moved to the dataset part (owner's decision, 2026-11-19): analyst and analyse service on a synthetic French set (coverage, valid enums, no identity in quotes, duplicates merged), written with the demo dataset and its annotated subset (BRD-402, BRD-406).
 
 ## 5. Functional tests and demo script checks
 
@@ -95,6 +109,16 @@ TST-031, M13: analyst and analyse service on a synthetic French set (coverage, v
 | TST-107 | M7 | live suite `3 passed` (analyse, ingest, Airtable). The service on the five records: `ok`, 5 analysed, 0 missing, 5 themes, 5 features (1 bug), 5 evidence rows all with a quote, 0 corrections; 610 input, 2,128 output, 4,571 cache-write tokens; 0.067855 USD (0.0136 per feedback, first call), 19.1 s | ok |
 | TST-107 | M7 | after the tests `feedback`, `feature`, `theme` and `ai_call` hold 0 rows; our footprint on the host: 2 containers, 1 network, 1 volume | ok |
 | TST-107 | M7 | owner: the `written_on` field is not on the public form | pending |
+| TST-108 | M8 | volume checked empty (0 feedback, feature, theme, ai_call, run; no edited setting), then recreated with the three new feature columns | ok |
+| TST-108 | M8 | first live run: the five samples ingested and analysed, `ok`, 0.069975 USD, 18.9 s; the run row holds the counts per step and no error | ok |
+| TST-108 | M8 | `docker compose stop scheduler`: 1 s, `scheduler stopped`, exit 0; later runs call nothing when nothing waits | ok |
+| TST-108 | M8 | owner: one entry through the public form comes out analysed within one interval | pending |
+| TST-109 | M9 | 10 starting items in as `selected` beside the 5 candidates; a restart inserts none (`starting_backlog_inserted: 0`) | ok |
+| TST-110 | M10 | the unedited `rulebook.product-context` row deleted, reseeded without its capacity number; `agent.prioritizer`, the scales, the capacity and `rulebook.judgement-rules` seeded at version 1 | ok |
+| TST-111 | M11 | two real batches (10, then 5) estimated the 15 items: 0 refused, 0 corrections, 0.156580 and 0.088810 USD, 57 s and 38 s; scored and ranked; 13 Must points out of 40; later runs call nothing | ok |
+| TST-112 | M12 | `api` healthy, not published; from inside the container every read answers 200, "Pourquoi ?" gives neighbours, evidence by segment and four reasons; a discard re-ranks and a restore brings the item back to #1; an override locks; 422 off scale and on an unknown input, 404 on an unknown item; both commands 200 | ok |
+| TST-112 | M12 | footprint on the host: 3 containers, 1 network, 1 volume | ok |
+| TST-113 | M13 | `deploy.sh`: `226 passed` on the first run; ruff clean. Live prioritizer on the real backlog, rolled back: 10 estimated, 0 refused, 0 corrections, 5,730 output tokens (573 per item), 0.147124 USD (0.0147 per item), 50.8 s; the backlog unchanged afterwards | ok |
 
 ## Traceability
 
@@ -113,6 +137,10 @@ The register of this document: every test and check, where it is described, and 
 | TST-007 | `unit/test_text.py`, `unit/test_scrub.py` | §2 | LLD-018 |
 | TST-008 | `unit/test_guardrails.py` | §2 | LLD-018 |
 | TST-009 | `unit/test_merge.py`, `unit/test_trends.py` | §2 | LLD-018 |
+| TST-041 | `unit/test_scoring.py` | §2 | LLD-022 |
+| TST-042 | `unit/test_estimate_guardrails.py` | §2 | LLD-022 |
+| TST-043 | `unit/test_prioritizer_schema.py` | §2 | LLD-021 |
+| TST-044 | `unit/test_starting_backlog.py` | §2 | LLD-020 |
 | TST-011 | `contract/test_postgres.py` | §3 | LLD-005 |
 | TST-012 | `contract/test_scheduler_main.py` | §3 | LLD-006, LLD-011 |
 | TST-013 | `contract/test_schema.py` | §3 | LLD-005, LLD-012 |
@@ -127,7 +155,14 @@ The register of this document: every test and check, where it is described, and 
 | TST-023 | `live/test_agent_runtime_live.py` | §3 | LLD-016 |
 | TST-024 | `live/test_analyst_live.py` | §3 | LLD-017 |
 | TST-025 | `live/test_analyse_live.py` | §3 | LLD-015, LLD-018 |
-| TST-031 | analyst eval (pending, M13) | §4 | BRD-004, LLD-017, LLD-018 |
+| TST-051 | `contract/test_scheduler_loop.py` | §3 | LLD-011, LLD-019 |
+| TST-052 | `contract/test_backlog.py` | §3 | LLD-020 |
+| TST-053 | `contract/test_prioritizer_agent.py` | §3 | LLD-013, LLD-021 |
+| TST-054 | `contract/test_prioritise_service.py` | §3 | LLD-011, LLD-022 |
+| TST-055 | `contract/test_override_service.py` | §3 | LLD-011, LLD-022 |
+| TST-056 | `contract/test_api.py` | §3 | LLD-011, LLD-015, LLD-023 |
+| TST-061 | `live/test_prioritise_live.py` | §3 | LLD-021, LLD-022 |
+| TST-031 | analyst eval (pending, dataset part) | §4 | BRD-004, LLD-017, LLD-018 |
 | TST-100 | hand checks of M0 | §6 | LLD-008, LLD-009, ARC-002 |
 | TST-101 | hand checks of M1 | §6 | LLD-001, LLD-002, LLD-004, LLD-006, LLD-007, LLD-009, LLD-010 |
 | TST-102 | hand checks of M2 | §6 | LLD-005, LLD-012, LLD-013 |
@@ -136,6 +171,12 @@ The register of this document: every test and check, where it is described, and 
 | TST-105 | hand checks of M5 | §6 | LLD-004, LLD-016 |
 | TST-106 | hand checks of M6 | §6 | LLD-013, LLD-017 |
 | TST-107 | hand checks of M7 | §6 | LLD-012, LLD-013, LLD-014, LLD-018 |
+| TST-108 | hand checks of M8 | §6 | LLD-006, LLD-008, LLD-009, LLD-012, LLD-019 |
+| TST-109 | hand checks of M9 | §6 | LLD-020 |
+| TST-110 | hand checks of M10 | §6 | LLD-013, LLD-021 |
+| TST-111 | hand checks of M11 | §6 | LLD-022 |
+| TST-112 | hand checks of M12 | §6 | LLD-008, LLD-023 |
+| TST-113 | hand checks of M13 | §6 | LLD-021, LLD-022 |
 
 ### Acceptance checks and objective measures
 
@@ -150,7 +191,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-207 | same (proposed scenario) | BRD-507 | pending |
 | TST-208 | same (proposed scenario) | BRD-508 | pending |
 | TST-301 | timed read of highlights and themes at the rehearsal | BRD-001 | pending |
-| TST-302 | contract test: every prioritised item carries a rationale per input and for MoSCoW | BRD-002 | pending (prioritisation) |
+| TST-302 | every prioritised item carries a rationale per input and for MoSCoW: refused otherwise (TST-042), stored with them (TST-054), on the real backlog (TST-061) | BRD-002 | ok (M13) |
 | TST-303 | eval: rubric judge on stories | BRD-003 | pending (writer) |
-| TST-304 | eval: request recall and theme precision on the annotated set (BRD-406) | BRD-004 | pending (TST-031) |
+| TST-304 | eval: request recall and theme precision on the annotated set (BRD-406) | BRD-004 | pending (TST-031, dataset part) |
 | TST-305 | no name, email or comment in any row or log (TST-015, TST-019, TST-022, TST-025); no prompt in the `ai_call` row or the logs, even at DEBUG (TST-016) | BRD-005 | ingest ok (M4); agent runtime ok (M5); analysis ok (M7), within the scrub's stated limits |

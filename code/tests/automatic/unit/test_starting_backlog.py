@@ -1,0 +1,16 @@
+# Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
+"""The shipped starting backlog (BRD-404): valid, about ten items, one per kind and title."""
+
+from backend.domain.text import normalise_title
+from backend.services.backlog import read_starting_backlog
+
+
+def test_the_shipped_file_is_valid_with_about_ten_items():
+    items = read_starting_backlog()
+    assert 8 <= len(items) <= 12
+    assert all(item.title.strip() and item.description.strip() for item in items)
+
+
+def test_no_two_items_share_a_kind_and_a_normalised_title():
+    keys = [(item.kind, normalise_title(item.title)) for item in read_starting_backlog()]
+    assert len(keys) == len(set(keys))

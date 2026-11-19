@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.5, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 0.6, 2026-11-19. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -121,7 +121,7 @@ Seven layers, one rule each. The module layout that implements them is in the LL
 | `repository` | SQL, read models | logic |
 | `sources` | read access to the systems of record: `fetch_since`, `fetch_by_refs`, items in memory | writes to a source, stores anything |
 
-Concurrency: a command and a scheduler run may happen at the same time in two processes. Services take Postgres advisory locks, one per feature and one for prioritisation, so they never write the same rows together.
+Concurrency: a command and a scheduler run may happen at the same time in two processes. Each kind of work (ingest, analysis, prioritisation) takes its own Postgres advisory lock, so two runs of the same work never overlap; the second one answers « busy ». Every writer of the backlog locks its items, all of them and in the same order, for a short write only, never during a Claude call: an override is instant, and a value the PO locks while the prioritizer thinks is kept.
 
 ## 6. The four agents and the calls between flows
 
@@ -180,7 +180,7 @@ Léa, PM at an agency on the Pro plan, writes to support@ asking for a Gantt vie
 | 3 | Batch | services | takes the oldest new feedbacks by the date they were written, up to 30; re-reads text in memory; loads vocabulary and feature titles | nothing |
 | 4 | Analyst | agents | one structured call: summary, two requests (Gantt = feature, slow board = bug), themes, candidates | nothing yet |
 | 5 | Guardrails and merge | domain | coverage and enum checks; quotes scrubbed; "Vue Gantt" matched to an existing feature, evidence +1; the bug joins its cluster | `feedback.analysis`, `theme` counts and trend, `feature` evidence; `ai_call` row |
-| 6 | Prioritise | services, if anything changed | prioritizer re-estimates only the features whose evidence changed, locked overrides respected; score, rank, capacity recomputed in code for all | `feature` RICE, score, rank, MoSCoW; `ai_call` row |
+| 6 | Prioritise | services, if anything changed | prioritizer re-estimates only the features never estimated or whose evidence changed, up to 10 per run, locked overrides respected; every value needs its reason or the item waits for the next run; score, rank, capacity recomputed in code for all | `feature` RICE, score, rank, MoSCoW, risks, dependencies; `ai_call` row with the recommendation and trade-offs |
 | 7 | Automatic story | services, if the switch is on | "Vue Gantt" is Must without a current story → writer | `story` v1; `ai_call` row |
 | 8 | Portal | api | Inbox shows the summary with a link to Gmail; Backlog shows the new rank | nothing |
 
@@ -271,7 +271,7 @@ erDiagram
 | `feedback` | one row per source item: source, `source_ref`, link, the date its author wrote it (the arrival time when the source has none) and received_at, status (`ingested`, `analysed`, `failed`), failed attempts, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
-| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté) | analyse (merge), prioritise, override |
+| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, RICE inputs with rationales and locks, score, rank, MoSCoW with its rationale, risks, dependencies, status (`candidate`, `selected`, `discarded`, shown as candidat, retenu, écarté). The starting backlog, the items the PO had before (BRD-404), enters as retenu, without theme or evidence | analyse (merge), the starting backlog, prioritise, override |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, complexity, assumptions, questions, the PO instruction | write_story |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
@@ -297,7 +297,7 @@ What the PO configures, apart from what the PO does with the product.
 
 | Rulebook | Used by | Contains |
 | --- | --- | --- |
-| product-context | all four agents | goals of the quarter, personas, segments, capacity, constraints, the product |
+| product-context | all four agents | goals of the quarter, personas, segments, constraints, the product; the sprint capacity is a setting beside it, so code and the agents read one number |
 | judgement-rules | prioritizer, assistant, writer | RICE scales and anchors, MoSCoW, evidence rules, tie-breakers, explanation rules |
 | analysis-rules | analyst | theme vocabulary and naming, request vs bug vs praise vs question, urgency, trend meaning |
 | story-standards | writer | story format, criteria rules, INVEST, complexity anchors, split rules, definition of ready |
@@ -364,7 +364,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-011 | Two flows, one writer | §4 | BRD-119, BRD-307 |
 | HLD-012 | Three images; the backend runs as API and as scheduler | §5 | BRD-101, BRD-306, BRD-307 |
 | HLD-013 | Seven backend layers, one rule each | §5.1 | BRD-204, BRD-307 |
-| HLD-014 | Advisory locks between the two processes | §5.1 | BRD-306, BRD-307 |
+| HLD-014 | Advisory locks between the two processes; short row locks for every backlog writer | §5.1 | BRD-302, BRD-306, BRD-307 |
 | HLD-015 | API routes, the single door; chat and portal share reads and commands | §6 | BRD-131, BRD-307 |
 | HLD-020 | Analyst agent | §6 | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-107 |
 | HLD-021 | Prioritizer agent | §6 | BRD-110, BRD-111, BRD-116, BRD-206 |
@@ -373,7 +373,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-024 | Merge, guardrails and scoring in code | §5.1, §6 | BRD-105, BRD-112, BRD-113, BRD-204 |
 | HLD-030 | Ingest from each source from its cursor | §7.1 steps 1–2 | BRD-101, BRD-207, BRD-208, BRD-209 |
 | HLD-031 | Batch analysis: re-read in memory, analyst, guardrails, merge; a failed analysis retried, a problem feedback alone | §7.1 steps 3–5, "When an analysis fails" | BRD-102, BRD-103, BRD-104, BRD-105, BRD-106, BRD-207, BRD-301, BRD-306 |
-| HLD-032 | Re-prioritise only the features whose evidence changed | §7.1 step 6, "Stability" | BRD-119, BRD-205 |
+| HLD-032 | Re-prioritise only the features never estimated or whose evidence changed; a refused estimate retried, then left until new evidence | §7.1 step 6, "Stability" | BRD-119, BRD-202, BRD-205, BRD-306 |
 | HLD-033 | Automatic story for a Must without one | §7.1 step 7 | BRD-126 |
 | HLD-034 | A feedback shown with its link to the source | §7.1 step 8 | BRD-108 |
 | HLD-035 | Override: lock, re-rank in code, no Claude call | §7.2 | BRD-117, BRD-201, BRD-302 |
@@ -386,7 +386,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-051 | Table `customer` | §8.2 | BRD-208, BRD-209 |
 | HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207, BRD-306, BRD-404 |
 | HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
-| HLD-054 | Tables `feature` (of kind feature or bug), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118 |
+| HLD-054 | Tables `feature` (of kind feature or bug; the starting backlog), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118, BRD-404 |
 | HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124 |
 | HLD-056 | Table `explanation` | §8.2 | BRD-115 |
 | HLD-057 | Table `ai_call` | §8.2 | BRD-150, BRD-309 |
@@ -437,6 +437,6 @@ The register of this document: every design item and decision, where it is descr
 
 ### Gaps
 
-- Not designed yet: BRD-109 (inbox filters), BRD-127 (story edited in place), BRD-128 (drift flag); in part: BRD-132 (the sprint proposal itself), BRD-404 (the starting backlog, designed with M9; the original dates are HLD-040 and HLD-052).
+- Not designed yet: BRD-109 (inbox filters), BRD-127 (story edited in place), BRD-128 (drift flag); in part: BRD-132 (the sprint proposal itself).
 - Infrastructure only: BRD-305 (ARCHITECTURE Traceability).
 - Verified, not designed: BRD-406 (TEST_BOOK).

@@ -1,40 +1,15 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The queries of the analyse service: the lock, the batch, what the analyst sees, dates per theme."""
+"""The queries of the analyse service: the batch, what the analyst sees, dates per theme."""
 
 from collections import defaultdict
-from collections.abc import Collection, Iterator
-from contextlib import contextmanager
+from collections.abc import Collection
 from datetime import UTC, date
 from uuid import UUID
 
-from sqlalchemy import Engine, text
 from sqlmodel import Session, col, select
 
 from backend.domain.enumerations import FeatureStatus, FeedbackStatus, Source
 from backend.repository.tables import Feature, Feedback, FeedbackTheme, Theme
-
-# Arbitrary, unique on this database: "PO Partner analysis" (7_410_001 is prepare_database).
-ANALYSIS_LOCK_ID = 7_410_002
-
-
-@contextmanager
-def analysis_lock(engine: Engine) -> Iterator[bool]:
-    """Try the analysis lock on a connection of its own; yield whether this caller holds it.
-
-    A session-level advisory lock, so it spans the service's several commits; it is
-    released here, on the connection that took it, whatever happens in between.
-    """
-    with engine.connect() as connection:
-        acquired = connection.execute(
-            text("select pg_try_advisory_lock(:id)"), {"id": ANALYSIS_LOCK_ID}
-        ).scalar_one()
-        connection.commit()  # the lock outlives the transaction; no transaction stays open
-        try:
-            yield acquired
-        finally:
-            if acquired:
-                connection.execute(text("select pg_advisory_unlock(:id)"), {"id": ANALYSIS_LOCK_ID})
-                connection.commit()
 
 
 def oldest_ingested(

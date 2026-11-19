@@ -14,7 +14,7 @@ Trois offres :
 
 ## L'équipe produit
 
-Camille est la seule Product Owner de Taskflow. Elle travaille avec deux squads, pour une capacité d'environ 40 points par sprint de deux semaines.
+Camille est la seule Product Owner de Taskflow. Elle travaille avec deux squads, en sprints de deux semaines ; leur capacité par sprint, en points de story, est un réglage.
 
 ## Qui nous écrit
 
@@ -40,5 +40,5 @@ Proposés par défaut ; Camille les remplace par les siens.
 
 ## Contraintes
 
-- Pas de nouvelle embauche ce trimestre : la capacité de 40 points par sprint est fixe.
+- Pas de nouvelle embauche ce trimestre : la capacité par sprint est fixe.
 - Les données des clients restent dans leurs outils d'origine ; Taskflow n'en garde que des références (RGPD).

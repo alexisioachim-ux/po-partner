@@ -24,7 +24,7 @@ from backend.domain.enumerations import (
     ThemeTrend,
 )
 from backend.domain.trends import counts_by_week
-from backend.repository.analyse_queries import analysis_lock
+from backend.repository.locks import analysis_lock
 from backend.repository.tables import (
     AiCall,
     Customer,

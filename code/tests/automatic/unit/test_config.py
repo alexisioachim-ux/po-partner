@@ -97,3 +97,22 @@ def test_missing_anthropic_api_key_fails(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     with pytest.raises(ValidationError):
         load_config()
+
+
+def test_the_scheduler_interval_and_the_api_address_have_defaults_and_read_the_environment(
+    monkeypatch,
+):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    for name in ("SCHEDULER_INTERVAL_SECONDS", "API_HOST", "API_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    config = load_config()
+    assert (config.scheduler_interval_seconds, config.api_host, config.api_port) == (
+        60,
+        "0.0.0.0",
+        8000,
+    )
+    monkeypatch.setenv("SCHEDULER_INTERVAL_SECONDS", "15")
+    assert load_config().scheduler_interval_seconds == 15
+    monkeypatch.setenv("SCHEDULER_INTERVAL_SECONDS", "0")
+    with pytest.raises(ValidationError):
+        load_config()

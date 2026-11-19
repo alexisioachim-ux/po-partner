@@ -14,6 +14,7 @@ from sqlmodel import Session, col, select
 from backend.domain.enumerations import FeedbackStatus, Source
 from backend.domain.pseudonym import customer_key
 from backend.repository.ingest_queries import find_customer, read_cursor, write_cursor
+from backend.repository.locks import ingest_lock
 from backend.repository.tables import Customer, Feedback, SourceCursor
 from backend.services.ingest import IngestResult, ingest_source
 from backend.sources.source_item import FetchResult, SourceError, SourceItem
@@ -237,6 +238,16 @@ def test_a_failure_inside_the_batch_leaves_no_row_and_the_old_cursor(ingest_sess
     assert stored_feedback(ingest_session) == []
     assert find_customer(ingest_session, key_of(first)) is None
     assert read_cursor(ingest_session, Source.AIRTABLE) == OLD_CURSOR
+
+
+def test_an_ingest_is_busy_while_another_holds_its_lock(ingest_session, engine):
+    connector = FakeConnector(ingest_session, [make_item(1)])
+    with ingest_lock(engine) as held:
+        assert held
+        result = ingest_source(ingest_session, connector, SECRET)
+    assert result == IngestResult(fetched=0, stored=0, already_known=0, skipped_blank=0, busy=True)
+    assert connector.cursors_received == []
+    assert stored_feedback(ingest_session) == []
 
 
 def test_no_transaction_is_open_during_the_fetch(ingest_session):

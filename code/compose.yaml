@@ -28,6 +28,8 @@ x-backend-environment: &backend-environment
   PSEUDONYM_SECRET: ${PSEUDONYM_SECRET:?set PSEUDONYM_SECRET in .env}
   # Claude API key for the agents' calls (M5).
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
+  # Time between two scheduler runs (M8, ARC-016): 60 by default, 15 for the PoC review.
+  SCHEDULER_INTERVAL_SECONDS: ${SCHEDULER_INTERVAL_SECONDS:-60}
 
 services:
   postgres:
@@ -53,9 +55,8 @@ services:
           memory: 512M
     restart: unless-stopped
 
-  # The backend image run as the scheduler process. M1: one plumbing check, then exit 0.
-  # M8 turns it into the timer loop and switches restart to unless-stopped; until then a
-  # clean exit must not restart.
+  # The backend image run as the scheduler process: the timer loop of flow A (M8).
+  # A stop lets the current run finish; a run with two Claude calls takes about a minute.
   scheduler:
     build: *backend-build
     image: po_partner-backend
@@ -70,7 +71,33 @@ services:
       resources:
         limits:
           memory: 768M
-    restart: "no"
+    stop_grace_period: 120s
+    restart: unless-stopped
+
+  # The backend image run as the api process (M12): reads, commands, health, on port 8000
+  # inside our network only. Not published: only the portal will be (ARC-103).
+  api:
+    build: *backend-build
+    image: po_partner-backend
+    command: ["python", "-m", "backend.api"]
+    environment: *backend-environment
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - po_partner
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
 
   # Same image, runs the test suite against the compose Postgres. Not started by `up`;
   # scripts/deploy.sh runs it between build and up:  docker compose run --rm test

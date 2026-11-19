@@ -9,13 +9,13 @@ configures at run time (HLD-060, HLD-085).
 
 Each module adds the keys it uses when it arrives: M1 the database URL and the
 log level, M3 the Airtable source, M4 the pseudonym secret, M5 the Claude API
-key. Source credentials
+key, M8 the scheduler interval, M12 the API address. Source credentials
 move to the encrypted `settings` table in the admin part (HLD-086).
 """
 
 from typing import Literal
 
-from pydantic import Field, PostgresDsn, SecretStr
+from pydantic import Field, PositiveInt, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -42,6 +42,14 @@ class Config(BaseSettings):
     )
     anthropic_api_key: SecretStr = Field(
         description="Claude API key from the Console, for the agents' calls; a SecretStr never prints"
+    )
+    api_host: str = Field(default="0.0.0.0", description="Address the api process listens on")
+    api_port: PositiveInt = Field(
+        default=8000, description="Port of the api process, inside the network"
+    )
+    scheduler_interval_seconds: PositiveInt = Field(
+        default=60,
+        description="Time between the starts of two scheduler runs; 15 for the PoC review",
     )
 
 

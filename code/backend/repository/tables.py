@@ -134,10 +134,10 @@ class Feature(SQLModel, table=True):
     """A candidate or backlog item, of kind feature or bug, with its evidence, estimates and rank.
 
     Written by analyse (M7: kind, title, description, theme, evidence), by the
-    starting backlog (M9), by prioritise (M11: `rice`, `score`, `rank`, `moscow`)
-    and by override (M12: locks). `rice` holds one entry per input (reach, impact,
-    confidence, effort) with `value`, `rationale` and `locked`; its schema is owned
-    by the domain.
+    starting backlog (M9), by prioritise (M11: `rice`, `score`, `rank`, `moscow`,
+    `risks`, `dependencies`, `prioritization_attempts`) and by override (M11:
+    locks). `rice` holds one entry per input (reach, impact, confidence, effort)
+    with `value`, `rationale` and `locked`; its schema is owned by the domain.
     """
 
     __tablename__ = "feature"
@@ -153,6 +153,9 @@ class Feature(SQLModel, table=True):
     rank: int | None = None
     moscow: Moscow | None = Field(default=None, sa_column=Column(String(32), nullable=True))
     moscow_rationale: str | None = None
+    risks: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
+    dependencies: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
+    prioritization_attempts: int = Field(default=0, description="Estimates that were refused")
     evidence_count: int = 0
     evidence_changed_at: datetime | None = Field(
         default=None, sa_column=timestamp_column(nullable=True)

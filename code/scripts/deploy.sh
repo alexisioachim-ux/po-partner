@@ -6,8 +6,9 @@
 #   1. mirror code/ into the server workspace with rsync: the server holds exactly
 #      what runs (build artefacts excluded, the server's .env protected);
 #   2. docker compose build in that workspace;
-#   3. docker compose run --rm test: the suite runs inside the backend image and a
-#      failure stops here, so a broken build never reaches `up`;
+#   3. stop the scheduler, so no analysis runs beside the tests, then
+#      docker compose run --rm test: the suite runs inside the backend image; a failure
+#      restarts the scheduler that ran before and stops here, so a broken build never reaches `up`;
 #   4. docker compose up -d, then docker compose ps -a so the result is visible.
 #
 # Connection details come from private/.env at the repository root (one level above
@@ -52,4 +53,6 @@ rsync -az --delete \
 echo "synced to $deploy_ssh:$deploy_path"
 
 # 2. Build.  3. Tests gate the deploy.  4. Start and show the result.
-remote "cd '$deploy_path' && docker compose build && docker compose run --rm test && docker compose up -d && docker compose ps -a"
+remote "cd '$deploy_path' && docker compose build && docker compose stop scheduler \
+  && { docker compose run --rm test || { docker compose start scheduler; exit 1; }; } \
+  && docker compose up -d && docker compose ps -a"

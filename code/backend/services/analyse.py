@@ -52,11 +52,12 @@ from backend.domain.text import normalise_title
 from backend.domain.trends import TrendRule, counts_by_week, theme_trend
 from backend.repository.analyse_queries import (
     all_themes,
-    analysis_lock,
     oldest_ingested,
     open_features,
     written_dates_by_theme,
 )
+from backend.repository.feature_queries import lock_features
+from backend.repository.locks import analysis_lock
 from backend.repository.settings import read_rulebook, read_setting
 from backend.repository.tables import (
     Feature,
@@ -342,11 +343,13 @@ def _merge(
     for analysis in guarded.report.analyses:
         _store_analysis(session.get(Feedback, feedback_ids[analysis.ref]), analysis, now)
 
+    features = lock_features(session)  # every writer of features locks them all first, by id
     evidence: list[tuple[UUID, str, str]] = []  # feature id, ref, quote
     for feature_id, quotes in plan.evidence_for_existing.items():
-        feature = session.get(Feature, feature_id)
+        feature = features[feature_id]
         feature.evidence_count += len(quotes)
         feature.evidence_changed_at = feature.updated_at = now
+        feature.prioritization_attempts = 0  # new evidence: worth estimating again
         evidence += [(feature_id, ref, quote) for ref, quote in quotes.items()]
     for new_feature in plan.new_features:
         feature = Feature(
