@@ -8,8 +8,8 @@ credential lives in code (CLAUDE.md rule 3). The class is `Config`, not
 configures at run time (HLD §8.2, §10).
 
 Each module adds the keys it uses when it arrives: M1 the database URL and the
-log level, M3 the Airtable source. Source credentials move to the encrypted
-`settings` table in the admin part (HLD §10).
+log level, M3 the Airtable source, M4 the pseudonym secret. Source credentials
+move to the encrypted `settings` table in the admin part (HLD §10).
 """
 
 from typing import Literal
@@ -34,6 +34,10 @@ class Config(BaseSettings):
     airtable_base_id: str = Field(description="Base id, app...")
     airtable_table_id: str = Field(
         description="Table id, tbl...; in the API path and in record links"
+    )
+    pseudonym_secret: SecretStr = Field(
+        min_length=32,
+        description="Key of the customer HMAC (D-19); changing it gives every customer a new key",
     )
 
 

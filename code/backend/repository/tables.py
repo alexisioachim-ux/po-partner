@@ -64,11 +64,11 @@ class Customer(SQLModel, table=True):
     __tablename__ = "customer"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    key: str = Field(unique=True, description="HMAC-SHA256 hex of the email, else the author")
-    segment: str | None = Field(
-        default=None, description="From the role, mapping in analysis-rules"
+    key: str = Field(
+        unique=True, description="HMAC-SHA256 hex of the email, else the author, else the item"
     )
-    tier: str | None = Field(default=None, description="From the plan: Free, Pro, Enterprise")
+    segment: str | None = Field(default=None, description="The role given in the source")
+    tier: str | None = Field(default=None, description="The plan: Free, Pro, Enterprise")
     first_seen_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
     last_seen_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
 

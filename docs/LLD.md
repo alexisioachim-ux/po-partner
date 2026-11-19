@@ -28,10 +28,10 @@ Version 0.1, 2026-11-18. Scope: modules, functions, schemas, configuration, erro
 | logging | `backend/logging_config.py` | M1 |
 | `api` | `backend/api/` | later part |
 | `scheduler` | `backend/scheduler/__main__.py` | M1 plumbing check; M8 loop |
-| `services` | `backend/services/` | M4 ingest, M7 analyse |
+| `services` | `backend/services/ingest.py` | M4 ingest; M7 analyse |
 | `agents` | `backend/agents/` | M5 runtime, M6 analyst |
-| `domain` | `backend/domain/enumerations.py` | M2: enumerations shared across layers (channels, statuses, outcomes); M7 guardrails, merge |
-| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py` | M1 engine; M2 tables, lifecycle, settings store; queries per module |
+| `domain` | `backend/domain/enumerations.py`, `pseudonym.py` | M2: enumerations shared across layers (channels, statuses, outcomes); M4 customer key; M7 guardrails, merge |
+| `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; queries per module |
 | defaults | `backend/defaults/` | M2: `settings.json`, later `rulebooks/*.md`; seeded into `settings` at start |
 | `sources` | `backend/sources/source_item.py`, `airtable.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector |
 
@@ -48,6 +48,7 @@ Each layer's `__init__.py` states what the layer owns and what it never does (HL
 | `AIRTABLE_TOKEN` | `SecretStr` | required | scheduler (ingest, analyse) | `.env`, until the encrypted `settings` table (admin part) |
 | `AIRTABLE_BASE_ID` | str | required | scheduler | `.env` |
 | `AIRTABLE_TABLE_ID` | str (`tbl...`) | required | scheduler | `.env`; the table id, not the name: it serves the API path and the record links |
+| `PSEUDONYM_SECRET` | `SecretStr`, at least 32 characters | required | scheduler (ingest) | `.env`; `openssl rand -hex 32`, never changed once data exists: every customer would get a new key |
 
 A missing or invalid value raises pydantic's `ValidationError` at start; the process exits non-zero with the traceback. Deliberate: a misconfigured container must fail loudly, not run with defaults.
 
@@ -99,7 +100,8 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - Configuration errors fail at process start, loudly.
 - The scheduler logs the exception and exits 1 when the database cannot be prepared (M1, M2); M8 turns run-time failures into a recorded failed run that does not stop the loop.
 - `MissingSettingError` (a `KeyError`) when code reads a settings key that is absent: the defaults were not seeded or the key was removed. Loud on purpose, never a silent default.
-- Later modules add their rules here: source errors, Claude call errors, guardrail rejections.
+- Ingest (M4) catches nothing: a `SourceError` is raised before any write, any other error leaves the transaction to the caller's `session_scope`, which rolls back. Rows and cursor stay as they were and the next run retries.
+- Later modules add their rules here: Claude call errors, guardrail rejections.
 
 ## 12. Schema (`backend/repository/tables.py`, M2)
 
@@ -147,3 +149,36 @@ Each module adds the keys it consumes, with their defaults, in the module that i
 - `fetch_by_refs(refs)`: `OR(RECORD_ID() = '...')` in chunks of 50; no request for an empty list.
 - Mapping: record `id` → `source_ref`; record `createdTime` → `received_at`; fields `author_name`, `email`, `plan`, `role`, `area`, `nps_score`, `comment` → `author`, `email`, `plan`, `role`, `area`, `nps_score`, `text`. The field names are module constants: the source contract that `scripts/airtable_bootstrap.py` creates.
 - Errors: any non-200 response or `httpx` error becomes a `SourceError` (429 rate limit included: 5 requests per second per base). A formula value holding a quote or a backslash is refused with `ValueError` before any request.
+- `AirtableSource.source` names the channel, so ingest knows which cursor to use even when nothing comes back.
+
+## 15. Ingest (M4)
+
+### Customer key (`backend/domain/pseudonym.py`)
+
+`customer_key(secret, *, source, source_ref, email, author)` returns an HMAC-SHA256 in hexadecimal (64 characters), keyed by `PSEUDONYM_SECRET`, over the first identity present:
+
+| Case | Value hashed |
+| --- | --- |
+| email given | `email:<normalised email>` |
+| else name given | `author:<normalised name>` |
+| else (anonymous) | `anonymous:<source>:<source_ref>`: each anonymous item is its own customer |
+
+Normalised means NFKC, trimmed, case-folded. A blank value counts as absent. The labels keep a name written like an email apart from that email.
+
+### Service (`backend/services/ingest.py`)
+
+`ingest_source(session, connector, pseudonym_secret) -> IngestResult`:
+
+1. Read the cursor of `connector.source`, then commit: no transaction stays open during the network calls.
+2. `connector.fetch_since(cursor)`.
+3. Skip the items already stored or already seen in this fetch (`already_known`) and those with a blank comment (`skipped_blank`).
+4. For each remaining item, oldest first: find or create the `customer`, add the `feedback` (status `ingested`).
+5. Write the cursor if it moved, commit, log one line with the counts.
+
+`IngestResult(fetched, stored, already_known, skipped_blank)`; `fetched` is the sum of the other three. Rows and cursor share one transaction; the unique `(source, source_ref)` is the backstop.
+
+Customer fields: `tier` = `plan`, `segment` = `role`, both as given by the source; a non-empty value in a newer item replaces the stored one. `first_seen_at` and `last_seen_at` come from `received_at`. No advisory lock: only the scheduler runs ingest, one step at a time. M8 calls the service inside `session_scope` and builds the connector from `Config`.
+
+### Queries (`backend/repository/ingest_queries.py`)
+
+`read_cursor`, `write_cursor`, `stored_source_refs`, `find_customer`.

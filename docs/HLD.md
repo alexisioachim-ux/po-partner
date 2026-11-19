@@ -254,7 +254,7 @@ erDiagram
 
 | Table | What it holds | Written by |
 | --- | --- | --- |
-| `customer` | one row per pseudonymous customer key (hash of the sender), with segment and plan tier; no identity | ingest |
+| `customer` | one row per pseudonymous customer key (keyed hash of the sender; an anonymous submission is its own customer), with segment (the role given in the source) and plan tier; no identity | ingest |
 | `feedback` | one row per source item: source, `source_ref`, link, received_at, status, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
@@ -286,7 +286,7 @@ What the PO configures, apart from what the PO does with the product.
 | --- | --- | --- |
 | product-context | all four agents | goals of the quarter, personas, segments, capacity, constraints, the product |
 | judgement-rules | prioritizer, assistant, writer | RICE scales and anchors, MoSCoW, evidence rules, tie-breakers, explanation rules |
-| analysis-rules | analyst | theme vocabulary and naming, request vs bug vs praise vs question, urgency, segment mapping, trend meaning |
+| analysis-rules | analyst | theme vocabulary and naming, request vs bug vs praise vs question, urgency, trend meaning |
 | story-standards | writer | story format, criteria rules, INVEST, complexity anchors, split rules, definition of ready |
 
 Rulebooks are versioned settings, edited from the admin screen, injected as cached system blocks. A change flags the backlog for re-prioritisation. Switches: story auto-generation, batch size, model and effort per agent. Credentials for the three sources are entered once in the admin screen and stored encrypted.
@@ -328,4 +328,4 @@ Rulebooks are versioned settings, edited from the admin screen, injected as cach
 | D-16 | One writer implementation, two triggers: automatic from the timer, on demand from a command | agreed |
 | D-17 | Completeness kept: three live channels, admin screen, full portal | agreed |
 | D-18 | Synthetic dataset with planted traps, reviewed by hand; traps test behaviour and are never referenced by a prompt or a rule | agreed |
-| D-19 | Pseudonymous customer key: HMAC-SHA256 of the email, else of the author name, keyed by `PSEUDONYM_SECRET` from the environment; neither value stored | agreed |
+| D-19 | Pseudonymous customer key: HMAC-SHA256 of the email, else of the author name, else of the item's reference (an anonymous submission counts as one separate customer), keyed by `PSEUDONYM_SECRET` from the environment; neither email nor name stored. Limit accepted: two people with the same name and no email become one customer | agreed |

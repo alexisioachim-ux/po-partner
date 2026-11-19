@@ -24,6 +24,8 @@ x-backend-environment: &backend-environment
   AIRTABLE_TOKEN: ${AIRTABLE_TOKEN:?set AIRTABLE_TOKEN in .env}
   AIRTABLE_BASE_ID: ${AIRTABLE_BASE_ID:?set AIRTABLE_BASE_ID in .env}
   AIRTABLE_TABLE_ID: ${AIRTABLE_TABLE_ID:?set AIRTABLE_TABLE_ID in .env}
+  # Key of the pseudonymous customer key (M4, D-19). Never changes once data exists.
+  PSEUDONYM_SECRET: ${PSEUDONYM_SECRET:?set PSEUDONYM_SECRET in .env}
 
 services:
   postgres:

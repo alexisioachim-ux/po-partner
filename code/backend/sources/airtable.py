@@ -42,6 +42,8 @@ FIELD_CREATED = "created_time"
 class AirtableSource:
     """Read access to one Airtable table, by id."""
 
+    source = Source.AIRTABLE
+
     def __init__(
         self, token: str, base_id: str, table_id: str, client: httpx.Client | None = None
     ) -> None:
@@ -102,7 +104,7 @@ class AirtableSource:
         """Map one API record to a `SourceItem`; `createdTime` is the received time."""
         fields = record.get("fields", {})
         return SourceItem(
-            source=Source.AIRTABLE,
+            source=self.source,
             source_ref=record["id"],
             received_at=datetime.fromisoformat(record["createdTime"]),
             link=f"{self._link_prefix}/{record['id']}",

@@ -7,13 +7,15 @@ from pydantic import ValidationError
 from backend.config import load_config
 
 URL = "postgresql+psycopg://po_partner:secret@postgres:5432/po_partner"
+PSEUDONYM_SECRET = "unit-test-secret-of-at-least-32-characters"
 
 
 @pytest.fixture(autouse=True)
-def airtable_environment(monkeypatch):
+def required_environment(monkeypatch):
     monkeypatch.setenv("AIRTABLE_TOKEN", "pat-test")
     monkeypatch.setenv("AIRTABLE_BASE_ID", "appTEST")
     monkeypatch.setenv("AIRTABLE_TABLE_ID", "tblTEST")
+    monkeypatch.setenv("PSEUDONYM_SECRET", PSEUDONYM_SECRET)
 
 
 def test_reads_database_url_and_log_level(monkeypatch):
@@ -55,5 +57,26 @@ def test_airtable_token_is_a_secret_that_never_prints(monkeypatch):
 def test_missing_airtable_token_fails(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.delenv("AIRTABLE_TOKEN")
+    with pytest.raises(ValidationError):
+        load_config()
+
+
+def test_pseudonym_secret_is_a_secret_that_never_prints(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    config = load_config()
+    assert config.pseudonym_secret.get_secret_value() == PSEUDONYM_SECRET
+    assert PSEUDONYM_SECRET not in repr(config)
+
+
+def test_missing_pseudonym_secret_fails(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.delenv("PSEUDONYM_SECRET")
+    with pytest.raises(ValidationError):
+        load_config()
+
+
+def test_short_pseudonym_secret_fails(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv("PSEUDONYM_SECRET", "change-me")
     with pytest.raises(ValidationError):
         load_config()

@@ -1,12 +1,14 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""Fixtures shared by the contract tests: the real engine and a session that leaves nothing behind."""
+"""Fixtures shared by the tests that use Postgres: the real engine and sessions that leave nothing behind."""
 
 import pytest
 from sqlmodel import Session
 
 from backend.config import load_config
 from backend.defaults import DEFAULTS_DIR
+from backend.domain.enumerations import Source
 from backend.repository.database import create_engine_from, prepare_database
+from backend.repository.tables import SourceCursor
 
 
 @pytest.fixture(scope="session")
@@ -31,3 +33,13 @@ def session(engine):
         finally:
             session.close()
             transaction.rollback()
+
+
+@pytest.fixture
+def ingest_session(session):
+    """A session where Airtable has no cursor yet, whatever the product database holds."""
+    cursor = session.get(SourceCursor, Source.AIRTABLE)
+    if cursor is not None:
+        session.delete(cursor)
+        session.commit()
+    return session
