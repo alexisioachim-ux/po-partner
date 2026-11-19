@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.8, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
+Version 0.9, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -46,17 +46,17 @@ flowchart LR
 ## 3. Networking
 
 - One private Docker network, `po_partner`. All four processes on it; nothing else joins it.
-- Exposed to the host: `portal` only, on `127.0.0.1:8300` (free at inventory time; a sibling product already uses the same loopback pattern). `api` and `postgres` have no published ports.
+- Exposed: `portal` only, on `127.0.0.1:8300` (free at inventory time; a sibling product already uses the same loopback pattern) and, since 2026-11-19, on the server's Tailscale address (`PORTAL_TAILNET_ADDRESS` in `.env`, port 8300), so the owner's devices on the tailnet open it without an SSH forward (ARC-111). Never on the LAN address. `api` and `postgres` have no published ports.
 - Inside: `portal` → `api:8000`; `api` and `scheduler` → `postgres:5432`.
 - Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler` → Gmail IMAP (993), Jira and Airtable over HTTPS. Nothing inbound from the internet; no port opened on the home router.
-- PoC reviewer access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's existing Tailscale is an alternative path; it is not modified.
+- PoC reviewer access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's Tailscale carries the owner's own access (ARC-111); its configuration is not modified.
 
 ## 4. Access control
 
 | Who | Reaches | How |
 | --- | --- | --- |
 | PoC reviewers | portal | tunnel with identity: Cloudflare Access, one-time code to the reviewers' email addresses (proposed); alternative Tailscale Funnel with a shared password |
-| PO (you) | portal, admin screen | same path; admin behind a second password |
+| PO (you) | portal, admin screen | the tailnet address from the owner's devices (ARC-111), or the tunnel; admin behind a second password |
 | api, scheduler | Claude API | API key from the environment |
 | scheduler | Gmail, Jira, Airtable | tokens stored encrypted in the `settings` table, master key from the environment |
 | anyone | api, postgres | no path; not published, not tunnelled |
@@ -65,7 +65,7 @@ No user accounts in this phase. The tunnel is switched off after the PoC review.
 
 ## 5. Configuration and secrets
 
-- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `SETTINGS_MASTER_KEY`, `PSEUDONYM_SECRET`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`, plus the source credentials until the encrypted `settings` table takes them.
+- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `SETTINGS_MASTER_KEY`, `PSEUDONYM_SECRET`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`, `PORTAL_TAILNET_ADDRESS` (not a secret: the address the portal is also published on), plus the source credentials until the encrypted `settings` table takes them.
 - Everything the PO may change lives in the `settings` table and is read by both processes at each scheduler run or request: source credentials (encrypted), model and effort per agent, batch size, story auto-generation, the four rulebooks. No restart to apply a change.
 - No literal model names, intervals, thresholds or credentials in code or prompts.
 
@@ -76,6 +76,7 @@ No user accounts in this phase. The tunnel is switched off after the PoC review.
 - Tests: the automatic tests run on the server inside the `backend` image; `code/scripts/deploy.sh` runs the unit and contract suites between the build and `up`, so a failing test never reaches the running state; live tests and evals run on demand. Functional tests are the owner's. Nothing is installed on the host and nothing of the product runs on the Mac.
 - Schema: created by the application at startup (`create_all`); during the build a schema change means recreating the database volume and re-ingesting from the sources. A migration tool comes with the first schema change that must keep live data.
 - Startup order: postgres (healthcheck) → api, scheduler → portal. Restart policy `unless-stopped`. A stop lets the scheduler finish the run it started (grace period 120 s); a run killed anyway is closed as interrupted at the next start. Since 2026-11-19 `postgres`, `scheduler` and `api` run, and `portal` since M15 (the same day).
+- Start-up on a reboot: the tailnet binding needs the Tailscale address to exist when Docker starts `portal`; if Docker comes first, `portal` cannot bind and waits for a `docker compose up -d portal` (accepted for the PoC).
 - Health: `api` exposes `/health` (database, and the age of the last run), probed by compose every 30 s; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.
 - Logs: JSON to stdout, read with `docker compose logs`; no raw customer text in logs by rule.
 - Demo switch: `SCHEDULER_INTERVAL_SECONDS=15` for the PoC review, 60 otherwise.
@@ -118,6 +119,7 @@ Each item has a known shape (the sibling products on the same host run most of t
 | ARC-108 | Vercel + Supabase rejected: wrong shape for a long-running scheduler loop and SSE | agreed |
 | ARC-109 | Nothing of the product runs on the Mac: tests, evals and the images run on the home server inside our compose project; tests execute in the `backend` image | agreed |
 | ARC-110 | Schema created by the application at startup (`create_all`); a migration tool only with the first schema change that must keep live data | agreed |
+| ARC-111 | The portal is also published on the server's Tailscale address, for the owner's devices, without sign-in; alternatives: an SSH forward per session (kept as fallback), `tailscale serve` (HTTPS and a name, but it changes the server's Tailscale configuration, which the sandbox rules forbid), the LAN address (rejected) | agreed (owner, 2026-11-19) |
 
 ## Traceability
 
@@ -130,7 +132,7 @@ The register of this document: every infrastructure item and decision, where it 
 | ARC-001 | Three images, four processes, one compose file | §1 | HLD-012, HLD-107 |
 | ARC-002 | Home AI server, workspace `/opt/po-partner`, our footprint | §2 | BRD-801, CLAUDE.md, development process |
 | ARC-003 | Memory limits per container | §2 | CLAUDE.md, development process |
-| ARC-004 | One private network; only `portal` published, on loopback | §3 | BRD-305 |
+| ARC-004 | One private network; only `portal` published, on loopback and on the tailnet address, never on the LAN | §3 | BRD-305 |
 | ARC-005 | Outbound only: Claude API, Gmail IMAP, Jira and Airtable over HTTPS | §3 | BRD-101, HLD-010, HLD-090 |
 | ARC-006 | PoC reviewer access through an outbound tunnel, with identity | §3, §4 | BRD-305 |
 | ARC-007 | Administration behind a second password | §4 | BRD-305 |
@@ -160,4 +162,5 @@ The register of this document: every infrastructure item and decision, where it 
 | ARC-108 | Vercel and Supabase rejected | HLD-023, HLD-107 |
 | ARC-109 | Nothing of the product runs on the Mac | CLAUDE.md, development process |
 | ARC-110 | Schema by `create_all`; migrations with the first schema change that must keep data | BRD-801 |
+| ARC-111 | Portal on the tailnet address for the owner's devices | BRD-305, BRD-308 |
 

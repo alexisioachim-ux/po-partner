@@ -3,7 +3,8 @@
 #
 # One project, one private network, a memory limit on every container so a runaway
 # process cannot touch the other products on the host. Only `portal` publishes a
-# port, on the loopback interface (ARC-004, M15).
+# port: on the loopback interface, and on the server's Tailscale address so the
+# owner's devices reach it without an SSH forward (ARC-004, M15); never on the LAN.
 #
 # Values come from the `.env` next to this file (placed by hand on the server, mode 600).
 # `${VAR:?}` makes compose fail loudly when a value is missing instead of starting
@@ -101,13 +102,15 @@ services:
 
   # The portal (M15): the React build served by nginx, which proxies /api/ to `api`.
   # Its image build runs the portal's type-check, lint and unit tests (portal/Dockerfile).
-  # Published on the loopback only; reached from the Mac through an SSH forward, later the tunnel.
+  # Published on the loopback and on the tailnet address only (devices of the owner's tailnet);
+  # the PoC reviewers come through the tunnel later (ARC-006).
   portal:
     build:
       context: ./portal
     image: po_partner-portal
     ports:
       - "127.0.0.1:8300:8080"
+      - "${PORTAL_TAILNET_ADDRESS:?set PORTAL_TAILNET_ADDRESS in .env}:8300:8080"
     depends_on:
       api:
         condition: service_started
