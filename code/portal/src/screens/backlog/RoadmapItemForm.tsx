@@ -9,11 +9,20 @@ import { ApiError, api } from "../../api/client";
 import { useRefreshAll } from "../../api/queries";
 import type { RoadmapItemInput, Scales } from "../../api/types";
 import { useToast } from "../../components/Toast";
+import { quarterLabel } from "../../lib/quarters";
 
 const EMPTY: RoadmapItemInput = { title: "", description: "", roadmap_target: "", roadmap_committed: false, effort: null };
 const DUPLICATE = 409;
 
-export function RoadmapItemForm({ scales, onDone }: { scales: Scales; onDone: () => void }) {
+export function RoadmapItemForm({
+  scales,
+  quarters,
+  onDone,
+}: {
+  scales: Scales;
+  quarters: string[];
+  onDone: () => void;
+}) {
   const [item, setItem] = useState<RoadmapItemInput>(EMPTY);
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -31,7 +40,7 @@ export function RoadmapItemForm({ scales, onDone }: { scales: Scales; onDone: ()
           : `Ajout refusé : ${error instanceof Error ? error.message : String(error)}`,
       ),
   });
-  const ready = item.title.trim() && item.roadmap_target.trim();
+  const ready = item.title.trim() && item.roadmap_target;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,13 +76,19 @@ export function RoadmapItemForm({ scales, onDone }: { scales: Scales; onDone: ()
         </select>
       </label>
       <label className="field">
-        Cible
-        <input
+        Trimestre cible
+        <select
           value={item.roadmap_target}
-          placeholder="Sprint 13, T1 2027…"
           onChange={(event) => setItem({ ...item, roadmap_target: event.target.value })}
           required
-        />
+        >
+          <option value="">à choisir</option>
+          {quarters.map((quarter) => (
+            <option key={quarter} value={quarter}>
+              {quarterLabel(quarter)}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="row small">
         <input

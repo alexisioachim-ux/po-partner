@@ -17,6 +17,7 @@
   "scoring.scales": {"reach_max": 2000, "impact": [0.25, 0.5, 1, 2, 3], "confidence": [0.5, 0.8, 1], "effort": [1, 2, 3, 5, 8, 13, 21]},
   "planning.sprint_capacity_points": 40,
   "planning.roadmap_share": 0.5,
+  "planning.roadmap_horizon_quarters": 4,
   "portal.refresh_seconds": 10,
   "portal.stale_after_runs": 3,
   "portal.max_decision_cards": 5,

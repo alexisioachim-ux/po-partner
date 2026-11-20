@@ -11,7 +11,8 @@ once, nothing written) and the save (the same changes written, locked). A
   returns and the lock goes; refused when there is no agent value to return;
 - `moscow`: a MoSCoW label set by the PO, locked;
 - `status`: candidat, retenu, écarté or livré (BRD-118);
-- `roadmap_target`, `roadmap_committed`: only for a roadmap item.
+- `roadmap_target`, `roadmap_committed`: only for a roadmap item; the target is a
+  calendar quarter, `2027-Q1` (BRD-162).
 
 A roadmap item stays outside the AI (HLD-125): its edits are its points (the
 effort, locked, with no agent value), target, commitment and status; any other
@@ -25,6 +26,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
+from backend.domain.quarters import is_quarter
 from backend.domain.scoring import RICE_INPUTS, RiceScales, is_on_scale, stored_value
 
 ROADMAP_INPUT = "effort"  # the one value a roadmap item carries: the PO's points
@@ -156,8 +158,8 @@ def _with_roadmap(feature: EditableFeature, edit: FeatureEdit) -> EditableFeatur
     target = feature.roadmap_target
     if edit.roadmap_target is not None:
         target = edit.roadmap_target.strip()
-        if not target:
-            raise InvalidEditError("a roadmap target cannot be blank")
+        if not is_quarter(target):
+            raise InvalidEditError(f"a roadmap target is a quarter such as 2027-Q1, not {target!r}")
     committed = (
         feature.roadmap_committed if edit.roadmap_committed is None else edit.roadmap_committed
     )

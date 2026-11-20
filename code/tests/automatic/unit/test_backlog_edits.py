@@ -1,6 +1,9 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The PO's staged edits on plain data: locks, values given back, labels, statuses, roadmap."""
+"""The PO's staged edits on plain data: locks, values given back, labels, statuses, roadmap.
 
+And the roadmap's target quarters (BRD-162), which the edits check."""
+
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -14,6 +17,7 @@ from backend.domain.backlog_edits import (
     roadmap_points,
 )
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
+from backend.domain.quarters import coming_quarters, is_quarter, quarter_of
 from backend.domain.scoring import RiceScales
 
 SCALES = RiceScales(
@@ -84,21 +88,31 @@ def test_a_label_set_by_the_po_is_locked_and_can_be_given_back():
 
 
 def test_status_and_a_roadmap_target_change():
-    roadmap = feature(origin=FeatureOrigin.ROADMAP, roadmap_target="T1 2027")
+    roadmap = feature(origin=FeatureOrigin.ROADMAP, roadmap_target="2027-Q1")
     edited = apply_edit(
         roadmap,
-        edit(status=FeatureStatus.SELECTED, roadmap_target=" Sprint 13 ", roadmap_committed=True),
+        edit(status=FeatureStatus.SELECTED, roadmap_target=" 2027-Q3 ", roadmap_committed=True),
         SCALES,
     )
     assert (edited.status, edited.roadmap_target, edited.roadmap_committed) == (
         FeatureStatus.SELECTED,
-        "Sprint 13",
+        "2027-Q3",
         True,
     )
     with pytest.raises(InvalidEditError):
-        apply_edit(feature(), edit(roadmap_target="Sprint 13"), SCALES)  # not a roadmap item
-    with pytest.raises(InvalidEditError):
-        apply_edit(roadmap, edit(roadmap_target="  "), SCALES)
+        apply_edit(feature(), edit(roadmap_target="2027-Q3"), SCALES)  # not a roadmap item
+    for not_a_quarter in ("  ", "Sprint 13", "T1 2027", "2027-Q5"):
+        with pytest.raises(InvalidEditError):
+            apply_edit(roadmap, edit(roadmap_target=not_a_quarter), SCALES)
+
+
+def test_target_quarters_are_calendar_quarters_that_sort_as_text():
+    assert (quarter_of(date(2026, 11, 20)), quarter_of(date(2027, 1, 1))) == ("2026-Q4", "2027-Q1")
+    assert quarter_of(date(2027, 6, 30)) == "2027-Q2"
+    coming = coming_quarters(date(2026, 11, 20), 4)
+    assert coming == ["2026-Q4", "2027-Q1", "2027-Q2", "2027-Q3"]  # across the new year
+    assert coming == sorted(coming) and all(is_quarter(quarter) for quarter in coming)
+    assert not is_quarter("2027-Q0") and not is_quarter("Q1 2027")
 
 
 def roadmap_item(**fields) -> EditableFeature:
@@ -108,7 +122,7 @@ def roadmap_item(**fields) -> EditableFeature:
         "moscow": None,
         "moscow_by_agent": None,
         "status": FeatureStatus.SELECTED,
-        "roadmap_target": "T1 2027",
+        "roadmap_target": "2027-Q1",
     }
     return feature(**(values | fields))
 

@@ -2,6 +2,7 @@
 """The shipped starting backlog (BRD-404): about a dozen roadmap features with the PO's points."""
 
 from backend.defaults import DEFAULTS_DIR
+from backend.domain.quarters import is_quarter
 from backend.domain.scoring import CAPACITY_SETTING, SCALES_SETTING, RiceScales, is_on_scale
 from backend.domain.text import normalise_title
 from backend.repository.settings import load_defaults
@@ -12,7 +13,7 @@ def test_the_shipped_file_is_valid_with_about_a_dozen_items():
     items = read_starting_backlog()
     assert 10 <= len(items) <= 15
     assert all(item.title.strip() and item.description.strip() for item in items)
-    assert all(item.roadmap_target for item in items)
+    assert all(is_quarter(item.roadmap_target) for item in items)  # BRD-162
     assert any(item.roadmap_committed for item in items)
 
 

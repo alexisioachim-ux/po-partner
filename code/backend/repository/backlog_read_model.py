@@ -30,6 +30,7 @@ from backend.domain.backlog_edits import (
     apply_edit,
     check_unique,
 )
+from backend.domain.quarters import HORIZON_SETTING, coming_quarters
 from backend.domain.scoring import BacklogPosition, RiceScales, position_backlog
 from backend.repository.feature_queries import (
     all_features,
@@ -47,9 +48,9 @@ from backend.repository.read_models import (
     sprint_view,
     successful_calls,
 )
-from backend.repository.settings import read_scales
+from backend.repository.settings import read_scales, read_setting
 from backend.repository.story_queries import latest_story_versions
-from backend.repository.tables import Feature, Theme
+from backend.repository.tables import Feature, Theme, utc_now
 
 PRIORITIZER = "prioritizer"  # the agent whose calls carry the recommendation
 STATE_FIELDS = {  # what a staged edit or the ranking may change in a row
@@ -105,6 +106,7 @@ class BacklogView(BaseModel):
     sprint: SprintView
     recommendation: RecommendationView | None
     scales: RiceScales
+    quarters: list[str]  # what a roadmap target may be picked from: this quarter and the next
     simulated: bool
 
 
@@ -185,6 +187,7 @@ def _view(
         ),
         recommendation=_recommendation(session, states),
         scales=read_scales(session),
+        quarters=coming_quarters(utc_now().date(), read_setting(session, HORIZON_SETTING)),
         simulated=bool(edited),
     )
 

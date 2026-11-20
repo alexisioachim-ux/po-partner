@@ -22,7 +22,9 @@ from backend.api.app import create_app
 from backend.api.dependencies import ProcessResources
 from backend.config import load_config
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, FeedbackStatus, Source
+from backend.domain.quarters import HORIZON_SETTING, coming_quarters
 from backend.repository.locks import analysis_lock, prioritisation_lock
+from backend.repository.settings import read_setting
 from backend.repository.tables import (
     AiCall,
     Customer,
@@ -219,6 +221,23 @@ def test_a_simulation_reranks_at_once_and_writes_nothing(api, backlog_session):
     assert low.rice["reach"]["value"] == 10
 
 
+def test_the_moscow_class_ranks_before_the_score_and_a_label_moves_it(api, backlog_session):
+    """BRD-112, HLD-126: a Must above a Could of higher score, until the label changes."""
+    must = add_feature(backlog_session, "Témoin Must", rice=rice(10, 1, 1, 1), moscow="must")
+    could = add_feature(backlog_session, "Témoin Could", rice=rice(1000, 1, 1, 1), moscow="could")
+    client = api()
+    client.post(f"/features/{must.id}/status", json={"status": "candidate"})  # ranks both
+    stored = client.get("/backlog").json()
+    assert backlog_item(stored, must)["rank"] < backlog_item(stored, could)["rank"]
+
+    swap = [
+        {"feature_id": str(must.id), "moscow": "could"},
+        {"feature_id": str(could.id), "moscow": "must"},
+    ]
+    simulated = client.post("/backlog/simulation", json=swap).json()
+    assert backlog_item(simulated, could)["rank"] < backlog_item(simulated, must)["rank"]
+
+
 def test_a_refused_edit_is_422_and_an_unknown_item_404(api, backlog_session):
     feature = add_feature(backlog_session, "Témoin refusé", rice=rice(10, 1, 1, 1))
     client = api()
@@ -272,7 +291,7 @@ def test_the_next_sprint_is_the_committed_roadmap_then_the_musts_and_moves_in_si
         "Témoin de la roadmap",
         origin=FeatureOrigin.ROADMAP,
         status=FeatureStatus.SELECTED,
-        roadmap_target="Sprint 13",
+        roadmap_target="2027-Q1",
         roadmap_committed=True,
         rice={"effort": {"value": 8, "rationale": "", "locked": True}},
     )
@@ -313,6 +332,25 @@ def test_the_next_sprint_is_the_committed_roadmap_then_the_musts_and_moves_in_si
         edit = [{"feature_id": str(plan.id), **refused}]
         assert client.post("/backlog/simulation", json=edit).status_code == 422
     assert client.get("/backlog").json()["sprint"] == sprint  # nothing written
+
+
+def test_the_roadmap_is_listed_committed_first_then_by_quarter(api, backlog_session):
+    """BRD-162: and the quarters to pick from start with the current one."""
+    roadmap = {"origin": FeatureOrigin.ROADMAP, "status": FeatureStatus.SELECTED}
+    later = add_feature(backlog_session, "Témoin plus tard", roadmap_target="2099-Q3", **roadmap)
+    sooner = add_feature(backlog_session, "Témoin plus tôt", roadmap_target="2099-Q1", **roadmap)
+    committed = add_feature(
+        backlog_session,
+        "Témoin engagé",
+        roadmap_target="2099-Q4",
+        roadmap_committed=True,
+        **roadmap,
+    )
+    view = api().get("/backlog").json()
+    ids = [item["id"] for item in view["items"]]
+    assert ids.index(str(committed.id)) < ids.index(str(sooner.id)) < ids.index(str(later.id))
+    horizon = read_setting(backlog_session, HORIZON_SETTING)
+    assert view["quarters"] == coming_quarters(utc_now().date(), horizon)
 
 
 def test_a_trade_off_is_settled_once_every_item_it_names_is_locked(api, backlog_session):
@@ -366,7 +404,7 @@ def test_a_roadmap_item_is_added_once_with_the_pos_points(api, backlog_session):
     body = {
         "title": "Ajout témoin par l'API",
         "description": "Une idée du PO.",
-        "roadmap_target": "T2 2027",
+        "roadmap_target": "2027-Q2",
         "roadmap_committed": False,
         "effort": 13,
     }
@@ -376,7 +414,7 @@ def test_a_roadmap_item_is_added_once_with_the_pos_points(api, backlog_session):
     assert (added["origin"], added["kind"], added["roadmap_target"]) == (
         "roadmap",
         "feature",
-        "T2 2027",
+        "2027-Q2",
     )
     assert added["rice"]["effort"] == {
         "value": 13,
@@ -386,7 +424,12 @@ def test_a_roadmap_item_is_added_once_with_the_pos_points(api, backlog_session):
     }
     assert client.post("/features", json=body).status_code == 409
     other = body | {"title": "Autre ajout témoin"}
-    for refused in ({"title": " "}, {"effort": 4}, {"kind": "bug"}):
+    for refused in (
+        {"title": " "},
+        {"effort": 4},
+        {"kind": "bug"},
+        {"roadmap_target": "Sprint 13"},
+    ):
         assert client.post("/features", json=other | refused).status_code == 422, refused
 
 

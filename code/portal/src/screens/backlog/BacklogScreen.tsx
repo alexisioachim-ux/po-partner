@@ -170,7 +170,9 @@ export function BacklogScreen() {
           </div>
         </div>
 
-        {adding && <RoadmapItemForm scales={storedView.scales} onDone={() => setAdding(false)} />}
+        {adding && (
+          <RoadmapItemForm scales={storedView.scales} quarters={storedView.quarters} onDone={() => setAdding(false)} />
+        )}
 
         <SprintCard
           view={view}

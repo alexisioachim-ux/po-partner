@@ -5,10 +5,12 @@ The published formula, checkable by hand:
 
     score = reach × impact × confidence ÷ effort, rounded to two decimals.
 
-Rank: by score, highest first; ties go to the broader evidence, then the older
-item (BRD-112): more distinct customers, then more feedbacks, then created
-first. Only open customer requests with all four inputs are ranked; a closed
-item keeps its score; a roadmap item has the PO's points and nothing else.
+Rank (BRD-112, HLD-126): by MoSCoW class first (Must, Should, Could, Won't,
+unlabelled last), then by score, highest first; ties go to the broader
+evidence, then the older item: more distinct customers, then more feedbacks,
+then created first. Only open customer requests with all four inputs are
+ranked; a closed item keeps its score; a roadmap item has the PO's points and
+nothing else.
 
 The next sprint (BRD-167): the committed roadmap items first, since product
 decided them, then the customer requests labelled Must, by rank. Lines are
@@ -29,13 +31,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, PositiveFloat, PositiveInt
 
-from backend.domain.enumerations import FeatureOrigin
+from backend.domain.enumerations import FeatureOrigin, Moscow
 
 RICE_INPUTS = ("reach", "impact", "confidence", "effort")
 SCORE_DECIMALS = 2
 SCALES_SETTING = "scoring.scales"  # the settings keys, read by the services and the read models
 CAPACITY_SETTING = "planning.sprint_capacity_points"
 ROADMAP_SHARE_SETTING = "planning.roadmap_share"
+MOSCOW_RANK_ORDER = (Moscow.MUST, Moscow.SHOULD, Moscow.COULD, Moscow.WONT)  # unlabelled after
 
 
 class RiceScales(BaseModel):
@@ -80,17 +83,29 @@ class RankingEntry:
     """What the ranking needs of one scored item."""
 
     id: UUID
+    moscow: Moscow | None
     score: float
     customers: int
     feedbacks: int
     created_at: datetime
 
 
+def moscow_class(label: Moscow | None) -> int:
+    """The position of a MoSCoW class in the ranking: Must first, an unlabelled item last."""
+    return MOSCOW_RANK_ORDER.index(label) if label is not None else len(MOSCOW_RANK_ORDER)
+
+
 def rank(entries: Sequence[RankingEntry]) -> dict[UUID, int]:
-    """Rank 1 for the highest score; ties to more customers, more feedbacks, then the older."""
+    """Rank 1 for the best Must: by MoSCoW class, then score, customers, feedbacks, the older."""
     ordered = sorted(
         entries,
-        key=lambda entry: (-entry.score, -entry.customers, -entry.feedbacks, entry.created_at),
+        key=lambda entry: (
+            moscow_class(entry.moscow),
+            -entry.score,
+            -entry.customers,
+            -entry.feedbacks,
+            entry.created_at,
+        ),
     )
     return {entry.id: position for position, entry in enumerate(ordered, start=1)}
 
@@ -101,6 +116,7 @@ class BacklogFacts:
 
     id: UUID
     rice: Mapping[str, Any] | None
+    moscow: Moscow | None
     ranked: bool  # an open customer request: never a roadmap item, never a closed one
     customers: int
     feedbacks: int
@@ -125,7 +141,9 @@ def position_backlog(items: Sequence[BacklogFacts]) -> dict[UUID, BacklogPositio
         scores[item.id] = score
         if score is not None and item.ranked:
             entries.append(
-                RankingEntry(item.id, score, item.customers, item.feedbacks, item.created_at)
+                RankingEntry(
+                    item.id, item.moscow, score, item.customers, item.feedbacks, item.created_at
+                )
             )
     ranks = rank(entries)
     return {item.id: BacklogPosition(scores[item.id], ranks.get(item.id)) for item in items}

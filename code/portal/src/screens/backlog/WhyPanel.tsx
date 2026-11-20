@@ -13,6 +13,7 @@ import { Sparkline } from "../../components/Sparkline";
 import type { discard } from "../../lib/edits";
 import { formatNumber, formatScore, plural } from "../../lib/format";
 import { CHANNEL, MOSCOW, MOSCOW_ORDER, RICE, STATUS, STATUS_ORDER, TREND, isClosed } from "../../lib/labels";
+import { pickerQuarters, quarterLabel } from "../../lib/quarters";
 import { draftOf, formulaOf, readTyped, scaleText, showValue, unitOf } from "./riceDisplay";
 
 const QUOTES_SHOWN = 3;
@@ -177,6 +178,7 @@ function RoadmapPanel({
       />
       <RoadmapTarget
         item={item}
+        quarters={view.quarters}
         staged={edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined}
         actions={actions}
       />
@@ -409,29 +411,41 @@ function MoscowReason({ item, edit, actions }: { item: BacklogItem; edit: Featur
   );
 }
 
-function RoadmapTarget({ item, staged, actions }: { item: BacklogItem; staged: boolean; actions: PanelActions }) {
-  const [target, setTarget] = useState(item.roadmap_target ?? "");
+function RoadmapTarget({
+  item,
+  quarters,
+  staged,
+  actions,
+}: {
+  item: BacklogItem;
+  quarters: string[];
+  staged: boolean;
+  actions: PanelActions;
+}) {
+  const target = item.roadmap_target ?? "";
   const apply = (nextTarget: string, committed: boolean) => {
-    const cleaned = nextTarget.trim();
-    if (!cleaned) {
-      setTarget(item.roadmap_target ?? "");
-      return;
+    if (nextTarget && (nextTarget !== item.roadmap_target || committed !== item.roadmap_committed)) {
+      actions.setRoadmap(item.id, nextTarget, committed);
     }
-    if (cleaned !== item.roadmap_target || committed !== item.roadmap_committed) actions.setRoadmap(item.id, cleaned, committed);
   };
   return (
     <div className={`input-card ${staged ? "pending" : ""}`}>
-      <span className="label">Roadmap · cible</span>
+      <span className="label">Roadmap · trimestre cible</span>
       <span className="row">
-        <input
+        <select
           className="valin"
-          style={{ width: 140, fontSize: 14, fontWeight: 600 }}
+          style={{ width: 120, fontSize: 14, fontWeight: 600 }}
           value={target}
-          onChange={(event) => setTarget(event.target.value)}
-          onBlur={() => apply(target, item.roadmap_committed)}
-          onKeyDown={(event) => event.key === "Enter" && apply(target, item.roadmap_committed)}
-          aria-label="Cible de la roadmap"
-        />
+          onChange={(event) => apply(event.target.value, item.roadmap_committed)}
+          aria-label="Trimestre cible de la roadmap"
+        >
+          {!target && <option value="">?</option>}
+          {pickerQuarters(quarters, item.roadmap_target).map((quarter) => (
+            <option key={quarter} value={quarter}>
+              {quarterLabel(quarter)}
+            </option>
+          ))}
+        </select>
         <label className="row small">
           <input
             type="checkbox"

@@ -104,6 +104,7 @@ export interface Backlog {
   sprint: Sprint;
   recommendation: Recommendation | null;
   scales: Scales;
+  quarters: string[]; // the target quarters to pick from, `2027-Q1`, this quarter first
   simulated: boolean;
 }
 
@@ -140,7 +141,7 @@ export interface FeatureEdit {
 export interface RoadmapItemInput {
   title: string;
   description: string;
-  roadmap_target: string;
+  roadmap_target: string; // a quarter, `2027-Q1`
   roadmap_committed: boolean;
   effort: number | null;
 }

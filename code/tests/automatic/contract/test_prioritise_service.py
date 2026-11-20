@@ -127,7 +127,7 @@ def test_the_roadmap_and_closed_items_stay_outside_and_the_budget_is_what_the_ro
         "Élément témoin de la roadmap",
         origin=FeatureOrigin.ROADMAP,
         status=FeatureStatus.SELECTED,
-        roadmap_target="Sprint 13",
+        roadmap_target="2027-Q1",
         roadmap_committed=True,
         rice={"effort": {"value": 13, "rationale": "", "locked": True}},
     )

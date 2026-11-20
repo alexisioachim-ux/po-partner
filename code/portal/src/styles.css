@@ -193,7 +193,7 @@ a.fig:hover, button.fig:hover { border-color: var(--line-hover); color: var(--in
 .seg button.on { background: var(--ink); color: #fff; }
 .seg button.pend { background: var(--po-soft); color: var(--po); font-weight: 600; }
 .tablecard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.tr { display: grid; grid-template-columns: 52px minmax(0, 3fr) minmax(90px, 1fr) 64px 76px 76px; align-items: center; gap: 0 10px; padding: 10px 16px; border-bottom: 1px solid var(--line-2); }
+.tr { display: grid; grid-template-columns: 52px minmax(0, 3fr) minmax(90px, 1fr) 64px 64px 76px 76px; align-items: center; gap: 0 10px; padding: 10px 16px; border-bottom: 1px solid var(--line-2); }
 .tr:last-child { border-bottom: 0; }
 .tr.th { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
 .tr.item:hover { background: var(--row-hover); }

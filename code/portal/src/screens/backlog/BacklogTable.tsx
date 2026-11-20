@@ -1,6 +1,7 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The backlog table, six columns (BRD-110 to BRD-112, BRD-205): rank and its move, the item and its origin,
-// evidence, score (its formula on hover), MoSCoW, status. Tabs: all, the next sprint in its order with the
+// The backlog table, seven columns (BRD-110 to BRD-112, BRD-205): rank and its move, the item and its origin,
+// evidence, effort in points (the AI's estimate, or the PO's points for a roadmap item), score (its formula
+// on hover), MoSCoW, status. Tabs: all, the next sprint in its order with the
 // cut line (BRD-167), the roadmap (target, « engagé », the PO's points; no score, BRD-162), customer requests
 // with all / bugs / features in one click (BRD-168), discarded, delivered. The title opens the side panel.
 import { useState } from "react";
@@ -10,6 +11,7 @@ import { Icon } from "../../components/Icon";
 import type { StagedEdits } from "../../lib/edits";
 import { formatScore, plural } from "../../lib/format";
 import { MOSCOW, STATUS, isClosed } from "../../lib/labels";
+import { quarterLabel } from "../../lib/quarters";
 import { KIND_FILTERS, type KindFilter, keepKind, kindCounts, sprintRows } from "../../lib/sprint";
 import { formulaOf } from "./riceDisplay";
 
@@ -85,6 +87,7 @@ export function BacklogTable({
           <span role="columnheader">Rang</span>
           <span role="columnheader">Élément</span>
           <span role="columnheader">Preuves</span>
+          <span role="columnheader">Effort</span>
           <span role="columnheader">Score</span>
           <span role="columnheader">MoSCoW</span>
           <span role="columnheader">Statut</span>
@@ -139,12 +142,10 @@ function Row({
 }) {
   const roadmap = item.origin === "roadmap";
   const stagedRoadmap = edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined;
-  const stagedPoints = edit?.rice?.effort !== undefined;
   const stagedMoscow = edit?.moscow !== undefined || edit?.unlock?.includes("moscow");
   const off = isClosed(item.status) || below;
   const classes = ["tr", "item", open ? "on" : "", item.modified ? "sim" : "", off ? "off" : ""];
   const moscow = item.moscow ? MOSCOW[item.moscow] : null;
-  const points = item.rice?.effort?.value;
   return (
     <div className={classes.join(" ")} role="row">
       <span className="rank" role="cell">
@@ -160,12 +161,7 @@ function Row({
           {roadmap && (
             <span className={`chip ${stagedRoadmap ? "chip-pend" : "chip-line"}`}>
               <Icon name="flag" small />
-              Roadmap · {item.roadmap_target} · {item.roadmap_committed ? "engagé" : "prévu"}
-            </span>
-          )}
-          {roadmap && (
-            <span className={`chip ${stagedPoints ? "chip-pend" : ""}`} title="Points donnés par le PO">
-              {points ?? "?"} pts
+              Roadmap · {quarterLabel(item.roadmap_target)} · {item.roadmap_committed ? "engagé" : "prévu"}
             </span>
           )}
           {item.kind === "bug" && <span className="chip chip-bug">bug</span>}
@@ -182,6 +178,7 @@ function Row({
           <strong className="num">{item.evidence_count}</strong> {item.evidence_count > 1 ? "feedbacks" : "feedback"}
         </span>
       )}
+      <Effort item={item} staged={edit?.rice?.effort !== undefined} />
       <span role="cell" className="score" title={roadmap ? "Hors score : la roadmap est décidée par le PO" : `R × I × C ÷ E = ${formulaOf(item)}`}>
         {roadmap ? "—" : formatScore(item.score)}
       </span>
@@ -199,6 +196,29 @@ function Row({
         {STATUS[item.status].label}
       </span>
     </div>
+  );
+}
+
+/** The effort in points: the PO's for a roadmap item, else the AI's estimate or the PO's adjusted value. */
+function Effort({ item, staged }: { item: BacklogItem; staged: boolean }) {
+  const roadmap = item.origin === "roadmap";
+  const entry = item.rice?.effort;
+  const adjusted = !roadmap && Boolean(entry?.locked);
+  const title = roadmap ? "Points donnés par le PO" : adjusted ? "Ajusté par le PO" : "Estimé par l'IA";
+  if (!entry) {
+    return (
+      <span role="cell" className="muted" title={roadmap ? "Points à donner" : "Pas encore estimé"}>
+        {roadmap ? "?" : "—"}
+      </span>
+    );
+  }
+  return (
+    <span role="cell" className="small" title={`${title} · ${entry.value} pts`}>
+      <span className={staged ? "chip chip-pend" : adjusted ? "chip chip-po" : ""}>
+        {adjusted && !staged && <Icon name="lock" small />}
+        <strong className="num">{entry.value}</strong> pts
+      </span>
+    </span>
   );
 }
 

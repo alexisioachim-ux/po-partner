@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from backend.domain.enumerations import FeatureOrigin
+from backend.domain.enumerations import FeatureOrigin, Moscow
 from backend.domain.scoring import (
     BacklogFacts,
     BacklogPosition,
@@ -66,13 +66,25 @@ def test_values_are_read_only_when_all_four_inputs_are_there():
 
 
 def test_rank_by_score_then_customers_then_feedbacks_then_the_older():
-    reference = RankingEntry(uuid4(), 50.0, 1, 1, START)
-    higher = RankingEntry(uuid4(), 80.0, 1, 1, START)
-    more_customers = RankingEntry(uuid4(), 50.0, 3, 3, START)
-    more_feedbacks = RankingEntry(uuid4(), 50.0, 1, 2, START)
-    older = RankingEntry(uuid4(), 50.0, 1, 1, START - timedelta(days=1))
+    reference = RankingEntry(uuid4(), Moscow.SHOULD, 50.0, 1, 1, START)
+    higher = RankingEntry(uuid4(), Moscow.SHOULD, 80.0, 1, 1, START)
+    more_customers = RankingEntry(uuid4(), Moscow.SHOULD, 50.0, 3, 3, START)
+    more_feedbacks = RankingEntry(uuid4(), Moscow.SHOULD, 50.0, 1, 2, START)
+    older = RankingEntry(uuid4(), Moscow.SHOULD, 50.0, 1, 1, START - timedelta(days=1))
     ranks = rank([reference, higher, more_customers, more_feedbacks, older])
     ordered = (higher, more_customers, more_feedbacks, older, reference)
+    assert [ranks[entry.id] for entry in ordered] == [1, 2, 3, 4, 5]
+
+
+def test_the_moscow_class_comes_before_the_score():
+    """BRD-112, HLD-126: a Could never ranks above a Must, whatever its score."""
+    must = RankingEntry(uuid4(), Moscow.MUST, 10.0, 1, 1, START)
+    should = RankingEntry(uuid4(), Moscow.SHOULD, 20.0, 1, 1, START)
+    could = RankingEntry(uuid4(), Moscow.COULD, 30.0, 1, 1, START)
+    wont = RankingEntry(uuid4(), Moscow.WONT, 40.0, 1, 1, START)
+    unlabelled = RankingEntry(uuid4(), None, 50.0, 1, 1, START)
+    ranks = rank([unlabelled, wont, could, should, must])
+    ordered = (must, should, could, wont, unlabelled)
     assert [ranks[entry.id] for entry in ordered] == [1, 2, 3, 4, 5]
 
 
@@ -132,11 +144,11 @@ def test_the_roadmap_share_is_a_fraction():
 
 
 def test_position_backlog_scores_every_complete_item_and_ranks_the_open_requests():
-    kept = BacklogFacts(uuid4(), rice_of(100, 1, 1, 1), True, 1, 1, START)
-    better = BacklogFacts(uuid4(), rice_of(300, 1, 1, 1), True, 1, 1, START)
-    closed = BacklogFacts(uuid4(), rice_of(900, 1, 1, 1), False, 1, 1, START)
-    incomplete = BacklogFacts(uuid4(), {"reach": {"value": 5}}, True, 1, 1, START)
-    roadmap_points = BacklogFacts(uuid4(), {"effort": {"value": 8}}, False, 0, 0, START)
+    kept = BacklogFacts(uuid4(), rice_of(100, 1, 1, 1), Moscow.MUST, True, 1, 1, START)
+    better = BacklogFacts(uuid4(), rice_of(300, 1, 1, 1), Moscow.MUST, True, 1, 1, START)
+    closed = BacklogFacts(uuid4(), rice_of(900, 1, 1, 1), Moscow.MUST, False, 1, 1, START)
+    incomplete = BacklogFacts(uuid4(), {"reach": {"value": 5}}, None, True, 1, 1, START)
+    roadmap_points = BacklogFacts(uuid4(), {"effort": {"value": 8}}, None, False, 0, 0, START)
     positions = position_backlog([kept, better, closed, incomplete, roadmap_points])
     assert positions[better.id] == BacklogPosition(300.0, 1)
     assert positions[kept.id] == BacklogPosition(100.0, 2)

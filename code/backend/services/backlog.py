@@ -3,7 +3,7 @@
 
 The starting backlog is the plan the PO had before PO Partner, put in place once.
 Its items come from `backend/defaults/starting_backlog.json`, in French, written
-for Taskflow, each with its roadmap target (a label for information), whether it
+for Taskflow, each with its target quarter (`2027-Q1`, BRD-162), whether it
 is committed to the next sprint, and its points. Each enters as a feature (bugs
 are customer requests, never roadmap items, BRD §1.4) with origin `roadmap` and
 status `selected` (retenu: already in the backlog), without theme or evidence.
@@ -30,6 +30,7 @@ from sqlmodel import Session
 from backend.defaults import DEFAULTS_DIR
 from backend.domain.backlog_edits import roadmap_points
 from backend.domain.enumerations import FeatureKind, FeatureOrigin, FeatureStatus
+from backend.domain.quarters import QUARTER_PATTERN
 from backend.domain.scoring import RiceScales
 from backend.domain.text import normalise_title
 from backend.repository.feature_queries import all_features, lock_features
@@ -47,7 +48,7 @@ class BacklogItem(BaseModel):
 
     title: str = Field(min_length=1)
     description: str
-    roadmap_target: str = Field(min_length=1)
+    roadmap_target: str = Field(pattern=QUARTER_PATTERN)  # a calendar quarter, `2027-Q1`
     roadmap_committed: bool
     effort: PositiveInt | None = None  # the PO's points, on the effort scale
 

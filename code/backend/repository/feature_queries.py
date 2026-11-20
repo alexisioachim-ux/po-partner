@@ -136,6 +136,7 @@ def backlog_facts(
     return BacklogFacts(
         id=feature.id,
         rice=state.rice,
+        moscow=state.moscow,
         ranked=state.origin == FeatureOrigin.FEEDBACK and state.status not in CLOSED_STATUSES,
         customers=customers,
         feedbacks=feedbacks,

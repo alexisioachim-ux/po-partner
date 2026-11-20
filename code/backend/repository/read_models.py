@@ -22,6 +22,7 @@ from backend.domain.enumerations import (
     CLOSED_STATUSES,
     AiCallOutcome,
     FeatureKind,
+    FeatureOrigin,
     FeedbackStatus,
     Source,
 )
@@ -389,7 +390,7 @@ def list_themes(session: Session) -> list[ThemeView]:
 
 
 def list_features(session: Session) -> list[FeatureView]:
-    """The ranked backlog first, then the unranked items, then the closed ones."""
+    """The backlog in `backlog_order`: ranked requests, unranked ones, the roadmap, closed items."""
     features = session.exec(select(Feature)).all()
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
     counts = evidence_counts(session)
@@ -399,9 +400,21 @@ def list_features(session: Session) -> list[FeatureView]:
 
 
 def backlog_order(view: FeatureView) -> tuple:
-    """Ranked items first, then the unranked ones (the roadmap among them), then the closed ones."""
-    closed = view.status in CLOSED_STATUSES
-    return (closed, view.rank is None, view.rank or 0, -view.evidence_count, view.title)
+    """Open items before closed ones; in each, the ranked requests, the unranked ones, the roadmap.
+
+    The roadmap: committed items first, then by target quarter, which sorts as text
+    (BRD-162), then by title.
+    """
+    return (
+        view.status in CLOSED_STATUSES,
+        view.origin == FeatureOrigin.ROADMAP,
+        view.rank is None,
+        view.rank or 0,
+        not view.roadmap_committed,
+        view.roadmap_target or "",
+        -view.evidence_count,
+        view.title,
+    )
 
 
 def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
