@@ -12,7 +12,7 @@ def facts(**fields) -> DecisionFacts:
         "scheduler_stale": False,
         "last_run_errors": [],
         "open_trade_offs": [],
-        "capacity_excess_points": 0,
+        "carried_over": 0,
         "new_themes": [],
         "feedbacks_waiting": 0,
         "items_not_estimated": 0,
@@ -22,7 +22,7 @@ def facts(**fields) -> DecisionFacts:
 
 
 def test_nothing_to_decide_gives_no_card():
-    assert cards_to_decide(facts(capacity_excess_points=-6), 5) == []
+    assert cards_to_decide(facts(), 5) == []  # an over-full sprint is no card (BRD-113)
 
 
 def test_every_cause_gives_its_card_in_priority_order():
@@ -33,7 +33,7 @@ def test_every_cause_gives_its_card_in_priority_order():
             items_not_estimated=2,
             feedbacks_waiting=3,
             new_themes=[theme],
-            capacity_excess_points=6,
+            carried_over=2,
             open_trade_offs=["Permissions contre SSO."],
             last_run_errors=["ingest.airtable: SourceError: 503"],
         ),
@@ -42,7 +42,7 @@ def test_every_cause_gives_its_card_in_priority_order():
     assert [card.kind for card in cards] == list(DecisionKind)
     assert cards[0].details == ["ingest.airtable: SourceError: 503"]
     assert (cards[1].count, cards[1].details) == (1, ["Permissions contre SSO."])
-    assert cards[2].count == 6
+    assert cards[2].count == 2
     assert (cards[3].subject_id, cards[3].subject, cards[3].count) == (theme.id, theme.name, 1)
     assert [card.count for card in cards[4:]] == [3, 2, 1]
 
@@ -68,7 +68,7 @@ def test_the_list_is_cut_at_the_maximum_keeping_the_most_urgent():
         facts(
             scheduler_stale=True,
             open_trade_offs=["Un arbitrage."],
-            capacity_excess_points=3,
+            carried_over=1,
             new_themes=[NewTheme(uuid4(), "Motif", 1)],
             feedbacks_waiting=2,
         ),
@@ -77,5 +77,5 @@ def test_the_list_is_cut_at_the_maximum_keeping_the_most_urgent():
     assert [card.kind for card in cards] == [
         DecisionKind.SCHEDULER_FAILING,
         DecisionKind.TRADE_OFF,
-        DecisionKind.CAPACITY_EXCEEDED,
+        DecisionKind.CARRIED_OVER,
     ]

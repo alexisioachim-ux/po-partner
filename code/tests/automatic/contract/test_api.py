@@ -22,9 +22,8 @@ from backend.api.app import create_app
 from backend.api.dependencies import ProcessResources
 from backend.config import load_config
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, FeedbackStatus, Source
-from backend.domain.quarters import HORIZON_SETTING, coming_quarters
 from backend.repository.locks import analysis_lock, prioritisation_lock
-from backend.repository.settings import read_setting
+from backend.repository.settings import read_calendar
 from backend.repository.tables import (
     AiCall,
     Customer,
@@ -113,7 +112,7 @@ def test_every_read_answers(api, backlog_session):
         assert response.status_code == 200, path
         assert isinstance(response.json(), list), path
     assert client.get("/health").json()["database"] == "ok"
-    assert set(client.get("/summary").json()) >= {"highlights", "recommendation", "capacity"}
+    assert set(client.get("/summary").json()) >= {"highlights", "recommendation", "planning"}
     for path in ("/overview", "/backlog"):  # M15
         assert client.get(path).status_code == 200, path
     assert set(client.get("/costs").json()) == {"total_usd", "by_agent", "recent"}
@@ -275,82 +274,102 @@ def test_saved_edits_lock_together_and_can_be_given_back(api, backlog_session):
     assert (back["moscow"], back["moscow_locked"]) == ("should", False)
 
 
-def only_the_tests_items_in_the_sprint(session) -> None:
-    """The product's own items leave the next sprint, in this rolled-back session only."""
-    session.execute(update(Feature).values(roadmap_committed=False))
-    session.execute(update(Feature).where(Feature.moscow == "must").values(moscow="should"))
+def sprint_now(session) -> int:
+    """Today's sprint, from the PO's calendar settings."""
+    return read_calendar(session).current(utc_now().date())
+
+
+def only_the_tests_items_planned(session) -> None:
+    """The product's own items leave every sprint, in this rolled-back session only."""
+    session.execute(update(Feature).values(target_sprint=None))
     session.commit()
 
 
-def test_the_next_sprint_is_the_committed_roadmap_then_the_musts_and_moves_in_simulation(
+def test_the_po_plans_the_current_and_the_next_sprint_and_they_move_in_simulation(
     api, backlog_session
 ):
-    only_the_tests_items_in_the_sprint(backlog_session)
+    """BRD-167, BRD-169: nothing enters a sprint by itself; over capacity is shown, not blocked."""
+    only_the_tests_items_planned(backlog_session)
+    current = sprint_now(backlog_session)
     plan = add_feature(
         backlog_session,
         "Témoin de la roadmap",
         origin=FeatureOrigin.ROADMAP,
         status=FeatureStatus.SELECTED,
-        roadmap_target="2027-Q1",
-        roadmap_committed=True,
+        target_sprint=current + 1,
         rice={"effort": {"value": 8, "rationale": "", "locked": True}},
     )
-    demand = add_feature(
-        backlog_session, "Témoin des retours", rice=rice(100, 1, 1, 5), moscow="must"
+    bug = add_feature(
+        backlog_session, "Témoin urgent", kind="bug", rice=rice(100, 1, 1, 5), moscow="must"
     )
     client = api()
-    client.post(f"/features/{demand.id}/status", json={"status": "candidate"})  # ranks it
+    client.post(f"/features/{bug.id}/status", json={"status": "candidate"})  # ranks it
     stored = client.get("/backlog").json()
+    planning = stored["planning"]
+    assert (planning["current"]["number"], planning["next"]["number"]) == (current, current + 1)
+    assert [line["feature_id"] for line in planning["next"]["lines"]] == [str(plan.id)]
+    assert planning["current"]["lines"] == []
+    assert backlog_item(stored, bug)["proposed"] is True  # a Must not planned: proposed only
     roadmap_row = backlog_item(stored, plan)
     assert (roadmap_row["rank"], roadmap_row["score"], roadmap_row["moscow"]) == (None, None, None)
-    sprint = stored["sprint"]
-    assert [line["feature_id"] for line in sprint["lines"]] == [str(plan.id), str(demand.id)]
-    assert all(line["fits"] for line in sprint["lines"])
-    budget = sprint["capacity"]
-    assert (budget["roadmap_points"], budget["feedback_points"], budget["sprint_points"]) == (
-        8,
-        5,
-        13,
+    assert planning["next"]["capacity"]["roadmap_share_points"] == round(
+        planning["capacity_points"] * 0.5
     )
-    assert budget["roadmap_share_points"] == round(budget["capacity_points"] * 0.5)
 
-    bigger = [{"feature_id": str(plan.id), "rice": {"effort": 21}}]
-    assert (
-        client.post("/backlog/simulation", json=bigger).json()["sprint"]["capacity"][
-            "roadmap_points"
-        ]
-        == 21
-    )
-    out = [
-        {"feature_id": str(plan.id), "roadmap_committed": False},
-        {"feature_id": str(demand.id), "status": "delivered"},
+    urgent = [
+        {"feature_id": str(bug.id), "target_sprint": current},  # the PO puts it in now
+        {"feature_id": str(plan.id), "rice": {"effort": 21}},
     ]
-    simulated = client.post("/backlog/simulation", json=out).json()
-    assert simulated["sprint"]["lines"] == []
-    assert backlog_item(simulated, demand)["rank"] is None
-    for refused in ({"moscow": "must"}, {"rice": {"reach": 300}}):
+    simulated = client.post("/backlog/simulation", json=urgent).json()["planning"]
+    assert [line["feature_id"] for line in simulated["current"]["lines"]] == [str(bug.id)]
+    assert simulated["current"]["capacity"]["planned_points"] == 5
+    assert simulated["next"]["capacity"]["roadmap_points"] == 21
+    out = [{"feature_id": str(plan.id), "target_sprint": None}]
+    assert client.post("/backlog/simulation", json=out).json()["planning"]["next"]["lines"] == []
+    for refused in ({"moscow": "must"}, {"target_sprint": current - 1}):
         edit = [{"feature_id": str(plan.id), **refused}]
         assert client.post("/backlog/simulation", json=edit).status_code == 422
-    assert client.get("/backlog").json()["sprint"] == sprint  # nothing written
+    assert client.get("/backlog").json()["planning"] == planning  # nothing written
 
 
-def test_the_roadmap_is_listed_committed_first_then_by_quarter(api, backlog_session):
-    """BRD-162: and the quarters to pick from start with the current one."""
-    roadmap = {"origin": FeatureOrigin.ROADMAP, "status": FeatureStatus.SELECTED}
-    later = add_feature(backlog_session, "Témoin plus tard", roadmap_target="2099-Q3", **roadmap)
-    sooner = add_feature(backlog_session, "Témoin plus tôt", roadmap_target="2099-Q1", **roadmap)
-    committed = add_feature(
-        backlog_session,
-        "Témoin engagé",
-        roadmap_target="2099-Q4",
-        roadmap_committed=True,
-        **roadmap,
+def test_an_item_not_delivered_is_carried_over_and_a_delivery_counts_now(api, backlog_session):
+    """BRD-167, BRD-118, BRD-170: carried over without being moved; delivered with its points."""
+    only_the_tests_items_planned(backlog_session)
+    current = sprint_now(backlog_session)
+    late = add_feature(
+        backlog_session, "Témoin reporté", rice=rice(100, 1, 1, 5), target_sprint=current - 2
     )
+    client = api()
+    view = client.get("/backlog").json()
+    [line] = view["planning"]["current"]["lines"]
+    assert (line["feature_id"], line["carried_over_from"]) == (str(late.id), current - 2)
+    assert backlog_item(view, late)["late"] is True  # carried over twice
+    cards = client.get("/overview").json()["to_decide"]
+    assert any(card["kind"] == "carried_over" for card in cards)
+    backlog_session.refresh(late)
+    assert late.target_sprint == current - 2  # nothing moved
+
+    delivered = [{"feature_id": str(late.id), "status": "delivered", "actual_points": 8}]
+    saved = client.post("/backlog/edits", json=delivered).json()
+    row = backlog_item(saved, late)
+    assert (row["status"], row["target_sprint"], row["actual_points"]) == ("delivered", current, 8)
+    assert saved["planning"]["current"]["capacity"]["delivered_points"] == 8
+    assert saved["planning"]["current"]["lines"] == []
+
+
+def test_the_roadmap_is_listed_by_sprint_and_the_choices_start_now(api, backlog_session):
+    """BRD-162: the unplanned last; the PO picks among the current sprint and the next ones."""
+    current = sprint_now(backlog_session)
+    roadmap = {"origin": FeatureOrigin.ROADMAP, "status": FeatureStatus.SELECTED}
+    unplanned = add_feature(backlog_session, "Témoin non planifié", **roadmap)
+    later = add_feature(backlog_session, "Témoin plus tard", target_sprint=current + 5, **roadmap)
+    sooner = add_feature(backlog_session, "Témoin plus tôt", target_sprint=current + 1, **roadmap)
     view = api().get("/backlog").json()
     ids = [item["id"] for item in view["items"]]
-    assert ids.index(str(committed.id)) < ids.index(str(sooner.id)) < ids.index(str(later.id))
-    horizon = read_setting(backlog_session, HORIZON_SETTING)
-    assert view["quarters"] == coming_quarters(utc_now().date(), horizon)
+    assert ids.index(str(sooner.id)) < ids.index(str(later.id)) < ids.index(str(unplanned.id))
+    choices = [choice["number"] for choice in view["planning"]["choices"]]
+    assert choices[0] == current and current + 5 in choices
+    assert current + 5 in [sprint["number"] for sprint in view["planning"]["later"]]
 
 
 def test_a_trade_off_is_settled_once_every_item_it_names_is_locked(api, backlog_session):
@@ -404,18 +423,13 @@ def test_a_roadmap_item_is_added_once_with_the_pos_points(api, backlog_session):
     body = {
         "title": "Ajout témoin par l'API",
         "description": "Une idée du PO.",
-        "roadmap_target": "2027-Q2",
-        "roadmap_committed": False,
+        "target_sprint": None,
         "effort": 13,
     }
     response = client.post("/features", json=body)
     assert response.status_code == 201
     added = response.json()
-    assert (added["origin"], added["kind"], added["roadmap_target"]) == (
-        "roadmap",
-        "feature",
-        "2027-Q2",
-    )
+    assert (added["origin"], added["kind"], added["target_sprint"]) == ("roadmap", "feature", None)
     assert added["rice"]["effort"] == {
         "value": 13,
         "rationale": "",
@@ -428,7 +442,8 @@ def test_a_roadmap_item_is_added_once_with_the_pos_points(api, backlog_session):
         {"title": " "},
         {"effort": 4},
         {"kind": "bug"},
-        {"roadmap_target": "Sprint 13"},
+        {"target_sprint": sprint_now(backlog_session) - 1},
+        {"roadmap_target": "2027-Q1"},
     ):
         assert client.post("/features", json=other | refused).status_code == 422, refused
 

@@ -2,7 +2,6 @@
 """The shipped starting backlog (BRD-404): about a dozen roadmap features with the PO's points."""
 
 from backend.defaults import DEFAULTS_DIR
-from backend.domain.quarters import is_quarter
 from backend.domain.scoring import CAPACITY_SETTING, SCALES_SETTING, RiceScales, is_on_scale
 from backend.domain.text import normalise_title
 from backend.repository.settings import load_defaults
@@ -13,8 +12,8 @@ def test_the_shipped_file_is_valid_with_about_a_dozen_items():
     items = read_starting_backlog()
     assert 10 <= len(items) <= 15
     assert all(item.title.strip() and item.description.strip() for item in items)
-    assert all(is_quarter(item.roadmap_target) for item in items)  # BRD-162
-    assert any(item.roadmap_committed for item in items)
+    assert any(item.sprint_offset == 0 for item in items)  # some in the current sprint (M19)
+    assert any(item.sprint_offset is None for item in items)  # some not planned
 
 
 def test_every_item_has_points_on_the_default_effort_scale():
@@ -22,9 +21,9 @@ def test_every_item_has_points_on_the_default_effort_scale():
     scales = RiceScales(**load_defaults(DEFAULTS_DIR)[SCALES_SETTING])
     items = read_starting_backlog()
     assert all(item.effort and is_on_scale(scales, "effort", item.effort) for item in items)
-    committed = sum(item.effort for item in items if item.roadmap_committed)
     capacity = load_defaults(DEFAULTS_DIR)[CAPACITY_SETTING]
-    assert committed <= capacity  # the committed roadmap fits the default sprint
+    for offset in (0, 1):  # the planned roadmap fits the default sprints
+        assert sum(item.effort for item in items if item.sprint_offset == offset) <= capacity
 
 
 def test_no_two_items_share_a_normalised_title():

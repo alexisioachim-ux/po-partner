@@ -71,7 +71,7 @@ class DecisionKind(StrEnum):
 
     SCHEDULER_FAILING = "scheduler_failing"
     TRADE_OFF = "trade_off"
-    CAPACITY_EXCEEDED = "capacity_exceeded"
+    CARRIED_OVER = "carried_over"
     NEW_THEME = "new_theme"
     FEEDBACKS_WAITING = "feedbacks_waiting"
     ITEMS_NOT_ESTIMATED = "items_not_estimated"

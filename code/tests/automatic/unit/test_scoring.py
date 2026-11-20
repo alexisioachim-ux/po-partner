@@ -1,28 +1,35 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""Scoring in code: the scales, the formula, the rank and its ties, the next sprint (M18)."""
+"""Scoring in code: the scales, the formula, the rank and its ties; the sprints (M19)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
-from backend.domain.enumerations import FeatureOrigin, Moscow
+from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
 from backend.domain.scoring import (
     BacklogFacts,
     BacklogPosition,
     RankingEntry,
     RiceScales,
-    SprintCandidate,
-    capacity,
-    feedback_budget,
     is_on_scale,
     position_backlog,
     rank,
     rice_score,
     rice_values,
-    sprint_lines,
     stored_value,
+)
+from backend.domain.sprints import (
+    SprintCalendar,
+    SprintCandidate,
+    capacity,
+    delivered_points,
+    free_points,
+    history,
+    is_late,
+    sprint_lines,
+    velocity,
 )
 
 SCALES = RiceScales(
@@ -88,59 +95,91 @@ def test_the_moscow_class_comes_before_the_score():
     assert [ranks[entry.id] for entry in ordered] == [1, 2, 3, 4, 5]
 
 
-def roadmap(points, committed=True, closed=False):
-    return SprintCandidate(uuid4(), FeatureOrigin.ROADMAP, points, committed, False, None, closed)
+CALENDAR = SprintCalendar(length_days=14, reference_number=12, reference_start=date(2026, 11, 16))
+CURRENT = 12
+OPEN = FeatureStatus.SELECTED
 
 
-def request(points, rank_, must=True, closed=False):
-    return SprintCandidate(uuid4(), FeatureOrigin.FEEDBACK, points, False, must, rank_, closed)
+def item(origin, points, sprint, rank_=None, status=OPEN, actual=None):
+    return SprintCandidate(uuid4(), origin, points, sprint, rank_, status, actual)
 
 
-def test_the_sprint_takes_the_committed_roadmap_then_the_must_requests_by_rank():
-    sso, planned = roadmap(8), roadmap(13, committed=False)
-    second, first, should = request(5, 2), request(3, 1), request(2, 3, must=False)
-    lines = sprint_lines([second, planned, sso, should, first], 40)
-    assert [line.id for line in lines] == [sso.id, first.id, second.id]
-    assert all(line.fits for line in lines)
+def roadmap(points, sprint, status=OPEN, actual=None):
+    return item(FeatureOrigin.ROADMAP, points, sprint, status=status, actual=actual)
 
 
-def test_the_cut_line_falls_at_the_first_line_over_the_capacity_and_stays():
-    committed, big, small = roadmap(21), request(21, 1), request(1, 2)
-    lines = sprint_lines([committed, big, small], 40)
-    assert [line.fits for line in lines] == [True, False, False]  # small would fit, after the cut
+def request(points, sprint, rank_, status=OPEN, actual=None):
+    return item(FeatureOrigin.FEEDBACK, points, sprint, rank_, status, actual)
 
 
-def test_closed_items_leave_the_sprint_and_lines_without_points_take_none():
-    delivered, discarded = roadmap(8, closed=True), request(5, 1, closed=True)
-    unsized, sized = roadmap(None), request(40, 2)
-    lines = sprint_lines([delivered, discarded, unsized, sized], 40)
-    assert [(line.id, line.points, line.fits) for line in lines] == [
-        (unsized.id, None, True),
-        (sized.id, 40, True),
-    ]
+def test_the_calendar_computes_the_current_sprint_and_its_dates_from_the_settings():
+    assert CALENDAR.current(date(2026, 11, 16)) == 12
+    assert CALENDAR.current(date(2026, 11, 29)) == 12
+    assert CALENDAR.current(date(2026, 11, 30)) == 13
+    assert CALENDAR.current(date(2026, 11, 2)) == 11  # before the reference
+    assert CALENDAR.dates(13) == (date(2026, 11, 30), date(2026, 12, 13))
+    assert CALENDAR.dates(15)[0] == date(2026, 12, 28)  # across the new year
 
 
-def test_capacity_is_checked_on_the_total_and_the_share_is_only_shown():
-    lines = sprint_lines([roadmap(30), request(13, 1), request(None, 2)], 40)
-    over = capacity(lines, 40, 0.5)
-    assert (over.roadmap_points, over.feedback_points, over.sprint_points) == (30, 13, 43)
+def test_a_sprint_lists_carried_over_items_first_then_the_roadmap_then_requests_by_rank():
+    late, older = request(3, 10, 4), roadmap(8, 11)
+    second, first, plan = request(5, CURRENT, 2), request(2, CURRENT, 1), roadmap(13, CURRENT)
+    later, unplanned = request(8, CURRENT + 1, 3), request(1, None, 5)
+    candidates = [second, plan, later, late, first, older, unplanned]
+    lines = sprint_lines(candidates, CURRENT, CURRENT)
+    assert [line.id for line in lines] == [late.id, older.id, plan.id, first.id, second.id]
+    assert [line.carried_over_from for line in lines] == [10, 11, None, None, None]
+    assert [line.id for line in sprint_lines(candidates, CURRENT + 1, CURRENT)] == [later.id]
+
+
+def test_closed_items_leave_a_sprint_and_lines_without_points_take_none():
+    delivered = request(5, CURRENT, 1, status=FeatureStatus.DELIVERED)
+    discarded = roadmap(8, CURRENT, status=FeatureStatus.DISCARDED)
+    unsized = roadmap(None, CURRENT)
+    lines = sprint_lines([delivered, discarded, unsized], CURRENT, CURRENT)
+    assert [(line.id, line.points) for line in lines] == [(unsized.id, None)]
+
+
+def test_capacity_is_checked_on_the_total_shown_red_and_the_share_only_shown():
+    lines = sprint_lines(
+        [roadmap(30, CURRENT), request(13, CURRENT, 1), request(None, CURRENT, 2)], CURRENT, CURRENT
+    )
+    over = capacity(lines, 5, 40, 0.5)
+    assert (over.roadmap_points, over.feedback_points, over.planned_points) == (30, 13, 43)
     assert (over.lines_without_points, over.exceeded, over.free_points) == (1, True, 0)
-    assert over.roadmap_share_points == 20  # beyond its share, the roadmap is not flagged
-    within = capacity(sprint_lines([roadmap(30), request(8, 1)], 40), 40, 0.5)
-    assert (within.sprint_points, within.exceeded, within.free_points) == (38, False, 2)
-    empty = capacity([], 40, 0.25)
-    assert (empty.sprint_points, empty.exceeded, empty.free_points) == (0, False, 40)
-    assert empty.roadmap_share_points == 10
+    assert (over.roadmap_share_points, over.delivered_points) == (20, 5)
+    assert free_points(lines, 40) == 0
+    within = capacity(sprint_lines([roadmap(30, CURRENT)], CURRENT, CURRENT), 0, 40, 0.5)
+    assert (within.planned_points, within.exceeded, within.free_points) == (30, False, 10)
 
 
-def test_the_feedback_budget_is_the_capacity_less_the_committed_roadmap():
-    assert feedback_budget(sprint_lines([roadmap(16), roadmap(5, committed=False)], 40), 40) == 24
-    assert feedback_budget(sprint_lines([roadmap(21), roadmap(21)], 40), 40) == 0
+def test_delivered_points_take_the_actual_points_else_the_effort():
+    delivered = FeatureStatus.DELIVERED
+    candidates = [
+        request(5, 11, 1, status=delivered, actual=8),
+        roadmap(13, 11, status=delivered),
+        request(3, 11, 2),  # still open: carried over, not delivered
+        request(21, 10, 3, status=delivered, actual=13),
+    ]
+    assert delivered_points(candidates, 11) == 21
+    records = history(candidates, CURRENT, 3)
+    assert [(r.number, r.delivered_points, r.carried_over) for r in records] == [
+        (11, 21, 1),
+        (10, 13, 0),
+        (9, 0, 0),
+    ]
+    assert velocity(records) == 11.3
+    assert velocity([]) is None
+
+
+def test_an_item_carried_over_twice_is_late():
+    assert not is_late(CURRENT, CURRENT) and not is_late(CURRENT - 1, CURRENT)
+    assert is_late(CURRENT - 2, CURRENT) and not is_late(None, CURRENT)
 
 
 def test_the_roadmap_share_is_a_fraction():
     with pytest.raises(ValueError):
-        capacity([], 40, 1.5)
+        capacity([], 0, 40, 1.5)
 
 
 def test_position_backlog_scores_every_complete_item_and_ranks_the_open_requests():

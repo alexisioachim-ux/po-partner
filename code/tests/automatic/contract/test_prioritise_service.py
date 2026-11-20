@@ -22,7 +22,7 @@ from sqlmodel import Session, col, func, select
 from backend.domain.enumerations import AiCallOutcome, FeatureOrigin, FeatureStatus
 from backend.domain.scoring import CAPACITY_SETTING, rice_score
 from backend.repository.locks import prioritisation_lock
-from backend.repository.settings import read_setting
+from backend.repository.settings import read_calendar, read_setting
 from backend.repository.tables import AiCall, Feature, SchedulerRun, utc_now
 from backend.services.prioritise import PrioritiseResult, prioritise_pending
 
@@ -87,7 +87,7 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
 
     assert (result.batch, result.estimated, result.refused, result.outcome) == (2, 2, 0, "ok")
     sent = sent_content(claude)
-    assert set(sent) == {"scales", "feedback_capacity_points", "backlog", "items"}
+    assert set(sent) == {"scales", "next_sprint_free_points", "backlog", "items"}
     assert [item["title"] for item in sent["items"]] == [new.title, changed.title]
     evidence = sent["items"][1]["evidence"]
     assert (evidence["customers"], evidence["feedbacks"], evidence["by_role"]) == (
@@ -115,20 +115,20 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
     assert row.output["trade_offs"] == [{"summary": "Arbitrage témoin.", "changes": []}]
 
 
-def test_the_roadmap_and_closed_items_stay_outside_and_the_budget_is_what_the_roadmap_leaves(
+def test_the_roadmap_and_closed_items_stay_outside_and_the_budget_is_the_next_sprints_room(
     backlog_session,
 ):
-    """HLD-125: never estimated nor shown; the budget is the capacity less the committed roadmap."""
+    """HLD-125, BRD-169: the budget is what the next sprint holds once the PO's plan is counted."""
     session = backlog_session
-    session.execute(update(Feature).values(roadmap_committed=False))
+    session.execute(update(Feature).values(target_sprint=None))
     session.commit()
+    next_sprint = read_calendar(session).current(utc_now().date()) + 1
     committed = add_feature(
         session,
         "Élément témoin de la roadmap",
         origin=FeatureOrigin.ROADMAP,
         status=FeatureStatus.SELECTED,
-        roadmap_target="2027-Q1",
-        roadmap_committed=True,
+        target_sprint=next_sprint,
         rice={"effort": {"value": 13, "rationale": "", "locked": True}},
     )
     delivered = add_feature(session, "Élément témoin livré", status=FeatureStatus.DELIVERED)
@@ -147,7 +147,7 @@ def test_the_roadmap_and_closed_items_stay_outside_and_the_budget_is_what_the_ro
     assert request.title in shown
     assert not shown & (roadmap | {delivered.title})
     capacity = read_setting(session, CAPACITY_SETTING)
-    assert sent["feedback_capacity_points"] == max(0, capacity - 13)
+    assert sent["next_sprint_free_points"] == max(0, capacity - 13)
     session.refresh(committed)
     assert (committed.prioritised_at, committed.score, committed.rank, committed.moscow) == (
         None,

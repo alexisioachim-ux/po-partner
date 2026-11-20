@@ -38,13 +38,13 @@ export function DecisionList({ overview, onShowTheme }: { overview: Overview; on
           tone: "warn",
           action: { label: "Arbitrer dans le backlog", run: toBacklog },
         };
-      case "capacity_exceeded":
+      case "carried_over":
         return {
-          title: `Le prochain sprint dépasse la capacité de ${card.count} pts`,
-          text: "À arbitrer avant le sprint : décocher un élément engagé, passer un Must en Should ou en découper un.",
+          title: card.count > 1 ? `${card.count} éléments reportés au sprint en cours` : "Un élément reporté au sprint en cours",
+          text: "Non livrés quand leur sprint s'est terminé : à garder dans ce sprint ou à replanifier.",
           icon: "alert",
           tone: "warn",
-          action: { label: "Ouvrir le backlog", run: toBacklog },
+          action: { label: "Ouvrir le sprint en cours", run: toBacklog },
         };
       case "new_theme": {
         const others = card.details.slice(1);

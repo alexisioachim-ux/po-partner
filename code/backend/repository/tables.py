@@ -136,11 +136,11 @@ class Feature(SQLModel, table=True):
     """A candidate or backlog item, of kind feature or bug, with its evidence, estimates and rank.
 
     Written by analyse (M7: kind, title, description, theme, evidence), by the
-    starting backlog (M9) and the PO's roadmap items (M15: origin `roadmap`, target),
+    starting backlog (M9) and the PO's roadmap items (M15: origin `roadmap`),
     by prioritise (M11: `rice`, `score`, `rank`, `moscow`, `risks`, `dependencies`,
     `prioritization_attempts`; M15: `moscow_by_agent`, rank movement), by
     write_story (M17: `story_attempts`) and by the PO's edits (M11, M15: locks,
-    MoSCoW, status, target). `rice` holds one entry per input (reach, impact,
+    MoSCoW, status; M19: `target_sprint`, `actual_points`). `rice` holds one entry per input (reach, impact,
     confidence, effort) with `value`, `rationale`, `locked`, and `agent_value` once
     the PO locked it; its schema is owned by the domain.
     """
@@ -151,10 +151,12 @@ class Feature(SQLModel, table=True):
     theme_id: UUID | None = Field(default=None, foreign_key="theme.id", index=True)
     kind: FeatureKind = Field(default=FeatureKind.FEATURE, sa_column=enum_column())
     origin: FeatureOrigin = Field(default=FeatureOrigin.FEEDBACK, sa_column=enum_column())
-    roadmap_target: str | None = Field(
-        default=None, description="A roadmap item's sprint or quarter, e.g. « T1 2027 »"
+    target_sprint: int | None = Field(
+        default=None, description="The sprint the PO planned it into; none: not planned (M19)"
     )
-    roadmap_committed: bool = Field(default=False, description="Committed, not only planned")
+    actual_points: int | None = Field(
+        default=None, description="The points it took, given by the PO when delivered (M19)"
+    )
     title: str
     description: str | None = None
     status: FeatureStatus = Field(default=FeatureStatus.CANDIDATE, sa_column=enum_column())

@@ -15,6 +15,12 @@ from typing import Any
 from sqlmodel import Session, select
 
 from backend.domain.scoring import SCALES_SETTING, RiceScales
+from backend.domain.sprints import (
+    LENGTH_SETTING,
+    REFERENCE_NUMBER_SETTING,
+    REFERENCE_START_SETTING,
+    SprintCalendar,
+)
 from backend.repository.tables import Setting, utc_now
 
 RULEBOOK_PREFIX = "rulebook."
@@ -79,3 +85,12 @@ def seed_default_settings(session: Session, defaults_dir: Path) -> int:
 def read_scales(session: Session) -> RiceScales:
     """The RICE scales the PO set (M11; here since M15, for the services and the read models)."""
     return RiceScales.model_validate(read_setting(session, SCALES_SETTING))
+
+
+def read_calendar(session: Session) -> SprintCalendar:
+    """The PO's sprint length and reference sprint (M19), for the services and the read models."""
+    return SprintCalendar(
+        length_days=read_setting(session, LENGTH_SETTING),
+        reference_number=read_setting(session, REFERENCE_NUMBER_SETTING),
+        reference_start=read_setting(session, REFERENCE_START_SETTING),
+    )

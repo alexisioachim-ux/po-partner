@@ -16,7 +16,8 @@ from sqlmodel import Session, col, select
 from backend.domain.backlog_edits import EditableFeature
 from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, FeatureStatus, Moscow
 from backend.domain.evidence import EvidenceRow
-from backend.domain.scoring import BacklogFacts, SprintCandidate
+from backend.domain.scoring import BacklogFacts
+from backend.domain.sprints import SprintCandidate
 from backend.repository.tables import Customer, Feature, FeatureFeedback, Feedback
 
 
@@ -119,8 +120,8 @@ def editable(feature: Feature) -> EditableFeature:
         moscow_locked=feature.moscow_locked,
         moscow_by_agent=Moscow(feature.moscow_by_agent) if feature.moscow_by_agent else None,
         status=FeatureStatus(feature.status),
-        roadmap_target=feature.roadmap_target,
-        roadmap_committed=feature.roadmap_committed,
+        target_sprint=feature.target_sprint,
+        actual_points=feature.actual_points,
     )
 
 
@@ -145,13 +146,13 @@ def backlog_facts(
 
 
 def sprint_candidate(feature_id: UUID, state: EditableFeature, rank: int | None) -> SprintCandidate:
-    """What the next sprint needs of an item: as stored, or as `state` says after staged edits."""
+    """What the sprints need of an item: as stored, or as `state` says after staged edits."""
     return SprintCandidate(
         id=feature_id,
         origin=state.origin,
         points=(state.rice.get("effort") or {}).get("value"),
-        committed=state.roadmap_committed,
-        must=state.moscow == Moscow.MUST,
+        target_sprint=state.target_sprint,
         rank=rank,
-        closed=state.status in CLOSED_STATUSES,
+        status=state.status,
+        actual_points=state.actual_points,
     )

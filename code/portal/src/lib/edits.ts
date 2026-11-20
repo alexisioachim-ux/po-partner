@@ -33,21 +33,21 @@ export function giveBack(edits: StagedEdits, featureId: string, name: RiceName |
   return withEdit(edits, { ...current, rice, unlock, moscow: name === "moscow" ? undefined : current.moscow });
 }
 
-/** One staged part of an item undone: a value, a label, a status or a « rendre à l'agent ». */
+/** One staged part of an item undone: a value, a label, a status, a sprint or a « rendre à l'agent ». */
 export function discard(
   edits: StagedEdits,
   featureId: string,
-  part: RiceName | "moscow" | "status" | "roadmap" | "unlock-moscow",
+  part: RiceName | "moscow" | "status" | "sprint" | "unlock-moscow",
 ): StagedEdits {
   const current = edits[featureId];
   if (!current) return edits;
   const next: FeatureEdit = { ...current, rice: { ...current.rice } };
   if (part === "moscow") delete next.moscow;
-  else if (part === "status") delete next.status;
-  else if (part === "roadmap") {
-    delete next.roadmap_target;
-    delete next.roadmap_committed;
-  } else if (part === "unlock-moscow") next.unlock = current.unlock?.filter((item) => item !== "moscow");
+  else if (part === "status") {
+    delete next.status;
+    delete next.actual_points;
+  } else if (part === "sprint") delete next.target_sprint;
+  else if (part === "unlock-moscow") next.unlock = current.unlock?.filter((item) => item !== "moscow");
   else {
     delete next.rice![part];
     next.unlock = current.unlock?.filter((item) => item !== part);
@@ -72,9 +72,18 @@ export function keepAsIs(
   }, edits);
 }
 
-/** The status the PO picked. */
-export function setStatus(edits: StagedEdits, featureId: string, status: Status): StagedEdits {
-  return stage(edits, featureId, { status });
+/** The status the PO picked; « livré » carries the points the item actually took (BRD-118). */
+export function setStatus(edits: StagedEdits, featureId: string, status: Status, actualPoints?: number): StagedEdits {
+  const current = edits[featureId] ?? { feature_id: featureId };
+  const next: FeatureEdit = { ...current, status };
+  if (status === "delivered" && actualPoints !== undefined) next.actual_points = actualPoints;
+  else delete next.actual_points;
+  return withEdit(edits, next);
+}
+
+/** The sprint the PO plans the item into, or null: not planned (BRD-169). */
+export function setSprint(edits: StagedEdits, featureId: string, sprint: number | null): StagedEdits {
+  return stage(edits, featureId, { target_sprint: sprint });
 }
 
 /** How many separate changes are staged, for the save bar. */
@@ -86,7 +95,7 @@ export function countChanges(edits: StagedEdits): number {
       (edit.unlock?.length ?? 0) +
       (edit.moscow ? 1 : 0) +
       (edit.status ? 1 : 0) +
-      (edit.roadmap_target !== undefined || edit.roadmap_committed !== undefined ? 1 : 0),
+      (edit.target_sprint !== undefined ? 1 : 0),
     0,
   );
 }
@@ -110,7 +119,7 @@ function clean(edit: FeatureEdit): FeatureEdit | null {
   if (edit.unlock && edit.unlock.length) result.unlock = edit.unlock;
   if (edit.moscow) result.moscow = edit.moscow;
   if (edit.status) result.status = edit.status;
-  if (edit.roadmap_target !== undefined) result.roadmap_target = edit.roadmap_target;
-  if (edit.roadmap_committed !== undefined) result.roadmap_committed = edit.roadmap_committed;
+  if (edit.actual_points !== undefined) result.actual_points = edit.actual_points;
+  if (edit.target_sprint !== undefined) result.target_sprint = edit.target_sprint; // null: not planned
   return Object.keys(result).length > 1 ? result : null;
 }

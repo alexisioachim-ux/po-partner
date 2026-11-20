@@ -1,10 +1,10 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The next sprint as the backlog screen draws it (BRD-167, BRD-168). Presentation only: which items are in
-// the sprint, in what order and where the cut line falls come from the API (`sprint.lines`); these
-// functions place them on the page.
-import type { BacklogItem, Capacity, Sprint } from "../api/types";
+// The sprints as the backlog screen draws them (BRD-167 to BRD-170). Presentation only: which items are in
+// a sprint, in what order, which are carried over, and every date come from the API (`planning`); these
+// functions place them on the page and word them in French.
+import type { BacklogItem, Capacity, Sprint, SprintChoice } from "../api/types";
 
-/** The widths of the budget bar, in percent of the larger of the capacity and the sprint's points. */
+/** The widths of a sprint's bar, in percent of the larger of the capacity and its planned points. */
 export interface BarSegments {
   roadmap: number;
   feedback: number;
@@ -12,7 +12,7 @@ export interface BarSegments {
 }
 
 export function barSegments(capacity: Capacity): BarSegments {
-  const scale = Math.max(capacity.capacity_points, capacity.sprint_points, 1);
+  const scale = Math.max(capacity.capacity_points, capacity.planned_points, 1);
   const percent = (points: number) => Math.round((points / scale) * 100);
   return {
     roadmap: percent(capacity.roadmap_points),
@@ -21,16 +21,25 @@ export function barSegments(capacity: Capacity): BarSegments {
   };
 }
 
-/** The sprint's items in order: those that fit, then those below the cut line. */
-export function sprintRows(sprint: Sprint, items: BacklogItem[]): { fits: BacklogItem[]; below: BacklogItem[] } {
+/** A sprint's items in the API's order, each with the ended sprint it is carried over from. */
+export function sprintRows(sprint: Sprint, items: BacklogItem[]): { item: BacklogItem; carriedOverFrom: number | null }[] {
   const byId = new Map(items.map((item) => [item.id, item]));
-  const fits: BacklogItem[] = [];
-  const below: BacklogItem[] = [];
-  for (const line of sprint.lines) {
+  return sprint.lines.flatMap((line) => {
     const item = byId.get(line.feature_id);
-    if (item) (line.fits ? fits : below).push(item);
-  }
-  return { fits, below };
+    return item ? [{ item, carriedOverFrom: line.carried_over_from }] : [];
+  });
+}
+
+const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** « S13 » */
+export function sprintName(number: number): string {
+  return `S${number}`;
+}
+
+/** « S13 · 30 nov. – 13 déc. » */
+export function sprintLabel(sprint: SprintChoice): string {
+  return `${sprintName(sprint.number)} · ${DAY.format(new Date(sprint.start))} – ${DAY.format(new Date(sprint.end))}`;
 }
 
 /** In « Retours clients », all of them, the bugs or the requested features (BRD-168). */

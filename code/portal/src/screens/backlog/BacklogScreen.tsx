@@ -21,6 +21,7 @@ import {
   discard,
   giveBack,
   keepAsIs,
+  setSprint,
   setStatus,
   setValue,
   stage,
@@ -116,9 +117,9 @@ export function BacklogScreen() {
     giveBack: (id: string, name: RiceName | "moscow") => void restage(giveBack(edits, id, name), plainRefusal),
     discard: (id: string, part: Parameters<typeof discard>[2]) => void restage(discard(edits, id, part), plainRefusal),
     setMoscow: (id: string, moscow: Moscow) => void restage(stage(edits, id, { moscow }), plainRefusal),
-    setStatus: (id: string, status: Status) => void restage(setStatus(edits, id, status), plainRefusal),
-    setRoadmap: (id: string, target: string, committed: boolean) =>
-      void restage(stage(edits, id, { roadmap_target: target, roadmap_committed: committed }), plainRefusal),
+    setStatus: (id: string, status: Status, actualPoints?: number) =>
+      void restage(setStatus(edits, id, status, actualPoints), plainRefusal),
+    setSprint: (id: string, sprint: number | null) => void restage(setSprint(edits, id, sprint), plainRefusal),
   };
 
   function saveAll() {
@@ -171,7 +172,7 @@ export function BacklogScreen() {
         </div>
 
         {adding && (
-          <RoadmapItemForm scales={storedView.scales} quarters={storedView.quarters} onDone={() => setAdding(false)} />
+          <RoadmapItemForm scales={storedView.scales} sprints={storedView.planning.choices} onDone={() => setAdding(false)} />
         )}
 
         <SprintCard
@@ -187,7 +188,13 @@ export function BacklogScreen() {
           }
         />
 
-        <BacklogTable view={view} edits={edits} openId={featureId} onOpen={(id) => navigate(`/backlog/${id}`)} />
+        <BacklogTable
+          view={view}
+          edits={edits}
+          openId={featureId}
+          onOpen={(id) => navigate(`/backlog/${id}`)}
+          onPlan={(id, sprint) => void restage(setSprint(edits, id, sprint), plainRefusal)}
+        />
 
         {changes > 0 && (
           <div className="savebar" role="region" aria-label="Modifications non enregistrées">

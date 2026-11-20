@@ -9,7 +9,7 @@ its theme's trend and its two neighbours in the ranking.
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -26,12 +26,16 @@ from backend.domain.enumerations import (
     FeedbackStatus,
     Source,
 )
-from backend.domain.scoring import (
-    CAPACITY_SETTING,
-    ROADMAP_SHARE_SETTING,
+from backend.domain.scoring import CAPACITY_SETTING, ROADMAP_SHARE_SETTING
+from backend.domain.sprints import (
+    VELOCITY_SETTING,
+    SprintCalendar,
     SprintCandidate,
     capacity,
+    delivered_points,
+    history,
     sprint_lines,
+    velocity,
 )
 from backend.domain.trends import (
     MIN_CHANGE_SETTING,
@@ -46,7 +50,7 @@ from backend.repository.feature_queries import (
     evidence_counts,
     sprint_candidate,
 )
-from backend.repository.settings import read_setting
+from backend.repository.settings import read_calendar, read_setting
 from backend.repository.story_queries import latest_story_versions
 from backend.repository.tables import (
     AiCall,
@@ -144,8 +148,8 @@ class FeatureView(BaseModel):
     title: str
     kind: str
     origin: str
-    roadmap_target: str | None
-    roadmap_committed: bool
+    target_sprint: int | None  # the sprint the PO planned it into; None: not planned (M19)
+    actual_points: int | None  # the points it took, once delivered (M19)
     status: str
     moscow: str | None
     moscow_locked: bool
@@ -196,31 +200,73 @@ class FeatureDetail(FeatureView):
 
 
 class CapacityView(BaseModel):
-    """The next sprint's points against its capacity (BRD-113), by source of work (BRD-163)."""
+    """One sprint's planned points against the capacity (BRD-113), by source of work (BRD-163)."""
 
-    sprint_points: int
+    planned_points: int
     roadmap_points: int
     feedback_points: int
     free_points: int
     capacity_points: int
     roadmap_share_points: int  # the roadmap's share, a marker, never checked (BRD-210)
-    exceeded: bool
+    exceeded: bool  # shown red, never blocked: the PO's choice (BRD-113)
     lines_without_points: int
+    delivered_points: int
 
 
 class SprintLineView(BaseModel):
-    """One line of the next sprint: the item, its points, and whether it fits (BRD-167)."""
+    """One line of a sprint: the item, its points, and the ended sprint it is carried over from."""
 
     feature_id: UUID
     points: int | None
-    fits: bool
+    carried_over_from: int | None
 
 
 class SprintView(BaseModel):
-    """The next sprint: the committed roadmap, then the Must requests by rank; its budget."""
+    """One sprint in full: its number, dates, lines in order, and budget (BRD-167)."""
 
+    number: int
+    start: date
+    end: date
     lines: list[SprintLineView]
     capacity: CapacityView
+
+
+class SprintSummaryView(BaseModel):
+    """A later sprint in short: its number, dates, planned points and items."""
+
+    number: int
+    start: date
+    end: date
+    planned_points: int
+    items: int
+
+
+class SprintChoiceView(BaseModel):
+    """A sprint the PO may plan an item into."""
+
+    number: int
+    start: date
+    end: date
+
+
+class SprintRecordView(BaseModel):
+    """An ended sprint: the points delivered in it and its items still open (BRD-170)."""
+
+    number: int
+    delivered_points: int
+    carried_over: int
+
+
+class PlanningView(BaseModel):
+    """The sprints (M19): current and next in full, later ones in short, the record, the choices."""
+
+    current: SprintView
+    next: SprintView
+    later: list[SprintSummaryView]
+    choices: list[SprintChoiceView]
+    history: list[SprintRecordView]
+    velocity: float | None  # average points delivered over `history`
+    capacity_points: int
 
 
 class RunView(BaseModel):
@@ -243,7 +289,7 @@ class SummaryView(BaseModel):
     recommendation: str | None
     trade_offs: list[str]
     recommendation_at: datetime | None
-    capacity: CapacityView
+    planning: PlanningView
     feedbacks_by_status: dict[str, int]
     last_run: RunView | None
 
@@ -402,16 +448,16 @@ def list_features(session: Session) -> list[FeatureView]:
 def backlog_order(view: FeatureView) -> tuple:
     """Open items before closed ones; in each, the ranked requests, the unranked ones, the roadmap.
 
-    The roadmap: committed items first, then by target quarter, which sorts as text
-    (BRD-162), then by title.
+    The roadmap: by the sprint it is planned into, the unplanned last, then by title
+    (BRD-162).
     """
     return (
         view.status in CLOSED_STATUSES,
         view.origin == FeatureOrigin.ROADMAP,
         view.rank is None,
         view.rank or 0,
-        not view.roadmap_committed,
-        view.roadmap_target or "",
+        view.target_sprint is None,
+        view.target_sprint or 0,
         -view.evidence_count,
         view.title,
     )
@@ -459,7 +505,7 @@ def summary(session: Session) -> SummaryView:
     """What the PO reads first: highlights, recommendation, capacity, the inbox, the last run."""
     analyst = _latest_output(session, "analyst")
     prioritizer = _latest_output(session, "prioritizer")
-    sprint = sprint_view(
+    planning = planning_view(
         session,
         [
             sprint_candidate(feature.id, editable(feature), feature.rank)
@@ -477,23 +523,73 @@ def summary(session: Session) -> SummaryView:
             for trade_off in (prioritizer[0].get("trade_offs", []) if prioritizer else [])
         ],
         recommendation_at=prioritizer[1] if prioritizer else None,
-        capacity=sprint.capacity,
+        planning=planning,
         feedbacks_by_status=dict(by_status),
         last_run=runs[0] if runs else None,
     )
 
 
-def sprint_view(session: Session, candidates: Sequence[SprintCandidate]) -> SprintView:
-    """The next sprint's lines and budget, against the PO's capacity and roadmap share."""
+def planning_view(session: Session, candidates: Sequence[SprintCandidate]) -> PlanningView:
+    """The sprints from the items' states, against the PO's capacity, share and calendar."""
+    calendar = read_calendar(session)
+    current = calendar.current(utc_now().date())
     capacity_points = read_setting(session, CAPACITY_SETTING)
-    lines = sprint_lines(candidates, capacity_points)
-    budget = capacity(lines, capacity_points, read_setting(session, ROADMAP_SHARE_SETTING))
+    share = read_setting(session, ROADMAP_SHARE_SETTING)
+    later = sorted(
+        {
+            item.target_sprint
+            for item in candidates
+            if item.open and item.target_sprint is not None and item.target_sprint > current + 1
+        }
+    )
+    records = history(candidates, current, read_setting(session, VELOCITY_SETTING))
+    last_choice = max([current + 1, *later]) + 2
+    return PlanningView(
+        current=_sprint_view(calendar, candidates, current, current, capacity_points, share),
+        next=_sprint_view(calendar, candidates, current + 1, current, capacity_points, share),
+        later=[_sprint_summary(calendar, candidates, number, current) for number in later],
+        choices=[
+            SprintChoiceView(number=number, start=start, end=end)
+            for number in range(current, last_choice + 1)
+            for start, end in [calendar.dates(number)]
+        ],
+        history=[
+            SprintRecordView(
+                number=record.number,
+                delivered_points=record.delivered_points,
+                carried_over=record.carried_over,
+            )
+            for record in records
+        ],
+        velocity=velocity(records),
+        capacity_points=capacity_points,
+    )
+
+
+def _sprint_view(
+    calendar: SprintCalendar,
+    candidates: Sequence[SprintCandidate],
+    number: int,
+    current: int,
+    capacity_points: int,
+    share: float,
+) -> SprintView:
+    """One sprint in full."""
+    lines = sprint_lines(candidates, number, current)
+    budget = capacity(lines, delivered_points(candidates, number), capacity_points, share)
+    start, end = calendar.dates(number)
     return SprintView(
+        number=number,
+        start=start,
+        end=end,
         lines=[
-            SprintLineView(feature_id=line.id, points=line.points, fits=line.fits) for line in lines
+            SprintLineView(
+                feature_id=line.id, points=line.points, carried_over_from=line.carried_over_from
+            )
+            for line in lines
         ],
         capacity=CapacityView(
-            sprint_points=budget.sprint_points,
+            planned_points=budget.planned_points,
             roadmap_points=budget.roadmap_points,
             feedback_points=budget.feedback_points,
             free_points=budget.free_points,
@@ -501,7 +597,23 @@ def sprint_view(session: Session, candidates: Sequence[SprintCandidate]) -> Spri
             roadmap_share_points=budget.roadmap_share_points,
             exceeded=budget.exceeded,
             lines_without_points=budget.lines_without_points,
+            delivered_points=budget.delivered_points,
         ),
+    )
+
+
+def _sprint_summary(
+    calendar: SprintCalendar, candidates: Sequence[SprintCandidate], number: int, current: int
+) -> SprintSummaryView:
+    """A later sprint in short."""
+    lines = sprint_lines(candidates, number, current)
+    start, end = calendar.dates(number)
+    return SprintSummaryView(
+        number=number,
+        start=start,
+        end=end,
+        planned_points=sum(line.points or 0 for line in lines),
+        items=len(lines),
     )
 
 
@@ -643,8 +755,8 @@ def feature_view(
         title=feature.title,
         kind=feature.kind,
         origin=feature.origin,
-        roadmap_target=feature.roadmap_target,
-        roadmap_committed=feature.roadmap_committed,
+        target_sprint=feature.target_sprint,
+        actual_points=feature.actual_points,
         status=feature.status,
         moscow=feature.moscow,
         moscow_locked=feature.moscow_locked,

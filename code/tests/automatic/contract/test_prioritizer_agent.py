@@ -105,8 +105,8 @@ def test_the_user_content_holds_scales_budget_backlog_and_items_under_refs():
     run(claude)
     content = json.loads(sent_body(claude)["messages"][0]["content"])
     assert content["scales"] == SCALES.model_dump()
-    assert set(content) == {"scales", "feedback_capacity_points", "backlog", "items"}
-    assert content["feedback_capacity_points"] == 24
+    assert set(content) == {"scales", "next_sprint_free_points", "backlog", "items"}
+    assert content["next_sprint_free_points"] == 24
     assert content["backlog"] == [
         {
             "title": "Intégration témoin",

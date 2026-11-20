@@ -157,8 +157,9 @@ def _to_decide(
         scheduler_stale=scheduler.stale,
         last_run_errors=runs[0].errors if failed_run else [],
         open_trade_offs=open_trade_offs,
-        capacity_excess_points=view.sprint.capacity.sprint_points
-        - view.sprint.capacity.capacity_points,
+        carried_over=sum(
+            1 for line in view.planning.current.lines if line.carried_over_from is not None
+        ),
         new_themes=[
             NewTheme(theme.id, theme.name, theme.feedbacks)
             for theme in list_themes(session)

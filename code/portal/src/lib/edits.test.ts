@@ -8,6 +8,7 @@ import {
   discard,
   giveBack,
   keepAsIs,
+  setSprint,
   setStatus,
   setValue,
 } from "./edits";
@@ -53,5 +54,21 @@ describe("staged edits", () => {
       { feature_id: A, moscow: "should" },
       { feature_id: B, moscow: "must" },
     ]);
+  });
+
+  it("plans an item into a sprint or out of any, and counts it once", () => {
+    const planned = setSprint({}, A, 13);
+    expect(asList(planned)).toEqual([{ feature_id: A, target_sprint: 13 }]);
+    const unplanned = setSprint(planned, A, null);
+    expect(asList(unplanned)).toEqual([{ feature_id: A, target_sprint: null }]); // null is sent
+    expect(countChanges(unplanned)).toBe(1);
+    expect(asList(discard(unplanned, A, "sprint"))).toEqual([]);
+  });
+
+  it("delivers with the actual points, and drops them with the status", () => {
+    const delivered = setStatus({}, A, "delivered", 8);
+    expect(asList(delivered)).toEqual([{ feature_id: A, status: "delivered", actual_points: 8 }]);
+    expect(asList(setStatus(delivered, A, "selected"))).toEqual([{ feature_id: A, status: "selected" }]);
+    expect(asList(discard(delivered, A, "status"))).toEqual([]);
   });
 });

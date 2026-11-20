@@ -11,25 +11,28 @@ once, nothing written) and the save (the same changes written, locked). A
   returns and the lock goes; refused when there is no agent value to return;
 - `moscow`: a MoSCoW label set by the PO, locked;
 - `status`: candidat, retenu, écarté or livré (BRD-118);
-- `roadmap_target`, `roadmap_committed`: only for a roadmap item; the target is a
-  calendar quarter, `2027-Q1` (BRD-162).
+- `target_sprint` (M19, BRD-169): the sprint the PO plans the item into, the
+  current one or a later one, or none when it is sent explicitly as null; a
+  candidate given a sprint becomes retenu;
+- `actual_points` (M19, BRD-118): the points a delivered item took, on the effort
+  scale, only with « livré ». Marking an item delivered puts it in the current
+  sprint, the one it was delivered in.
 
 A roadmap item stays outside the AI (HLD-125): its edits are its points (the
-effort, locked, with no agent value), target, commitment and status; any other
-RICE input, a MoSCoW label or a value given back is refused.
+effort, locked, with no agent value), sprint, status and actual points; any
+other RICE input, a MoSCoW label or a value given back is refused.
 """
 
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
-from backend.domain.quarters import is_quarter
 from backend.domain.scoring import RICE_INPUTS, RiceScales, is_on_scale, stored_value
 
-ROADMAP_INPUT = "effort"  # the one value a roadmap item carries: the PO's points
+EFFORT = "effort"  # a roadmap item's one value (the PO's points), and the scale of actual points
 
 RiceInput = Literal["reach", "impact", "confidence", "effort"]
 Unlockable = Literal["reach", "impact", "confidence", "effort", "moscow"]
@@ -53,8 +56,8 @@ class FeatureEdit(BaseModel):
     unlock: list[Unlockable] = Field(default_factory=list)
     moscow: Moscow | None = None
     status: FeatureStatus | None = None
-    roadmap_target: str | None = None
-    roadmap_committed: bool | None = None
+    target_sprint: int | None = None  # a change only when sent; null then means not planned
+    actual_points: PositiveInt | None = None
 
 
 @dataclass(frozen=True)
@@ -67,8 +70,8 @@ class EditableFeature:
     moscow_locked: bool
     moscow_by_agent: Moscow | None
     status: FeatureStatus
-    roadmap_target: str | None
-    roadmap_committed: bool
+    target_sprint: int | None
+    actual_points: int | None
 
 
 def check_unique(edits: list[FeatureEdit]) -> None:
@@ -80,8 +83,13 @@ def check_unique(edits: list[FeatureEdit]) -> None:
         seen.add(edit.feature_id)
 
 
-def apply_edit(feature: EditableFeature, edit: FeatureEdit, scales: RiceScales) -> EditableFeature:
-    """The item after the edit; raises `InvalidEditError` and changes nothing when one part fails."""
+def apply_edit(
+    feature: EditableFeature, edit: FeatureEdit, scales: RiceScales, current_sprint: int
+) -> EditableFeature:
+    """The item after the edit; raises `InvalidEditError` and changes nothing when one part fails.
+
+    `current_sprint` is today's sprint (`SprintCalendar.current`).
+    """
     if feature.origin == FeatureOrigin.ROADMAP:
         _check_roadmap_edit(edit)
     both = set(edit.rice) & set(edit.unlock)
@@ -100,17 +108,18 @@ def apply_edit(feature: EditableFeature, edit: FeatureEdit, scales: RiceScales) 
         edited = replace(edited, moscow=edit.moscow, moscow_locked=True)
     if edit.status is not None:
         edited = replace(edited, status=edit.status)
-    return _with_roadmap(edited, edit)
+    edited = _with_sprint(edited, edit, current_sprint)
+    return _with_delivery(edited, edit, scales, current_sprint)
 
 
 def roadmap_points(points: float, scales: RiceScales) -> dict[str, dict[str, Any]]:
     """The `rice` of a roadmap item: the PO's points as a locked effort, with no agent value."""
-    return {ROADMAP_INPUT: _locked_entry(None, ROADMAP_INPUT, points, scales)}
+    return {EFFORT: _locked_entry(None, EFFORT, points, scales)}
 
 
 def _check_roadmap_edit(edit: FeatureEdit) -> None:
-    """A roadmap item takes its points, target, commitment and status, nothing else."""
-    others = sorted(name for name in edit.rice if name != ROADMAP_INPUT)
+    """A roadmap item takes its points, sprint, status and actual points, nothing else."""
+    others = sorted(name for name in edit.rice if name != EFFORT)
     if others:
         raise InvalidEditError(f"a roadmap item has points only, not {', '.join(others)}")
     if edit.moscow is not None or edit.unlock:
@@ -149,18 +158,32 @@ def _moscow_given_back(feature: EditableFeature) -> EditableFeature:
     return replace(feature, moscow=feature.moscow_by_agent, moscow_locked=False)
 
 
-def _with_roadmap(feature: EditableFeature, edit: FeatureEdit) -> EditableFeature:
-    """The roadmap target and commitment, for a roadmap item only."""
-    if edit.roadmap_target is None and edit.roadmap_committed is None:
+def _with_sprint(feature: EditableFeature, edit: FeatureEdit, current: int) -> EditableFeature:
+    """The sprint the PO plans the item into, when the edit sends one; never a past sprint."""
+    if "target_sprint" not in edit.model_fields_set:
         return feature
-    if feature.origin != FeatureOrigin.ROADMAP:
-        raise InvalidEditError("only a roadmap item has a roadmap target")
-    target = feature.roadmap_target
-    if edit.roadmap_target is not None:
-        target = edit.roadmap_target.strip()
-        if not is_quarter(target):
-            raise InvalidEditError(f"a roadmap target is a quarter such as 2027-Q1, not {target!r}")
-    committed = (
-        feature.roadmap_committed if edit.roadmap_committed is None else edit.roadmap_committed
-    )
-    return replace(feature, roadmap_target=target, roadmap_committed=committed)
+    target = edit.target_sprint
+    if target is None:
+        return replace(feature, target_sprint=None)
+    if target < current:
+        raise InvalidEditError(f"sprint {target} has ended; the current sprint is {current}")
+    status = FeatureStatus.SELECTED if feature.status == FeatureStatus.CANDIDATE else feature.status
+    return replace(feature, target_sprint=target, status=status)
+
+
+def _with_delivery(
+    feature: EditableFeature, edit: FeatureEdit, scales: RiceScales, current: int
+) -> EditableFeature:
+    """A delivered item counts in the current sprint, with the points it took when given."""
+    delivered = feature.status == FeatureStatus.DELIVERED
+    if edit.actual_points is not None:
+        if not delivered:
+            raise InvalidEditError("actual points are given only with « livré »")
+        if not is_on_scale(scales, EFFORT, edit.actual_points):
+            raise InvalidEditError(f"{edit.actual_points} is not on the scale of effort")
+        feature = replace(feature, actual_points=edit.actual_points)
+    if edit.status == FeatureStatus.DELIVERED:
+        return replace(feature, target_sprint=current)
+    if not delivered:
+        return replace(feature, actual_points=None)
+    return feature

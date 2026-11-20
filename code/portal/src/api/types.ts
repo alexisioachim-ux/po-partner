@@ -25,8 +25,8 @@ export interface FeatureView {
   title: string;
   kind: "feature" | "bug";
   origin: Origin;
-  roadmap_target: string | null;
-  roadmap_committed: boolean;
+  target_sprint: number | null; // the sprint the PO planned it into; null: not planned (M19)
+  actual_points: number | null; // the points it took, once delivered
   status: Status;
   moscow: Moscow | null;
   moscow_locked: boolean;
@@ -47,29 +47,52 @@ export interface BacklogItem extends FeatureView {
   movement: number | null;
   newly_ranked: boolean;
   modified: boolean;
+  proposed: boolean; // a Must request not planned: the AI proposes it for the next sprint
+  late: boolean; // open and carried over at least twice
 }
 
 export interface Capacity {
-  sprint_points: number;
+  planned_points: number;
   roadmap_points: number;
   feedback_points: number;
   free_points: number;
   capacity_points: number;
   roadmap_share_points: number; // the roadmap's share, a marker, never checked (BRD-210)
-  exceeded: boolean;
+  exceeded: boolean; // shown red, never blocked: the PO's choice (BRD-113)
   lines_without_points: number;
+  delivered_points: number;
 }
 
-/** One line of the next sprint: the committed roadmap first, then the Must requests by rank (BRD-167). */
+/** One line of a sprint: carried-over items first, then the roadmap, then requests by rank (BRD-167). */
 export interface SprintLine {
   feature_id: string;
   points: number | null;
-  fits: boolean;
+  carried_over_from: number | null;
 }
 
 export interface Sprint {
+  number: number;
+  start: string; // ISO date
+  end: string;
   lines: SprintLine[];
   capacity: Capacity;
+}
+
+export interface SprintChoice {
+  number: number;
+  start: string;
+  end: string;
+}
+
+/** The sprints (M19): the current and the next in full, later ones in short, the record of ended ones. */
+export interface Planning {
+  current: Sprint;
+  next: Sprint;
+  later: (SprintChoice & { planned_points: number; items: number })[];
+  choices: SprintChoice[];
+  history: { number: number; delivered_points: number; carried_over: number }[];
+  velocity: number | null;
+  capacity_points: number;
 }
 
 export interface ProposedChange {
@@ -101,10 +124,9 @@ export interface Scales {
 
 export interface Backlog {
   items: BacklogItem[];
-  sprint: Sprint;
+  planning: Planning;
   recommendation: Recommendation | null;
   scales: Scales;
-  quarters: string[]; // the target quarters to pick from, `2027-Q1`, this quarter first
   simulated: boolean;
 }
 
@@ -133,17 +155,16 @@ export interface FeatureEdit {
   unlock?: Array<RiceName | "moscow">;
   moscow?: Moscow;
   status?: Status;
-  roadmap_target?: string;
-  roadmap_committed?: boolean;
+  target_sprint?: number | null; // sent only when changed; null means not planned
+  actual_points?: number; // only with « livré »
 }
 
-/** A roadmap item the PO adds: always a feature, sized by the PO, never estimated (HLD-125). */
+/** A roadmap item the PO adds: always a feature, sized and planned by the PO, never estimated (HLD-125). */
 export interface RoadmapItemInput {
   title: string;
   description: string;
-  roadmap_target: string; // a quarter, `2027-Q1`
-  roadmap_committed: boolean;
   effort: number | null;
+  target_sprint: number | null;
 }
 
 export interface Theme {
@@ -181,7 +202,7 @@ export interface Feedback {
 export type DecisionKind =
   | "scheduler_failing"
   | "trade_off"
-  | "capacity_exceeded"
+  | "carried_over"
   | "new_theme"
   | "feedbacks_waiting"
   | "items_not_estimated"

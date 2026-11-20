@@ -4,9 +4,9 @@
 The prioritizer sees, per item, a short ref, its kind, title, description, status,
 theme and trend, its evidence summed up (counts by role, plan, urgency and
 sentiment, a few scrubbed quotes) and the values and MoSCoW label the PO locked;
-beside them, the open customer requests in short, the scales, and the feedback
-budget: the sprint capacity less the committed roadmap's points. It never sees
-the roadmap (HLD-125). Short refs (`P01`, `P02`, ...) map back to feature ids.
+beside them, the open customer requests in short, the scales, and the points
+still free in the next sprint once the PO's plan is counted (M19). It never
+sees the roadmap (HLD-125). Short refs (`P01`, `P02`, ...) map back to feature ids.
 Everything goes as JSON, so a quote cannot break the structure.
 """
 
@@ -71,7 +71,7 @@ def estimate_batch(
     settings: AgentSettings,
     rulebooks: Mapping[str, str],
     scales: RiceScales,
-    feedback_capacity_points: int,
+    next_sprint_free_points: int,
     backlog: Sequence[BacklogLine],
     items: Sequence[PrioritizerItem],
 ) -> PrioritizerRun:
@@ -80,7 +80,7 @@ def estimate_batch(
         raise ValueError("a prioritization needs at least one item")
     refs = [f"P{number:02d}" for number in range(1, len(items) + 1)]
     system_blocks = [PROMPT, *(rulebooks[name] for name in PRIORITIZER_RULEBOOKS)]
-    user_content = _user_content(refs, items, scales, feedback_capacity_points, backlog)
+    user_content = _user_content(refs, items, scales, next_sprint_free_points, backlog)
     result = call_agent(client, settings, system_blocks, user_content, PrioritizationReport)
     feature_ids = dict(zip(refs, (item.feature_id for item in items), strict=True))
     return PrioritizerRun(result=result, feature_ids=feature_ids)
@@ -90,13 +90,13 @@ def _user_content(
     refs: Sequence[str],
     items: Sequence[PrioritizerItem],
     scales: RiceScales,
-    feedback_capacity_points: int,
+    next_sprint_free_points: int,
     backlog: Sequence[BacklogLine],
 ) -> str:
-    """The JSON object the prompt describes: scales, feedback budget, backlog, items."""
+    """The JSON object the prompt describes: scales, free points, backlog, items."""
     content = {
         "scales": scales.model_dump(),
-        "feedback_capacity_points": feedback_capacity_points,
+        "next_sprint_free_points": next_sprint_free_points,
         "backlog": [asdict(line) for line in backlog],
         "items": [
             {

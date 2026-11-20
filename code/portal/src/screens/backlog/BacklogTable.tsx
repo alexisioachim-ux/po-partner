@@ -1,9 +1,10 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The backlog table, seven columns (BRD-110 to BRD-112, BRD-205): rank and its move, the item and its origin,
-// evidence, effort in points (the AI's estimate, or the PO's points for a roadmap item), score (its formula
-// on hover), MoSCoW, status. Tabs: all, the next sprint in its order with the
-// cut line (BRD-167), the roadmap (target, « engagé », the PO's points; no score, BRD-162), customer requests
-// with all / bugs / features in one click (BRD-168), discarded, delivered. The title opens the side panel.
+// The backlog table, seven columns (BRD-110 to BRD-112, BRD-205): rank and its move, the item with its origin
+// and sprint, evidence, effort in points (the AI's estimate, or the PO's points for a roadmap item), score
+// (its formula on hover), MoSCoW, status. Tabs: the current sprint and the next one in the API's order, items
+// carried over flagged (BRD-167); all; the roadmap by sprint (BRD-162); customer requests with all / bugs /
+// features in one click (BRD-168), the Musts not planned proposed for the next sprint with « Planifier »
+// (BRD-169); discarded; delivered. The title opens the side panel.
 import { useState } from "react";
 
 import type { Backlog, BacklogItem, FeatureEdit } from "../../api/types";
@@ -11,14 +12,15 @@ import { Icon } from "../../components/Icon";
 import type { StagedEdits } from "../../lib/edits";
 import { formatScore, plural } from "../../lib/format";
 import { MOSCOW, STATUS, isClosed } from "../../lib/labels";
-import { quarterLabel } from "../../lib/quarters";
-import { KIND_FILTERS, type KindFilter, keepKind, kindCounts, sprintRows } from "../../lib/sprint";
+import { KIND_FILTERS, type KindFilter, keepKind, kindCounts, sprintName, sprintRows } from "../../lib/sprint";
 import { formulaOf } from "./riceDisplay";
 
-type Tab = "all" | "sprint" | "roadmap" | "feedback" | "discarded" | "delivered";
+type Tab = "current" | "next" | "all" | "roadmap" | "feedback" | "discarded" | "delivered";
+const SPRINT_TABS: Tab[] = ["current", "next"];
 const TABS: { tab: Tab; label: string; keep: (item: BacklogItem) => boolean }[] = [
+  { tab: "current", label: "Sprint en cours", keep: () => false }, // its rows come from the sprint's lines
+  { tab: "next", label: "Prochain sprint", keep: () => false },
   { tab: "all", label: "Tous", keep: (item) => !isClosed(item.status) },
-  { tab: "sprint", label: "Prochain sprint", keep: () => false }, // its rows come from the sprint's lines
   { tab: "roadmap", label: "Roadmap", keep: (item) => !isClosed(item.status) && item.origin === "roadmap" },
   { tab: "feedback", label: "Retours clients", keep: (item) => !isClosed(item.status) && item.origin === "feedback" },
   { tab: "discarded", label: "Écartés", keep: (item) => item.status === "discarded" },
@@ -30,31 +32,38 @@ export function BacklogTable({
   edits,
   openId,
   onOpen,
+  onPlan,
 }: {
   view: Backlog;
   edits: StagedEdits;
   openId: string | null;
   onOpen: (id: string) => void;
+  onPlan: (id: string, sprint: number) => void;
 }) {
-  const [tab, setTab] = useState<Tab>("all");
+  const [tab, setTab] = useState<Tab>("current");
   const [kind, setKind] = useState<KindFilter>("all");
   const current = TABS.find((entry) => entry.tab === tab)!;
-  const sprint = sprintRows(view.sprint, view.items);
+  const planning = view.planning;
+  const sprintOf = { current: planning.current, next: planning.next } as Record<Tab, typeof planning.current>;
   const tabRows = view.items.filter(current.keep);
   const counts = kindCounts(tabRows);
   const rows = tab === "feedback" ? tabRows.filter((item) => keepKind(item, kind)) : tabRows;
   const count = (entry: (typeof TABS)[number]) =>
-    entry.tab === "sprint" ? view.sprint.lines.length : view.items.filter(entry.keep).length;
-  const row = (item: BacklogItem, below = false) => (
+    SPRINT_TABS.includes(entry.tab) ? sprintOf[entry.tab].lines.length : view.items.filter(entry.keep).length;
+  const row = (item: BacklogItem, carriedOverFrom: number | null = null) => (
     <Row
       key={item.id}
       item={item}
       edit={edits[item.id]}
       open={item.id === openId}
-      below={below}
+      current={planning.current.number}
+      next={planning.next.number}
+      carriedOverFrom={carriedOverFrom}
       onOpen={() => onOpen(item.id)}
+      onPlan={() => onPlan(item.id, planning.next.number)}
     />
   );
+  const sprintTab = SPRINT_TABS.includes(tab) ? sprintRows(sprintOf[tab], view.items) : null;
 
   return (
     <section className="stack" style={{ gap: 12 }}>
@@ -92,24 +101,15 @@ export function BacklogTable({
           <span role="columnheader">MoSCoW</span>
           <span role="columnheader">Statut</span>
         </div>
-        {tab === "sprint" ? (
+        {sprintTab ? (
           <>
-            {sprint.fits.length + sprint.below.length === 0 && (
+            {sprintTab.length === 0 && (
               <div className="tr" role="row">
                 <span />
-                <span className="muted">Rien d'engagé ni de Must : cochez « engagé » sur un élément de roadmap.</span>
+                <span className="muted">Rien de planifié dans ce sprint : choisissez « Sprint » sur un élément.</span>
               </div>
             )}
-            {sprint.fits.map((item) => row(item))}
-            {sprint.below.length > 0 && (
-              <div className="tr cut" role="row">
-                <span className="cutline" role="cell">
-                  <Icon name="alert" small />
-                  Ne tient pas dans le sprint · {plural(sprint.below.length, "élément", "éléments")}
-                </span>
-              </div>
-            )}
-            {sprint.below.map((item) => row(item, true))}
+            {sprintTab.map((entry) => row(entry.item, entry.carriedOverFrom))}
           </>
         ) : (
           <>
@@ -131,19 +131,26 @@ function Row({
   item,
   edit,
   open,
-  below,
+  current,
+  next,
+  carriedOverFrom,
   onOpen,
+  onPlan,
 }: {
   item: BacklogItem;
   edit: FeatureEdit | undefined;
   open: boolean;
-  below: boolean;
+  current: number;
+  next: number;
+  carriedOverFrom: number | null;
   onOpen: () => void;
+  onPlan: () => void;
 }) {
   const roadmap = item.origin === "roadmap";
-  const stagedRoadmap = edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined;
+  const stagedSprint = edit?.target_sprint !== undefined;
   const stagedMoscow = edit?.moscow !== undefined || edit?.unlock?.includes("moscow");
-  const off = isClosed(item.status) || below;
+  const off = isClosed(item.status);
+  const carried = carriedOverFrom ?? (item.target_sprint !== null && item.target_sprint < current && !off ? item.target_sprint : null);
   const classes = ["tr", "item", open ? "on" : "", item.modified ? "sim" : "", off ? "off" : ""];
   const moscow = item.moscow ? MOSCOW[item.moscow] : null;
   return (
@@ -159,9 +166,27 @@ function Row({
         </button>
         <span className="chips">
           {roadmap && (
-            <span className={`chip ${stagedRoadmap ? "chip-pend" : "chip-line"}`}>
+            <span className="chip chip-line">
               <Icon name="flag" small />
-              Roadmap · {quarterLabel(item.roadmap_target)} · {item.roadmap_committed ? "engagé" : "prévu"}
+              Roadmap
+            </span>
+          )}
+          {item.target_sprint !== null && !off && (
+            <span className={`chip ${stagedSprint ? "chip-pend" : item.late ? "chip-bug" : carried !== null ? "chip-line" : "chip-dark"}`}>
+              {carried !== null
+                ? `reporté de ${sprintName(carried)}${item.late ? " · en retard" : ""}`
+                : item.target_sprint === current
+                  ? `${sprintName(current)} · en cours`
+                  : sprintName(item.target_sprint)}
+            </span>
+          )}
+          {item.target_sprint === null && stagedSprint && <span className="chip chip-pend">non planifié</span>}
+          {item.proposed && !stagedSprint && (
+            <span className="chip chip-line" title="Must : l'IA le propose pour le prochain sprint ; vous décidez">
+              proposé pour {sprintName(next)}
+              <button className="btn btn-sm" type="button" onClick={onPlan} style={{ marginLeft: 4, minHeight: 20, padding: "0 6px" }}>
+                Planifier
+              </button>
             </span>
           )}
           {item.kind === "bug" && <span className="chip chip-bug">bug</span>}

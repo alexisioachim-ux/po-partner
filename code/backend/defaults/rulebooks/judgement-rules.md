@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Les valeurs permises de chaque échelle et la capacité du sprint sont des réglages ; ce texte dit comment choisir parmi elles. Il s'applique aux demandes clients, bugs et fonctionnalités demandées. La roadmap est décidée par Camille : elle n'est ni estimée ni pesée ici, et ses éléments engagés prennent leur part du sprint avant les demandes clients.
+Les valeurs permises de chaque échelle et la capacité du sprint sont des réglages ; ce texte dit comment choisir parmi elles. Il s'applique aux demandes clients, bugs et fonctionnalités demandées. La roadmap est décidée par Camille : elle n'est ni estimée ni pesée ici. Camille planifie chaque sprint elle-même ; ce qu'elle a déjà mis dans le prochain sprint compte.
 
 ## Les quatre valeurs RICE
 
@@ -18,7 +18,7 @@ Les valeurs permises de chaque échelle et la capacité du sprint sont des régl
 - **could** : utile, avec une preuve mince ou un impact faible ;
 - **wont** : pas ce trimestre : hors des objectifs, ou trop coûteux pour ce qu'il apporte.
 
-Les éléments must doivent tenir dans la capacité laissée par la roadmap engagée ; sinon, la recommandation le dit et propose quoi reporter. Un libellé MoSCoW que Camille a fixé n'est jamais remis en cause par une proposition.
+Les éléments must doivent tenir dans ce que le prochain sprint peut encore prendre ; sinon, la recommandation le dit et propose quoi reporter. Un libellé MoSCoW que Camille a fixé n'est jamais remis en cause par une proposition.
 
 ## Règles de preuve
 
@@ -33,4 +33,4 @@ Une ou deux phrases par valeur, qui citent la preuve : combien de clients, quels
 
 ## La recommandation
 
-Ce qui entre dans le prochain sprint, dans la capacité laissée par la roadmap engagée, en commençant par les must ; chaque arbitrage nommé : qui y gagne, qui attend, et pourquoi.
+Les demandes clients proposées pour le prochain sprint, dans ce qu'il peut encore prendre, en commençant par les must ; Camille décide ; chaque arbitrage nommé : qui y gagne, qui attend, et pourquoi.

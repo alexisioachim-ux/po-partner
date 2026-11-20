@@ -1,14 +1,15 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The sprint card (BRD-113, BRD-116, BRD-163, BRD-167): the next sprint's budget first (the committed roadmap
-// and the customer requests marked Must against the capacity, the roadmap's share as a marker), the
-// trade-offs between customer requests with their two answers, and the AI's recommendation folded under
-// « Pourquoi ? ». The roadmap stays outside the AI: the PO decides it (HLD-125).
-import type { Backlog, ProposedChange, TradeOff } from "../../api/types";
+// The sprint card (BRD-113, BRD-116, BRD-163, BRD-167, BRD-170): the current and the next sprint, each a bar
+// of planned points against the capacity (red when over, the PO's choice: nothing forced), the roadmap's
+// share as a marker, the points delivered so far; later sprints in short; the velocity of the last sprints.
+// Then the trade-offs between customer requests with their two answers, and the AI's recommendation for the
+// next sprint folded under « Pourquoi ? ». The PO plans every sprint (BRD-169).
+import type { Backlog, Planning, ProposedChange, Sprint, TradeOff } from "../../api/types";
 import { AiMark, Icon } from "../../components/Icon";
 import type { StagedEdits } from "../../lib/edits";
 import { absoluteTime, formatUsd, plural } from "../../lib/format";
 import { MOSCOW } from "../../lib/labels";
-import { barSegments } from "../../lib/sprint";
+import { barSegments, sprintLabel, sprintName } from "../../lib/sprint";
 
 export function SprintCard({
   view,
@@ -32,9 +33,13 @@ export function SprintCard({
 
   return (
     <section className="card">
-      <h2 className="h2">Prochain sprint</h2>
+      <h2 className="h2">Sprints</h2>
       <div className="sprint">
-        <BudgetBlock view={view} />
+        <SprintBlock title="Sprint en cours" sprint={view.planning.current} current />
+        <SprintBlock title="Prochain sprint" sprint={view.planning.next} />
+        <PlanningBlock planning={view.planning} />
+      </div>
+      <div className="sprint">
         <div style={{ flex: "2 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
           {toSettle.length > 0 && (
             <div className="stack" style={{ gap: 8 }}>
@@ -46,7 +51,7 @@ export function SprintCard({
           )}
           <details>
             <summary className="row" style={{ gap: 6 }}>
-              Pourquoi ? · la recommandation de l'IA pour les retours clients
+              Pourquoi ? · ce que l'IA propose pour le prochain sprint
               {recommendation && (
                 <AiMark
                   title={`Recommandation de la priorisation · ${absoluteTime(recommendation.made_at)} · ${plural(
@@ -115,15 +120,18 @@ function Signal({
   );
 }
 
-function BudgetBlock({ view }: { view: Backlog }) {
-  const capacity = view.sprint.capacity;
+function SprintBlock({ title, sprint, current = false }: { title: string; sprint: Sprint; current?: boolean }) {
+  const capacity = sprint.capacity;
   const segments = barSegments(capacity);
-  const aria = `Prochain sprint : ${capacity.sprint_points} points sur ${capacity.capacity_points}, dont ${capacity.roadmap_points} de roadmap engagée et ${capacity.feedback_points} de retours clients Must`;
+  const excess = capacity.planned_points - capacity.capacity_points;
+  const aria = `${title} : ${capacity.planned_points} points prévus sur ${capacity.capacity_points}, dont ${capacity.roadmap_points} de roadmap et ${capacity.feedback_points} de retours clients`;
   return (
-    <div style={{ flex: "1 1 260px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-      <span className="label">Budget · {plural(view.sprint.lines.length, "élément", "éléments")}</span>
+    <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+      <span className="label">
+        {title} · {sprintLabel(sprint)}
+      </span>
       <span className="capbig num" title="Calculé par le code · capacité et part de la roadmap : réglages du PO">
-        {capacity.sprint_points} / {capacity.capacity_points} pts
+        {capacity.planned_points} / {capacity.capacity_points} pts
       </span>
       <div className="capwrap">
         <div className={capacity.exceeded ? "cap over" : "cap"} role="img" aria-label={aria}>
@@ -138,30 +146,50 @@ function BudgetBlock({ view }: { view: Backlog }) {
       </div>
       <span className="legrow">
         <span className="sq" style={{ background: "var(--ink)" }} />
-        Roadmap engagée <strong className="num">{capacity.roadmap_points}</strong>
-        <span className="muted small">part indicative {capacity.roadmap_share_points}</span>
+        Roadmap <strong className="num">{capacity.roadmap_points}</strong>
+        <span className="sq" style={{ background: "var(--faint)", marginLeft: 8 }} />
+        Retours clients <strong className="num">{capacity.feedback_points}</strong>
       </span>
-      <span className="legrow">
-        <span className="sq" style={{ background: "var(--faint)" }} />
-        Retours clients Must <strong className="num">{capacity.feedback_points}</strong>
-      </span>
-      <span className="legrow">
-        <span className="sq" style={{ background: "var(--line-2)" }} />
-        Libre <strong className="num">{capacity.free_points}</strong>
+      <span className="muted small">
+        {plural(sprint.lines.length, "élément", "éléments")}
+        {current ? ` · livré ${capacity.delivered_points} pts` : ""}
+        {capacity.lines_without_points > 0
+          ? ` · ${plural(capacity.lines_without_points, "élément sans points", "éléments sans points")}, hors total`
+          : ""}
       </span>
       {capacity.exceeded && (
         <p className="warn">
           <Icon name="alert" small />
-          <span>
-            Le sprint dépasse la capacité de {capacity.sprint_points - capacity.capacity_points} pts : décochez un élément
-            engagé ou passez un Must en Should.
-          </span>
+          <span>{excess} pts au-dessus de la capacité</span>
         </p>
       )}
-      {capacity.lines_without_points > 0 && (
-        <span className="muted small">
-          {plural(capacity.lines_without_points, "élément sans points", "éléments sans points")}, hors total.
+    </div>
+  );
+}
+
+function PlanningBlock({ planning }: { planning: Planning }) {
+  return (
+    <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+      <span className="label">Vélocité · {plural(planning.history.length, "dernier sprint", "derniers sprints")}</span>
+      <span className="capbig num" title="Moyenne des points livrés par sprint terminé, calculée par le code">
+        {planning.velocity ?? "—"} <span className="muted small">/ {planning.capacity_points} pts</span>
+      </span>
+      {planning.history.map((record) => (
+        <span className="legrow" key={record.number}>
+          {sprintName(record.number)} · livré <strong className="num">{record.delivered_points}</strong>
+          {record.carried_over > 0 && <span className="muted small">· {plural(record.carried_over, "reporté", "reportés")}</span>}
         </span>
+      ))}
+      {planning.later.length > 0 && (
+        <>
+          <span className="label">Ensuite</span>
+          {planning.later.map((sprint) => (
+            <span className="legrow" key={sprint.number} title={sprintLabel(sprint)}>
+              {sprintName(sprint.number)} · <strong className="num">{sprint.planned_points}</strong> / {planning.capacity_points} pts
+              <span className="muted small">· {plural(sprint.items, "élément", "éléments")}</span>
+            </span>
+          ))}
+        </>
       )}
     </div>
   );

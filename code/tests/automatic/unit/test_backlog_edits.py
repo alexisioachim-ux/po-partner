@@ -1,9 +1,6 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The PO's staged edits on plain data: locks, values given back, labels, statuses, roadmap.
+"""The PO's staged edits on plain data: locks, values given back, labels, statuses, roadmap."""
 
-And the roadmap's target quarters (BRD-162), which the edits check."""
-
-from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -17,7 +14,6 @@ from backend.domain.backlog_edits import (
     roadmap_points,
 )
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, Moscow
-from backend.domain.quarters import coming_quarters, is_quarter, quarter_of
 from backend.domain.scoring import RiceScales
 
 SCALES = RiceScales(
@@ -27,6 +23,7 @@ SCALES = RiceScales(
     effort=[1, 2, 3, 5, 8, 13, 21],
 )
 ID = uuid4()
+CURRENT = 12  # today's sprint
 
 
 def feature(**fields) -> EditableFeature:
@@ -37,8 +34,8 @@ def feature(**fields) -> EditableFeature:
         "moscow_locked": False,
         "moscow_by_agent": Moscow.SHOULD,
         "status": FeatureStatus.CANDIDATE,
-        "roadmap_target": None,
-        "roadmap_committed": False,
+        "target_sprint": None,
+        "actual_points": None,
     }
     return EditableFeature(**(values | fields))
 
@@ -48,71 +45,74 @@ def edit(**fields) -> FeatureEdit:
 
 
 def test_a_value_set_by_the_po_is_locked_and_keeps_the_agents():
-    edited = apply_edit(feature(), edit(rice={"effort": 13}), SCALES)
+    edited = apply_edit(feature(), edit(rice={"effort": 13}), SCALES, CURRENT)
     assert edited.rice["effort"] == {
         "value": 13,
         "rationale": "Huit points.",
         "locked": True,
         "agent_value": 8,
     }
-    again = apply_edit(edited, edit(rice={"effort": 21}), SCALES)
+    again = apply_edit(edited, edit(rice={"effort": 21}), SCALES, CURRENT)
     assert again.rice["effort"]["agent_value"] == 8  # still the agent's, not the PO's first value
 
 
 def test_a_value_given_back_takes_the_agents_again():
-    locked = apply_edit(feature(), edit(rice={"effort": 13}), SCALES)
-    given_back = apply_edit(locked, edit(unlock=["effort"]), SCALES)
+    locked = apply_edit(feature(), edit(rice={"effort": 13}), SCALES, CURRENT)
+    given_back = apply_edit(locked, edit(unlock=["effort"]), SCALES, CURRENT)
     assert given_back.rice["effort"] == {"value": 8, "rationale": "Huit points.", "locked": False}
 
 
 def test_nothing_to_give_back_or_a_value_off_its_scale_is_refused():
     with pytest.raises(InvalidEditError):
-        apply_edit(feature(), edit(unlock=["effort"]), SCALES)  # not locked
+        apply_edit(feature(), edit(unlock=["effort"]), SCALES, CURRENT)  # not locked
     never_estimated = feature(rice={})
-    locked_without_agent = apply_edit(never_estimated, edit(rice={"reach": 100}), SCALES)
+    locked_without_agent = apply_edit(never_estimated, edit(rice={"reach": 100}), SCALES, CURRENT)
     with pytest.raises(InvalidEditError):
-        apply_edit(locked_without_agent, edit(unlock=["reach"]), SCALES)
+        apply_edit(locked_without_agent, edit(unlock=["reach"]), SCALES, CURRENT)
     with pytest.raises(InvalidEditError):
-        apply_edit(feature(), edit(rice={"effort": 4}), SCALES)
+        apply_edit(feature(), edit(rice={"effort": 4}), SCALES, CURRENT)
     with pytest.raises(InvalidEditError):
-        apply_edit(feature(), edit(rice={"effort": 13}, unlock=["effort"]), SCALES)
+        apply_edit(feature(), edit(rice={"effort": 13}, unlock=["effort"]), SCALES, CURRENT)
 
 
 def test_a_label_set_by_the_po_is_locked_and_can_be_given_back():
-    locked = apply_edit(feature(), edit(moscow=Moscow.MUST), SCALES)
+    locked = apply_edit(feature(), edit(moscow=Moscow.MUST), SCALES, CURRENT)
     assert (locked.moscow, locked.moscow_locked) == (Moscow.MUST, True)
-    given_back = apply_edit(locked, edit(unlock=["moscow"]), SCALES)
+    given_back = apply_edit(locked, edit(unlock=["moscow"]), SCALES, CURRENT)
     assert (given_back.moscow, given_back.moscow_locked) == (Moscow.SHOULD, False)
     with pytest.raises(InvalidEditError):
-        apply_edit(feature(), edit(unlock=["moscow"]), SCALES)
+        apply_edit(feature(), edit(unlock=["moscow"]), SCALES, CURRENT)
 
 
-def test_status_and_a_roadmap_target_change():
-    roadmap = feature(origin=FeatureOrigin.ROADMAP, roadmap_target="2027-Q1")
-    edited = apply_edit(
-        roadmap,
-        edit(status=FeatureStatus.SELECTED, roadmap_target=" 2027-Q3 ", roadmap_committed=True),
-        SCALES,
-    )
-    assert (edited.status, edited.roadmap_target, edited.roadmap_committed) == (
-        FeatureStatus.SELECTED,
-        "2027-Q3",
-        True,
-    )
+def test_the_po_plans_an_item_into_a_sprint_never_a_past_one():
+    """BRD-169: a candidate given a sprint becomes retenu; null takes it out of any sprint."""
+    planned = apply_edit(feature(), edit(target_sprint=CURRENT + 1), SCALES, CURRENT)
+    assert (planned.target_sprint, planned.status) == (CURRENT + 1, FeatureStatus.SELECTED)
+    unplanned = apply_edit(planned, edit(target_sprint=None), SCALES, CURRENT)
+    assert (unplanned.target_sprint, unplanned.status) == (None, FeatureStatus.SELECTED)
+    untouched = apply_edit(planned, edit(moscow=Moscow.MUST), SCALES, CURRENT)
+    assert untouched.target_sprint == CURRENT + 1  # a sprint not sent is not changed
     with pytest.raises(InvalidEditError):
-        apply_edit(feature(), edit(roadmap_target="2027-Q3"), SCALES)  # not a roadmap item
-    for not_a_quarter in ("  ", "Sprint 13", "T1 2027", "2027-Q5"):
-        with pytest.raises(InvalidEditError):
-            apply_edit(roadmap, edit(roadmap_target=not_a_quarter), SCALES)
+        apply_edit(feature(), edit(target_sprint=CURRENT - 1), SCALES, CURRENT)
 
 
-def test_target_quarters_are_calendar_quarters_that_sort_as_text():
-    assert (quarter_of(date(2026, 11, 20)), quarter_of(date(2027, 1, 1))) == ("2026-Q4", "2027-Q1")
-    assert quarter_of(date(2027, 6, 30)) == "2027-Q2"
-    coming = coming_quarters(date(2026, 11, 20), 4)
-    assert coming == ["2026-Q4", "2027-Q1", "2027-Q2", "2027-Q3"]  # across the new year
-    assert coming == sorted(coming) and all(is_quarter(quarter) for quarter in coming)
-    assert not is_quarter("2027-Q0") and not is_quarter("Q1 2027")
+def test_a_delivery_counts_in_the_current_sprint_with_its_actual_points():
+    """BRD-118: the points it took, on the effort scale, only with « livré »."""
+    planned = feature(target_sprint=CURRENT - 1, status=FeatureStatus.SELECTED)
+    delivered = apply_edit(
+        planned, edit(status=FeatureStatus.DELIVERED, actual_points=13), SCALES, CURRENT
+    )
+    assert (delivered.status, delivered.target_sprint, delivered.actual_points) == (
+        FeatureStatus.DELIVERED,
+        CURRENT,
+        13,
+    )
+    reopened = apply_edit(delivered, edit(status=FeatureStatus.SELECTED), SCALES, CURRENT)
+    assert reopened.actual_points is None
+    with pytest.raises(InvalidEditError):
+        apply_edit(planned, edit(actual_points=8), SCALES, CURRENT)  # not delivered
+    with pytest.raises(InvalidEditError):
+        apply_edit(planned, edit(status=FeatureStatus.DELIVERED, actual_points=4), SCALES, CURRENT)
 
 
 def roadmap_item(**fields) -> EditableFeature:
@@ -122,21 +122,23 @@ def roadmap_item(**fields) -> EditableFeature:
         "moscow": None,
         "moscow_by_agent": None,
         "status": FeatureStatus.SELECTED,
-        "roadmap_target": "2027-Q1",
+        "target_sprint": None,
     }
     return feature(**(values | fields))
 
 
 def test_a_roadmap_items_points_are_a_locked_effort_without_an_agent_value():
-    assert roadmap_points(8, SCALES) == {"effort": {"value": 8, "rationale": "", "locked": True}}
+    assert roadmap_points(8, SCALES) == {
+        "effort": {"value": 8, "rationale": "", "locked": True}
+    }
     with pytest.raises(InvalidEditError):
         roadmap_points(4, SCALES)  # not on the effort scale
-    edited = apply_edit(roadmap_item(), edit(rice={"effort": 13}), SCALES)
+    edited = apply_edit(roadmap_item(), edit(rice={"effort": 13}), SCALES, CURRENT)
     assert edited.rice["effort"] == {"value": 13, "rationale": "", "locked": True}
 
 
-def test_a_roadmap_item_takes_points_target_commitment_and_status_only():
-    delivered = apply_edit(roadmap_item(), edit(status=FeatureStatus.DELIVERED), SCALES)
+def test_a_roadmap_item_takes_points_sprint_and_status_only():
+    delivered = apply_edit(roadmap_item(), edit(status=FeatureStatus.DELIVERED), SCALES, CURRENT)
     assert delivered.status == FeatureStatus.DELIVERED
     for refused in (
         edit(rice={"reach": 300}),
@@ -145,12 +147,12 @@ def test_a_roadmap_item_takes_points_target_commitment_and_status_only():
         edit(unlock=["moscow"]),
     ):
         with pytest.raises(InvalidEditError):
-            apply_edit(roadmap_item(), refused, SCALES)
+            apply_edit(roadmap_item(), refused, SCALES, CURRENT)
 
 
 def test_an_edit_leaves_the_original_untouched():
     original = feature()
-    apply_edit(original, edit(rice={"effort": 13}, moscow=Moscow.MUST), SCALES)
+    apply_edit(original, edit(rice={"effort": 13}, moscow=Moscow.MUST), SCALES, CURRENT)
     assert original == feature()
 
 

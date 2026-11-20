@@ -9,8 +9,8 @@ batch, under the prioritisation lock:
    so the ranking moves only where something changed (BRD-205);
 2. read what the prioritizer is shown (each item's evidence counted by segment,
    plan, urgency and sentiment, a few scrubbed quotes, the PO's locked values and
-   MoSCoW label; the open customer requests in short; scales; the feedback
-   budget, the capacity less the committed roadmap's points), note the time,
+   MoSCoW label; the open customer requests in short; scales; the points still
+   free in the next sprint once the PO's plan is counted, M19), note the time,
    commit;
 3. call the prioritizer (no transaction open);
 4. check the answer in code, write the `ai_call` row with what was kept, the
@@ -58,14 +58,8 @@ from backend.domain.enumerations import (
 )
 from backend.domain.estimate_guardrails import GuardedEstimates, guard_estimates
 from backend.domain.evidence import summarise_evidence
-from backend.domain.scoring import (
-    CAPACITY_SETTING,
-    RICE_INPUTS,
-    RiceScales,
-    feedback_budget,
-    sprint_lines,
-    stored_value,
-)
+from backend.domain.scoring import CAPACITY_SETTING, RICE_INPUTS, RiceScales, stored_value
+from backend.domain.sprints import free_points, sprint_lines
 from backend.repository.analyse_queries import all_themes
 from backend.repository.feature_queries import (
     all_features,
@@ -76,7 +70,7 @@ from backend.repository.feature_queries import (
     sprint_candidate,
 )
 from backend.repository.locks import prioritisation_lock
-from backend.repository.settings import read_rulebook, read_scales, read_setting
+from backend.repository.settings import read_calendar, read_rulebook, read_scales, read_setting
 from backend.repository.tables import Feature, utc_now
 from backend.services.ranking import rerank_backlog
 
@@ -148,7 +142,7 @@ def _prioritise_next_batch(
     items = _items(session, rows, settings.quotes_per_item)
     features = all_features(session)
     backlog, changeable = _backlog(features)
-    budget = _feedback_budget(features, settings.capacity_points)
+    budget = _next_sprint_free_points(session, features, settings.capacity_points)
     agent = load_agent_settings(session, PRIORITIZER)
     rulebooks = {name: read_rulebook(session, name) for name in PRIORITIZER_RULEBOOKS}
     session.commit()  # no transaction stays open during the call
@@ -232,10 +226,15 @@ def _locked_values(feature: Feature) -> dict[str, float]:
     }
 
 
-def _feedback_budget(features: Sequence[Feature], capacity_points: int) -> int:
-    """The capacity less the committed roadmap's points, from the sprint code (BRD-167)."""
-    candidates = [sprint_candidate(feature.id, editable(feature), None) for feature in features]
-    return feedback_budget(sprint_lines(candidates, capacity_points), capacity_points)
+def _next_sprint_free_points(
+    session: Session, features: Sequence[Feature], capacity_points: int
+) -> int:
+    """What the next sprint still holds once the PO's plan is counted (BRD-169, M19)."""
+    current = read_calendar(session).current(utc_now().date())
+    candidates = [
+        sprint_candidate(feature.id, editable(feature), feature.rank) for feature in features
+    ]
+    return free_points(sprint_lines(candidates, current + 1, current), capacity_points)
 
 
 def _backlog(features: Sequence[Feature]) -> tuple[list[BacklogLine], dict[str, UUID]]:

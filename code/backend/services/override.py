@@ -2,7 +2,7 @@
 """The PO's own changes to the backlog, saved together. Instant, without a Claude call.
 
 The portal stages a set of edits (RICE values, MoSCoW labels, statuses, values
-given back to the agent, roadmap targets), shows their effect through the
+given back to the agent, sprints, actual points), shows their effect through the
 simulation, then saves the set here in one transaction (BRD-117, M15). Each
 change is applied by `backend.domain.backlog_edits`, the code the simulation
 runs too: a value set by the PO is locked for every later estimate (BRD-201), a
@@ -27,7 +27,7 @@ from backend.domain.backlog_edits import (
 from backend.domain.enumerations import FeatureStatus
 from backend.domain.scoring import RICE_INPUTS
 from backend.repository.feature_queries import editable, lock_features
-from backend.repository.settings import read_scales
+from backend.repository.settings import read_calendar, read_scales
 from backend.repository.tables import utc_now
 from backend.services.ranking import rerank_backlog
 
@@ -40,21 +40,22 @@ def save_backlog_edits(session: Session, edits: Sequence[FeatureEdit]) -> None:
     edits = list(edits)
     check_unique(edits)
     scales = read_scales(session)
+    current_sprint = read_calendar(session).current(utc_now().date())
     features = lock_features(session)
     edited = []
     for edit in edits:
         feature = features.get(edit.feature_id)
         if feature is None:
             raise FeatureNotFoundError(str(edit.feature_id))
-        edited.append((feature, apply_edit(editable(feature), edit, scales)))
+        edited.append((feature, apply_edit(editable(feature), edit, scales, current_sprint)))
     now = utc_now()
     for feature, state in edited:
         feature.rice = state.rice or None
         feature.moscow = state.moscow
         feature.moscow_locked = state.moscow_locked
         feature.status = state.status
-        feature.roadmap_target = state.roadmap_target
-        feature.roadmap_committed = state.roadmap_committed
+        feature.target_sprint = state.target_sprint
+        feature.actual_points = state.actual_points
         feature.updated_at = now
     rerank_backlog(session)
     session.commit()

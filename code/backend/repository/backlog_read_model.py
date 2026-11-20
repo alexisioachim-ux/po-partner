@@ -1,16 +1,18 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The backlog screen's read model: ranked items and the sprint card, as stored or simulated (M15).
+"""The backlog screen's read model: ranked items and the sprints, as stored or simulated (M15).
 
-`backlog` shows what is stored: each item with its origin and roadmap target,
-its values with their reasons and locks, its move since the PO's last visit; the
-next sprint, its lines and its budget (BRD-167); the latest recommendation and
+`backlog` shows what is stored: each item with its origin and its sprint, its
+values with their reasons and locks, its move since the PO's last visit, and
+whether it is a Must the AI proposes for the next sprint or an item carried over
+twice; the sprints (M19: the current and the next in full, later ones in short,
+the record of ended sprints, BRD-167, BRD-170); the latest recommendation and
 its trade-offs, each marked settled once the PO has locked the MoSCoW of every
 item it names.
 
 `simulate_backlog` shows the same screen with the PO's staged edits applied in
 memory (BRD-117, BRD-302): the edits go through `backend.domain.backlog_edits`
 and the ranking through `position_backlog`, the code the save uses, so what the
-simulation shows is what the save will store, the next sprint included. Nothing
+simulation shows is what the save will store, the sprints included. Nothing
 is written; a move is the saved rank against the simulated one. No Claude call
 either way.
 """
@@ -30,8 +32,9 @@ from backend.domain.backlog_edits import (
     apply_edit,
     check_unique,
 )
-from backend.domain.quarters import HORIZON_SETTING, coming_quarters
+from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, Moscow
 from backend.domain.scoring import BacklogPosition, RiceScales, position_backlog
+from backend.domain.sprints import is_late
 from backend.repository.feature_queries import (
     all_features,
     backlog_facts,
@@ -41,14 +44,14 @@ from backend.repository.feature_queries import (
 )
 from backend.repository.read_models import (
     FeatureView,
+    PlanningView,
     RiceInputView,
-    SprintView,
     backlog_order,
     feature_view,
-    sprint_view,
+    planning_view,
     successful_calls,
 )
-from backend.repository.settings import read_scales, read_setting
+from backend.repository.settings import read_calendar, read_scales
 from backend.repository.story_queries import latest_story_versions
 from backend.repository.tables import Feature, Theme, utc_now
 
@@ -58,8 +61,8 @@ STATE_FIELDS = {  # what a staged edit or the ranking may change in a row
     "moscow",
     "moscow_locked",
     "status",
-    "roadmap_target",
-    "roadmap_committed",
+    "target_sprint",
+    "actual_points",
     "score",
     "rank",
 }
@@ -71,6 +74,8 @@ class BacklogItemView(FeatureView):
     movement: int | None  # ranks gained (positive) or lost; None when it did not move
     newly_ranked: bool
     modified: bool
+    proposed: bool  # a Must request not planned: the AI proposes it for the next sprint (BRD-169)
+    late: bool  # open and carried over at least twice (BRD-170)
 
 
 class ProposedChangeView(BaseModel):
@@ -103,10 +108,9 @@ class BacklogView(BaseModel):
     """The backlog screen: the items in order, the next sprint, the recommendation, the scales."""
 
     items: list[BacklogItemView]
-    sprint: SprintView
+    planning: PlanningView
     recommendation: RecommendationView | None
     scales: RiceScales
-    quarters: list[str]  # what a roadmap target may be picked from: this quarter and the next
     simulated: bool
 
 
@@ -131,10 +135,11 @@ def simulate_backlog(session: Session, edits: Sequence[FeatureEdit]) -> BacklogV
     by_id = {feature.id: feature for feature in features}
     states = {feature.id: editable(feature) for feature in features}
     scales = read_scales(session)
+    current = read_calendar(session).current(utc_now().date())
     for edit in edits:
         if edit.feature_id not in by_id:
             raise FeatureNotFoundError(str(edit.feature_id))
-        states[edit.feature_id] = apply_edit(states[edit.feature_id], edit, scales)
+        states[edit.feature_id] = apply_edit(states[edit.feature_id], edit, scales, current)
     counts = evidence_counts(session)
     positions = position_backlog(
         [backlog_facts(feature, counts, states[feature.id]) for feature in features]
@@ -160,6 +165,7 @@ def _view(
     themes = {theme.id: theme for theme in session.exec(select(Theme)).all()}
     counts = evidence_counts(session)
     stories = latest_story_versions(session)
+    current = read_calendar(session).current(utc_now().date())
     items = []
     for feature in features:
         state = states[feature.id]
@@ -173,12 +179,14 @@ def _view(
                 movement=moved,
                 newly_ranked=newly_ranked,
                 modified=feature.id in edited,
+                proposed=_proposed(state),
+                late=state.status not in CLOSED_STATUSES and is_late(state.target_sprint, current),
             )
         )
     items.sort(key=backlog_order)
     return BacklogView(
         items=items,
-        sprint=sprint_view(
+        planning=planning_view(
             session,
             [
                 sprint_candidate(feature.id, states[feature.id], positions[feature.id].rank)
@@ -187,7 +195,6 @@ def _view(
         ),
         recommendation=_recommendation(session, states),
         scales=read_scales(session),
-        quarters=coming_quarters(utc_now().date(), read_setting(session, HORIZON_SETTING)),
         simulated=bool(edited),
     )
 
@@ -199,11 +206,21 @@ def _state_fields(state: EditableFeature, position: BacklogPosition) -> dict:
         "moscow": state.moscow,
         "moscow_locked": state.moscow_locked,
         "status": state.status,
-        "roadmap_target": state.roadmap_target,
-        "roadmap_committed": state.roadmap_committed,
+        "target_sprint": state.target_sprint,
+        "actual_points": state.actual_points,
         "score": position.score,
         "rank": position.rank,
     }
+
+
+def _proposed(state: EditableFeature) -> bool:
+    """A Must customer request, open and not planned: the AI's proposal for the next sprint."""
+    return (
+        state.origin == FeatureOrigin.FEEDBACK
+        and state.moscow == Moscow.MUST
+        and state.status not in CLOSED_STATUSES
+        and state.target_sprint is None
+    )
 
 
 def _move(before: int | None, after: int | None) -> tuple[int | None, bool]:

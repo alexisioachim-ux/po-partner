@@ -3,10 +3,11 @@
 
 Each card names one thing waiting for the PO and carries what the portal needs
 to word it and to offer its one action. A card exists only while its cause
-does: a settled trade-off, an analysed feedback, a capacity back within the
-sprint each remove theirs. Cards come in the order of `DecisionKind`, the most
-urgent first, one card per kind (new themes together, the most discussed named),
-and the list is cut at the PO's maximum.
+does: a settled trade-off, an analysed feedback, an item carried over that the
+PO re-planned or delivered each remove theirs. An over-full sprint is no card:
+it is the PO's choice, shown red on the backlog (BRD-113, M19). Cards come in
+the order of `DecisionKind`, the most urgent first, one card per kind (new themes
+together, the most discussed named), and the list is cut at the PO's maximum.
 """
 
 from dataclasses import dataclass, field
@@ -31,9 +32,7 @@ class DecisionFacts:
     scheduler_stale: bool
     last_run_errors: list[str]
     open_trade_offs: list[str]  # the summary of each trade-off not settled yet
-    capacity_excess_points: (
-        int  # the next sprint's points beyond its capacity; 0 or less when it fits
-    )
+    carried_over: int  # open items in the current sprint whose own sprint has ended (M19)
     new_themes: list[NewTheme]
     feedbacks_waiting: int
     items_not_estimated: int
@@ -70,10 +69,8 @@ def cards_to_decide(facts: DecisionFacts, max_cards: int) -> list[DecisionCard]:
                 details=facts.open_trade_offs,
             )
         )
-    if facts.capacity_excess_points > 0:
-        cards.append(
-            DecisionCard(DecisionKind.CAPACITY_EXCEEDED, count=facts.capacity_excess_points)
-        )
+    if facts.carried_over:
+        cards.append(DecisionCard(DecisionKind.CARRIED_OVER, count=facts.carried_over))
     if facts.new_themes:  # one card for all: the most discussed is the one to look at first
         themes = sorted(facts.new_themes, key=lambda theme: -theme.feedbacks)
         cards.append(

@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { BacklogItem, Capacity } from "../api/types";
-import { barSegments, keepKind, kindCounts, sprintRows } from "./sprint";
+import { barSegments, keepKind, kindCounts, sprintLabel, sprintName, sprintRows } from "./sprint";
 
 const CAPACITY: Capacity = {
-  sprint_points: 30,
+  planned_points: 30,
   roadmap_points: 16,
   feedback_points: 14,
   free_points: 10,
@@ -13,39 +13,48 @@ const CAPACITY: Capacity = {
   roadmap_share_points: 20,
   exceeded: false,
   lines_without_points: 0,
+  delivered_points: 0,
 };
 
 function item(id: string, kind: "feature" | "bug" = "feature"): BacklogItem {
   return { id, kind } as BacklogItem;
 }
 
-describe("the budget bar", () => {
+describe("a sprint's bar", () => {
   it("draws each source against the capacity, with the share as a marker", () => {
     expect(barSegments(CAPACITY)).toEqual({ roadmap: 40, feedback: 35, share: 50 });
   });
 
-  it("scales to the sprint's points when they exceed the capacity", () => {
-    const over = { ...CAPACITY, sprint_points: 50, roadmap_points: 30, feedback_points: 20, exceeded: true };
+  it("scales to the planned points when they exceed the capacity", () => {
+    const over = { ...CAPACITY, planned_points: 50, roadmap_points: 30, feedback_points: 20, exceeded: true };
     const segments = barSegments(over);
     expect(segments.roadmap + segments.feedback).toBe(100);
     expect(segments.share).toBe(40);
   });
 });
 
-describe("the sprint rows", () => {
-  it("keeps the API's order and splits at the cut line", () => {
-    const items = [item("a"), item("b"), item("c"), item("d")];
+describe("a sprint's rows", () => {
+  it("keeps the API's order and the sprint each item is carried over from", () => {
     const sprint = {
-      lines: [
-        { feature_id: "c", points: 8, fits: true },
-        { feature_id: "a", points: 21, fits: true },
-        { feature_id: "b", points: 13, fits: false },
-      ],
+      number: 13,
+      start: "2026-11-30",
+      end: "2026-12-13",
       capacity: CAPACITY,
+      lines: [
+        { feature_id: "c", points: 8, carried_over_from: 12 },
+        { feature_id: "a", points: 21, carried_over_from: null },
+      ],
     };
-    const rows = sprintRows(sprint, items);
-    expect(rows.fits.map((row) => row.id)).toEqual(["c", "a"]);
-    expect(rows.below.map((row) => row.id)).toEqual(["b"]);
+    const rows = sprintRows(sprint, [item("a"), item("b"), item("c")]);
+    expect(rows.map((row) => [row.item.id, row.carriedOverFrom])).toEqual([
+      ["c", 12],
+      ["a", null],
+    ]);
+  });
+
+  it("names a sprint with its dates", () => {
+    expect(sprintName(13)).toBe("S13");
+    expect(sprintLabel({ number: 13, start: "2026-11-30", end: "2026-12-13" })).toBe("S13 · 30 nov. – 13 déc.");
   });
 });
 

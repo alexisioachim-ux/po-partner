@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.2, 2026-11-20. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.3, 2026-11-20. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -220,17 +220,17 @@ Code, not the analyst, gives the trend, from counts per ISO week of the date eac
 
 A difference rather than a ratio, which over-reacts at the counts of a young product. Both numbers are settings. Counts and trends are recomputed for every theme at each analysis that stores something.
 
-### 7.7 The roadmap and the next sprint
+### 7.7 The roadmap and the sprints
 
-The roadmap is in the backlog but outside the AI (BRD §1.4): the PO's plan enters as items of origin `roadmap`, each with its target quarter (a calendar quarter stored as `2027-Q1`, which sorts as text, shown « T1 2027 »; the picker offers the current quarter and the next ones, as many as a setting says), whether it is committed to the next sprint, and its points, given by the PO on the effort scale and stored as a locked effort with no agent value. No estimate, score, rank or MoSCoW; the analyst never links feedback to it and the prioritizer never sees it. A customer request about something on the roadmap stays its own item, beside it; the PO judges the fit.
+The roadmap is in the backlog but outside the AI (BRD §1.4): the PO's plan enters as items of origin `roadmap`, each with its points, given by the PO on the effort scale and stored as a locked effort with no agent value. No estimate, score, rank or MoSCoW; the analyst never links feedback to it and the prioritizer never sees it. A customer request about something on the roadmap stays its own item, beside it; the PO judges the fit.
 
-The next sprint is computed in code, one function, from stored values or staged edits: the committed roadmap items first (product decided them), then the customer requests labelled Must, by rank; since the rank puts every Must first (HLD-126), they are the top of the ranking. Lines are summed in that order; the first line that takes the total over the capacity, and every line after it, fall below the cut line. The capacity is exceeded on the total; the roadmap's share (BRD-210) is drawn as a marker and never checked. Lines without points are counted apart. The prioritizer recommends within the feedback budget, the capacity less the committed roadmap's points. Trade-offs stay between customer requests (BRD-206: a loud account against broad demand), each with the MoSCoW changes that would settle it; the PO answers « Appliquer » or « Garder tel quel », both staged as edits and locked on save.
+The sprint is the only planning unit (HLD-127). Every item carries a target sprint, a number, or none: the PO plans it, the code never does (BRD-169). Sprint dates come from three settings, the sprint length and a reference sprint with its start date, so the current sprint is computed from today and each sprint shows its dates. The current sprint holds the items planned into it and, flagged as carried over, the open items whose sprint has ended (computed, nothing moved); the next sprint holds the items planned into the current one + 1; later sprints are shown in short. In each sprint the lines come carried-over first, then the roadmap, then customer requests by rank (HLD-126), with their points against the capacity: over it, the bar is red and the excess stated, and nothing is blocked or advised (BRD-113). The roadmap's share (BRD-210) is a marker, never checked. The AI's Must requests not planned are proposals for the next sprint; the prioritizer recommends within what the next sprint has left once the PO's plan is counted. Trade-offs stay between customer requests (BRD-206), each with the MoSCoW changes that would settle it; the PO answers « Appliquer » or « Garder tel quel », both staged as edits and locked on save.
 
-An item the PO marks delivered (`delivered`, livré) is closed like a discarded one: out of the sprint, the ranking, the estimates, the analyst's links and the automatic stories, its values and stories kept. A later request about it becomes a new item.
+An item the PO marks delivered (`delivered`, livré) is closed like a discarded one: out of the ranking, the estimates, the analyst's links and the automatic stories, its values and stories kept. Delivery records the points it actually took (prefilled with its effort) and the sprint it was delivered in; per sprint, the points delivered and the items carried over, and over the last sprints the velocity, say whether the team is on schedule (BRD-170). A later request about a delivered item becomes a new item.
 
 ### 7.8 What changed, what waits
 
-The browser keeps the time of the PO's last visit; every screen counts « new » from it, else from Monday. The overview read counts what changed since then (feedbacks, themes, rank moves, stories), gathers the highlights of every analyst call since then, and builds « À décider » in code from stored facts: the timer failing or late, open trade-offs, the next sprint over its capacity, new themes (one card, the most discussed named), feedbacks or items waiting, feedbacks not analysed. Most urgent first, cut at a maximum the PO sets; a card goes when its cause goes. No Claude call.
+The browser keeps the time of the PO's last visit; every screen counts « new » from it, else from Monday. The overview read counts what changed since then (feedbacks, themes, rank moves, stories), gathers the highlights of every analyst call since then, and builds « À décider » in code from stored facts: the timer failing or late, open trade-offs, items carried over from an ended sprint, new themes (one card, the most discussed named), feedbacks or items waiting, feedbacks not analysed. Most urgent first, cut at a maximum the PO sets; a card goes when its cause goes. No Claude call.
 
 ## 8. Data
 
@@ -283,7 +283,7 @@ erDiagram
 | `feedback` | one row per source item: source, `source_ref`, link, the date its author wrote it (the arrival time when the source has none) and received_at, status (`ingested`, `analysed`, `failed`), failed attempts, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
-| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`) with the roadmap target (a quarter, `YYYY-Qn`) and whether it is committed, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, `delivered`, shown as candidat, retenu, écarté, livré; the last two close the item). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence, with the PO's points as a locked effort; so does a roadmap item the PO adds | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits |
+| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`), the target sprint (a number, or none: not planned), the points it actually took once delivered, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, `delivered`, shown as candidat, retenu, écarté, livré; the last two close the item). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence, with the PO's points as a locked effort; so does a roadmap item the PO adds | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it. The size is derived from the points when read (HLD-122) | write_story |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
@@ -305,7 +305,7 @@ Four workflow screens, an administration screen and a drawer, French labels (own
 
 - **Tableau de bord**: what changed since the last visit, « À décider » with one action per card, highlights, themes with their weekly line and trend; a chosen theme opens its latest feedbacks and the items it feeds (§7.8).
 - **Feedbacks**: the list, new since the last visit by default, filters, the detail with its link to the source.
-- **Backlog**: the sprint card (the budget bar of the next sprint, the trade-offs, the recommendation under « Pourquoi ? »); the table in tabs: « Prochain sprint » (the sprint's lines with the cut line), all, roadmap (committed first, then by target quarter; « Engagé », points), customer requests ranked by score with all, bugs or features in one click, discarded, delivered; « Pourquoi ? » as a side panel for customer requests, every edit simulated then saved together (§7.2, §7.7).
+- **Backlog**: the sprint card (the current and the next sprint, each a bar of points against the capacity, red when over; the points delivered and the velocity; later sprints in short; the trade-offs; the recommendation under « Pourquoi ? »); the table in tabs: « Sprint en cours » and « Prochain sprint » (carried-over items flagged), all, roadmap (by sprint, unplanned last; points), customer requests ranked with all, bugs or features in one click, the Musts not planned proposed for the next sprint, discarded, delivered; a « Sprint » choice on every item; « Livré » asks the actual points; « Pourquoi ? » as a side panel for customer requests, every edit simulated then saved together (§7.2, §7.7).
 - **User stories**: readiness, story and criteria, versions, regenerate with an instruction, copy as Markdown.
 - **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen.
 
@@ -371,6 +371,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-124 | The writer reads the product context and the story standards only; the points scale and the item's effort rationale travel with the item, so the judgement rules are not sent | agreed |
 | HLD-125 | The roadmap stays outside the AI (owner, 2026-11-19): decided by product, with no customer evidence, so the PO sizes it and commits it; the analyst and the prioritizer work on customer requests only and the AI never weighs the plan against the demand. The roadmap's points are a locked effort with no agent value, so no new column; alternatives: roadmap and feedback under one score (until M18), a separate points column | agreed |
 | HLD-126 | The rank orders customer requests by MoSCoW class (Must, Should, Could, Won't, unlabelled last), then by RICE score, then by breadth of evidence and age (owner, 2026-11-20): MoSCoW is the need this quarter, RICE the value for effort inside a class, so a Could never ranks above a Must and the next sprint is the top of the ranking. The score keeps its published formula; the label is the agent's judgement, which the PO can lock. Alternative: rank by score alone, MoSCoW used only for the sprint (until 2026-11-20) | agreed |
+| HLD-127 | Plan in sprints only (owner, 2026-11-20): each item carries one target sprint, a number, or none; the current sprint is computed from today and three settings (sprint length, a reference sprint and its start), so no date is written in code; the current sprint is the items planned into it and those carried over (computed, nothing moved), so an urgent bug enters it when the PO plans it there; delivery stores the actual points. No sprint table: a sprint is a number. Alternatives: target quarters plus a « next sprint » flag (2026-11-20, two units the owner found confusing), statuses « en cours » and « prochain sprint » (a status cannot say which later sprint) | agreed |
 
 ## Traceability
 
@@ -412,7 +413,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-051 | Table `customer` | §8.2 | BRD-208, BRD-209 |
 | HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207, BRD-306, BRD-404 |
 | HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
-| HLD-054 | Tables `feature` (of kind feature or bug; the starting backlog; the roadmap's points as a locked effort; status livré), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118, BRD-162, BRD-404 |
+| HLD-054 | Tables `feature` (of kind feature or bug; the starting backlog; the roadmap's points as a locked effort; status livré; target sprint, actual points), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118, BRD-162, BRD-169, BRD-170, BRD-404 |
 | HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124 |
 | HLD-056 | Table `explanation` | §8.2 | BRD-115 |
 | HLD-057 | Table `ai_call` | §8.2 | BRD-150, BRD-309 |
@@ -422,13 +423,13 @@ The register of this document: every design item and decision, where it is descr
 | HLD-061 | Table `source_cursor` | §8.2 | BRD-101 |
 | HLD-062 | One API surface: reads, commands, chat, admin, health | §8.3 | BRD-131, BRD-307 |
 | HLD-070 | Screen Tableau de bord (formerly Boîte de réception; the list moved to HLD-076) | §9 | BRD-104, BRD-106, BRD-107, BRD-160, BRD-161, BRD-308 |
-| HLD-071 | Screen Backlog | §9 | BRD-110, BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-118, BRD-162, BRD-163, BRD-165, BRD-166, BRD-167, BRD-168, BRD-308 |
+| HLD-071 | Screen Backlog | §9 | BRD-110, BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-118, BRD-162, BRD-163, BRD-165, BRD-166, BRD-167, BRD-168, BRD-169, BRD-170, BRD-308 |
 | HLD-072 | Screen User stories | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-308 |
 | HLD-073 | Screen Admin | §9, §10 | BRD-140, BRD-142, BRD-143 |
 | HLD-074 | Assistant drawer on every screen | §9 | BRD-130, BRD-308 |
 | HLD-075 | Refresh from stored data; cost and latency panel | §9 | BRD-150, BRD-303, BRD-306 |
 | HLD-076 | Screen Feedbacks | §9 | BRD-102, BRD-103, BRD-108, BRD-109 |
-| HLD-077 | Roadmap in the backlog, outside the AI: sized and committed by the PO; the next sprint in code (committed roadmap, then Must by rank, cut line, total checked, share shown); trade-offs between customer requests; delivered items closed | §7.7 | BRD-113, BRD-118, BRD-162, BRD-163, BRD-167, BRD-206, BRD-210 |
+| HLD-077 | Roadmap in the backlog, outside the AI, sized by the PO; the sprints in code (current with carry-over, next, later; points per sprint against the capacity, red when over, share shown); the PO plans, the AI's Musts proposed; trade-offs between customer requests; delivery with actual points; velocity | §7.7 | BRD-113, BRD-118, BRD-162, BRD-163, BRD-167, BRD-169, BRD-170, BRD-206, BRD-210 |
 | HLD-078 | Staged edits: a simulation read and one save command on the same edit code; the agent's values kept | §7.2 | BRD-117, BRD-165, BRD-166, BRD-201, BRD-302 |
 | HLD-079 | What changed since the last visit and « À décider », from stored facts | §7.8 | BRD-160, BRD-161 |
 | HLD-080 | Rulebook product-context | §10 | BRD-113, BRD-140, BRD-206 |
@@ -470,6 +471,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-124 | Writer's rulebooks: product context and story standards | BRD-140 |
 | HLD-125 | The roadmap stays outside the AI | BRD-162, BRD-204 |
 | HLD-126 | Rank by MoSCoW class, then RICE score | BRD-111, BRD-112, BRD-167 |
+| HLD-127 | Plan in sprints only: one target sprint per item, dates from settings | BRD-113, BRD-162, BRD-167, BRD-169, BRD-170 |
 
 ### Gaps
 

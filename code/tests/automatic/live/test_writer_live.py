@@ -14,7 +14,7 @@ latency and cost, never content.
 from backend.agents.runtime import create_claude_client, load_agent_settings
 from backend.agents.writer.agent import WRITER, WRITER_RULEBOOKS, WriterItem, write_story_draft
 from backend.config import load_config
-from backend.domain.enumerations import AiCallOutcome, FeatureStatus
+from backend.domain.enumerations import AiCallOutcome, FeatureKind, FeatureStatus
 from backend.domain.evidence import EvidenceSummary
 from backend.repository.settings import read_rulebook
 from backend.repository.story_queries import read_story_rules
@@ -41,7 +41,7 @@ def test_a_story_is_written_then_split_in_two_on_instruction(session):
     rules = read_story_rules(session)
     backlog_item = read_starting_backlog()[0]
     item = WriterItem(
-        kind=backlog_item.kind,
+        kind=FeatureKind.FEATURE,  # the roadmap holds features only (BRD-404)
         title=backlog_item.title,
         description=backlog_item.description,
         status=FeatureStatus.SELECTED,

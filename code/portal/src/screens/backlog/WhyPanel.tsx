@@ -3,8 +3,9 @@
 // edited in place next to its reason (BRD-117); the formula; quotes; folded: evidence by plan, the theme's
 // trend, the two neighbours, risks and dependencies. The PO's hand shows: « ajusté par le PO », with the
 // agent's value and « Rendre à l'agent » (BRD-166); a staged change shows dashed until it is saved.
-// A roadmap item gets its own panel: outside the AI (HLD-125), it has a status, a target, « engagé » (in the
-// next sprint) and the PO's points, nothing to explain.
+// Every item has its sprint (BRD-169: the current one, the next, a later one, or none) and its status; « Livré »
+// asks the points the item actually took, prefilled with its effort (BRD-118). A roadmap item gets its own
+// panel: outside the AI (HLD-125), it has a status, a sprint and the PO's points, nothing to explain.
 import { useState, type KeyboardEvent } from "react";
 
 import type { Backlog, BacklogItem, FeatureDetail, FeatureEdit, Moscow, RiceName, Status, Theme } from "../../api/types";
@@ -13,7 +14,7 @@ import { Sparkline } from "../../components/Sparkline";
 import type { discard } from "../../lib/edits";
 import { formatNumber, formatScore, plural } from "../../lib/format";
 import { CHANNEL, MOSCOW, MOSCOW_ORDER, RICE, STATUS, STATUS_ORDER, TREND, isClosed } from "../../lib/labels";
-import { pickerQuarters, quarterLabel } from "../../lib/quarters";
+import { sprintLabel } from "../../lib/sprint";
 import { draftOf, formulaOf, readTyped, scaleText, showValue, unitOf } from "./riceDisplay";
 
 const QUOTES_SHOWN = 3;
@@ -23,8 +24,8 @@ export interface PanelActions {
   giveBack: (id: string, name: RiceName | "moscow") => void;
   discard: (id: string, part: Parameters<typeof discard>[2]) => void;
   setMoscow: (id: string, moscow: Moscow) => void;
-  setStatus: (id: string, status: Status) => void;
-  setRoadmap: (id: string, target: string, committed: boolean) => void;
+  setStatus: (id: string, status: Status, actualPoints?: number) => void;
+  setSprint: (id: string, sprint: number | null) => void;
 }
 
 export function WhyPanel({
@@ -89,14 +90,9 @@ export function WhyPanel({
           staged={edit?.moscow !== undefined || Boolean(edit?.unlock?.includes("moscow"))}
           onPick={(value) => actions.setMoscow(item.id, value)}
         />
-        <Segmented
-          label="Statut"
-          options={STATUS_ORDER.map((value) => ({ value, label: STATUS[value].button }))}
-          current={item.status}
-          staged={edit?.status !== undefined}
-          onPick={(value) => actions.setStatus(item.id, value)}
-        />
       </div>
+      <StatusControl item={item} edit={edit} scales={view.scales} actions={actions} />
+      <SprintSelect item={item} edit={edit} view={view} actions={actions} />
 
       <div className="rice">
         {RICE.map((field) => (
@@ -169,24 +165,13 @@ function RoadmapPanel({
         </div>
         <CloseButton onClose={onClose} />
       </div>
-      <Segmented
-        label="Statut"
-        options={STATUS_ORDER.map((value) => ({ value, label: STATUS[value].button }))}
-        current={item.status}
-        staged={edit?.status !== undefined}
-        onPick={(value) => actions.setStatus(item.id, value)}
-      />
-      <RoadmapTarget
-        item={item}
-        quarters={view.quarters}
-        staged={edit?.roadmap_target !== undefined || edit?.roadmap_committed !== undefined}
-        actions={actions}
-      />
+      <StatusControl item={item} edit={edit} scales={view.scales} actions={actions} />
+      <SprintSelect item={item} edit={edit} view={view} actions={actions} />
       <PointsCard item={item} edit={edit} scales={view.scales} actions={actions} />
       {detail?.description && <p className="small">{detail.description}</p>}
       <p className="muted small">
-        Ni estimé ni classé par l'IA : la roadmap est décidée par le produit. « Engagé » le met dans le prochain sprint ;
-        une fois livré, passez-le en « Livré ».
+        Ni estimé ni classé par l'IA : la roadmap est décidée par le produit. Vous la planifiez sprint par sprint ; une
+        fois livré, passez-le en « Livré ».
       </p>
     </aside>
   );
@@ -411,51 +396,108 @@ function MoscowReason({ item, edit, actions }: { item: BacklogItem; edit: Featur
   );
 }
 
-function RoadmapTarget({
+function StatusControl({
   item,
-  quarters,
-  staged,
+  edit,
+  scales,
   actions,
 }: {
   item: BacklogItem;
-  quarters: string[];
-  staged: boolean;
+  edit: FeatureEdit | null;
+  scales: Backlog["scales"];
   actions: PanelActions;
 }) {
-  const target = item.roadmap_target ?? "";
-  const apply = (nextTarget: string, committed: boolean) => {
-    if (nextTarget && (nextTarget !== item.roadmap_target || committed !== item.roadmap_committed)) {
-      actions.setRoadmap(item.id, nextTarget, committed);
-    }
-  };
+  const [asking, setAsking] = useState(false);
+  const estimate = item.rice?.effort?.value ?? null;
+  const [points, setPoints] = useState<number | null>(estimate);
+  const pick = (status: Status) => (status === "delivered" ? setAsking(true) : actions.setStatus(item.id, status));
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <Segmented
+        label="Statut"
+        options={STATUS_ORDER.map((value) => ({ value, label: STATUS[value].button }))}
+        current={item.status}
+        staged={edit?.status !== undefined}
+        onPick={pick}
+      />
+      {asking && (
+        <div className="input-card pending" role="dialog" aria-label="Effort réel">
+          <span className="label">Livré · effort réel ?</span>
+          <span className="row">
+            <select
+              className="valin"
+              style={{ width: 90, fontSize: 14, fontWeight: 600 }}
+              value={points ?? ""}
+              onChange={(event) => setPoints(event.target.value ? Number(event.target.value) : null)}
+              aria-label="Points réellement pris"
+              autoFocus
+            >
+              {points === null && <option value="">?</option>}
+              {scales.effort.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+            <span className="small">pts{estimate !== null ? ` · estimé ${estimate}` : ""}</span>
+            <button
+              className="btn btn-sm btn-dark"
+              type="button"
+              onClick={() => {
+                actions.setStatus(item.id, "delivered", points ?? undefined);
+                setAsking(false);
+              }}
+            >
+              Valider
+            </button>
+            <button className="btn btn-sm" type="button" onClick={() => setAsking(false)}>
+              Annuler
+            </button>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SprintSelect({
+  item,
+  edit,
+  view,
+  actions,
+}: {
+  item: BacklogItem;
+  edit: FeatureEdit | null;
+  view: Backlog;
+  actions: PanelActions;
+}) {
+  const staged = edit?.target_sprint !== undefined;
+  const planning = view.planning;
+  const past = item.target_sprint !== null && item.target_sprint < planning.current.number;
   return (
     <div className={`input-card ${staged ? "pending" : ""}`}>
-      <span className="label">Roadmap · trimestre cible</span>
+      <span className="label">Sprint · vous décidez</span>
       <span className="row">
         <select
           className="valin"
-          style={{ width: 120, fontSize: 14, fontWeight: 600 }}
-          value={target}
-          onChange={(event) => apply(event.target.value, item.roadmap_committed)}
-          aria-label="Trimestre cible de la roadmap"
+          style={{ width: 220, fontSize: 14, fontWeight: 600 }}
+          value={item.target_sprint ?? ""}
+          onChange={(event) => actions.setSprint(item.id, event.target.value ? Number(event.target.value) : null)}
+          aria-label="Sprint de l'élément"
+          disabled={isClosed(item.status)}
         >
-          {!target && <option value="">?</option>}
-          {pickerQuarters(quarters, item.roadmap_target).map((quarter) => (
-            <option key={quarter} value={quarter}>
-              {quarterLabel(quarter)}
+          <option value="">Non planifié</option>
+          {past && <option value={item.target_sprint!}>{`S${item.target_sprint} · terminé, reporté`}</option>}
+          {planning.choices.map((choice) => (
+            <option key={choice.number} value={choice.number}>
+              {sprintLabel(choice)}
+              {choice.number === planning.current.number ? " · en cours" : ""}
+              {choice.number === planning.next.number ? " · prochain" : ""}
             </option>
           ))}
         </select>
-        <label className="row small">
-          <input
-            type="checkbox"
-            checked={item.roadmap_committed}
-            onChange={(event) => apply(target, event.target.checked)}
-          />
-          engagé · prochain sprint
-        </label>
         {staged && (
-          <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, "roadmap")}>
+          <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, "sprint")}>
             Annuler
           </button>
         )}
