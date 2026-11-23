@@ -150,7 +150,7 @@ def _prioritise_next_batch(
     session.commit()  # no transaction stays open during the call
 
     run = estimate_batch(client, agent, rulebooks, settings.scales, budget, backlog, items)
-    guarded = _guard(run, items, requests, settings.scales)
+    guarded = _guard(run, items, requests, settings.scales, budget)
     row = run.result.ai_call
     row.scheduler_run_id = scheduler_run_id
     row.output = _output(guarded) if guarded else None
@@ -263,7 +263,9 @@ def _backlog(
             )
         )
         requests[feature.title] = BacklogRequest(
-            feature_id=feature.id, sprint=planned_sprint(feature.target_sprint, current)
+            feature_id=feature.id,
+            sprint=planned_sprint(feature.target_sprint, current),
+            effort=effort["value"] if effort else None,
         )
     return lines, requests
 
@@ -273,6 +275,7 @@ def _guard(
     items: Sequence[PrioritizerItem],
     requests: dict[str, BacklogRequest],
     scales: RiceScales,
+    next_sprint_free_points: int,
 ) -> GuardedEstimates | None:
     """The guardrails on a typed answer; None when the call gave none."""
     report = run.result.output
@@ -281,7 +284,7 @@ def _guard(
     by_id = {item.feature_id: item for item in items}
     titles = {ref: by_id[feature_id].title for ref, feature_id in run.feature_ids.items()}
     locked = {ref: by_id[feature_id].locked for ref, feature_id in run.feature_ids.items()}
-    guarded = guard_estimates(report, titles, locked, scales, requests)
+    guarded = guard_estimates(report, titles, locked, scales, requests, next_sprint_free_points)
     if guarded.corrections:
         log.info("prioritizer answer corrected", extra={"corrections": guarded.corrections})
     return guarded

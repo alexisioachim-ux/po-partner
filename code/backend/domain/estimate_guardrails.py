@@ -13,7 +13,10 @@ The answer is a proposal; these rules hold whatever it says:
 - a card for the next sprint names open customer requests by their exact
   titles and says why: `gains`, planned into no sprint, alone for a
   suggestion; with `waits`, planned into the next sprint, for an arbitrage
-  that swaps them; any other is dropped (BRD-211, `backend.domain.trade_offs`).
+  that swaps them. A suggestion fits in the next sprint's free points; an
+  arbitrage's `gains` does not, but fits once `waits` is out, efforts taken
+  once the accepted estimates apply. Any other card is dropped (BRD-211,
+  `backend.domain.trade_offs`).
 
 Every correction is counted. Works on the prioritizer's answer schema, plain data.
 """
@@ -35,10 +38,11 @@ from backend.domain.scoring import RICE_INPUTS, RiceScales, is_on_scale
 
 @dataclass(frozen=True)
 class BacklogRequest:
-    """An open customer request, as the card check needs it: its id, and where it is planned."""
+    """An open customer request, as the card check needs it: its id, plan and stored effort."""
 
     feature_id: UUID
     sprint: PlannedSprint | None
+    effort: float | None
 
 
 @dataclass(frozen=True)
@@ -75,12 +79,13 @@ def guard_estimates(
     locked: Mapping[str, Mapping[str, float]],
     scales: RiceScales,
     requests: Mapping[str, BacklogRequest],
+    next_sprint_free_points: int,
 ) -> GuardedEstimates:
     """Apply the guardrails.
 
     `titles` maps each ref of the batch to the item's title; `requests` maps the
     exact title of each open customer request, the backlog the prioritizer saw,
-    to what the trade-off checks need of it.
+    to what the card checks need of it.
     """
     counts: Counter[str] = Counter()
     accepted: dict[str, ItemEstimate] = {}
@@ -102,9 +107,11 @@ def guard_estimates(
         if guarded is not None:
             accepted[estimate.ref] = guarded
     refused = [ref for ref in titles if ref not in accepted]
+    efforts = {title: request.effort for title, request in requests.items()}
+    efforts |= {titles[ref]: estimate.effort.value for ref, estimate in accepted.items()}
     trade_offs = []
     for trade_off in report.trade_offs:
-        guarded_trade_off = _guard_trade_off(trade_off, requests)
+        guarded_trade_off = _guard_trade_off(trade_off, requests, efforts, next_sprint_free_points)
         if guarded_trade_off is None:
             counts["trade_off_dropped"] += 1
         else:
@@ -161,17 +168,28 @@ def _guard_item(
 
 
 def _guard_trade_off(
-    trade_off: TradeOff, requests: Mapping[str, BacklogRequest]
+    trade_off: TradeOff,
+    requests: Mapping[str, BacklogRequest],
+    efforts: Mapping[str, float | None],
+    free_points: int,
 ) -> GuardedTradeOff | None:
-    """The card with its requests resolved, or None when it names them wrongly or says nothing."""
+    """The card with its requests resolved; None when it is wrong for the plan or capacity."""
     summary = trade_off.summary.strip()
     gains = requests.get(trade_off.gains)
     if not summary or gains is None or gains.sprint is not None:
         return None
+    gains_effort = efforts[trade_off.gains]
+    if gains_effort is None:
+        return None
     if trade_off.waits is None:
+        if gains_effort > free_points:
+            return None
         return GuardedTradeOff(GuardedRequest(gains.feature_id, trade_off.gains), None, summary)
     waits = requests.get(trade_off.waits)
     if waits is None or waits.sprint != PlannedSprint.NEXT:
+        return None
+    waits_effort = efforts[trade_off.waits] or 0
+    if not free_points < gains_effort <= free_points + waits_effort:
         return None
     return GuardedTradeOff(
         gains=GuardedRequest(gains.feature_id, trade_off.gains),

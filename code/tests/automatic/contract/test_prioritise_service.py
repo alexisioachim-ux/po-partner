@@ -295,12 +295,14 @@ def test_cards_are_stored_with_their_requests_and_a_swap_of_an_unplanned_one_dro
 ):
     """BRD-211: an arbitrage takes `waits` out of the next sprint, so `waits` must be planned there."""
     session = backlog_session
-    estimated = add_feature(session, "Élément témoin à arbitrer")
-    other = add_feature(session, "Élément témoin voisin", rice=rice(10, 1, 0.5, 8), moscow="must")
+    session.execute(update(Feature).values(target_sprint=None))  # the next sprint holds only
+    capacity = read_setting(session, CAPACITY_SETTING)  # `planned`, leaving 6 points free
+    estimated = add_feature(session, "Élément témoin à arbitrer")  # estimated at 13 below
+    other = add_feature(session, "Élément témoin voisin", rice=rice(10, 1, 0.5, 3), moscow="must")
     planned = add_feature(
         session,
         "Élément témoin planifié",
-        rice=rice(10, 1, 0.5, 8),
+        rice=rice(10, 1, 0.5, capacity - 6),
         target_sprint=read_calendar(session).current(utc_now().date()) + 1,
     )
     for feature in (other, planned):
@@ -312,10 +314,11 @@ def test_cards_are_stored_with_their_requests_and_a_swap_of_an_unplanned_one_dro
         {"gains": estimated.title, "waits": other.title, "summary": summary},  # not planned
         {"gains": other.title, "waits": None, "summary": "Une suggestion."},
     ]
-    claude = FakeClaude(prioritizer_answer(item_estimate("P01"), trade_offs=trade_offs))
+    claude = FakeClaude(prioritizer_answer(item_estimate("P01", effort=13), trade_offs=trade_offs))
 
     result = prioritise_pending(session, claude.client())
 
+    assert sent_content(claude)["next_sprint_free_points"] == 6
     [row] = session.exec(select(AiCall).order_by(col(AiCall.created_at).desc()).limit(1)).all()
     assert row.output["trade_offs"] == [
         {

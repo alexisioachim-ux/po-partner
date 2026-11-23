@@ -15,14 +15,16 @@ SCALES = RiceScales(
     effort=[1, 2, 3, 5, 8, 13, 21],
 )
 TITLES = {"P01": "Intégration Slack", "P02": "Tâches récurrentes"}
-SLACK, RECURRING, FIELDS, EXPORT, SSO = (uuid4() for _ in range(5))
-REQUESTS = {  # the open customer requests the prioritizer saw
-    "Intégration Slack": BacklogRequest(SLACK, sprint=None),
-    "Tâches récurrentes": BacklogRequest(RECURRING, sprint=None),
-    "Champs personnalisés sur les tâches": BacklogRequest(FIELDS, sprint=None),
-    "Export PDF": BacklogRequest(EXPORT, sprint=PlannedSprint.NEXT),
-    "SSO": BacklogRequest(SSO, sprint=PlannedSprint.CURRENT),
+SLACK, RECURRING, FIELDS, EXPORT, SSO, GANTT = (uuid4() for _ in range(6))
+REQUESTS = {  # the open customer requests the prioritizer saw; P01 and P02 are estimated at 5
+    "Intégration Slack": BacklogRequest(SLACK, sprint=None, effort=None),
+    "Tâches récurrentes": BacklogRequest(RECURRING, sprint=None, effort=2),
+    "Champs personnalisés sur les tâches": BacklogRequest(FIELDS, sprint=None, effort=2),
+    "Export PDF": BacklogRequest(EXPORT, sprint=PlannedSprint.NEXT, effort=8),
+    "SSO": BacklogRequest(SSO, sprint=PlannedSprint.CURRENT, effort=3),
+    "Vue Gantt": BacklogRequest(GANTT, sprint=None, effort=21),
 }
+FREE_POINTS = 3  # what the next sprint can still take
 
 
 def value(number, why="Trois clients Pro le demandent."):
@@ -59,7 +61,7 @@ def report(*estimates, trade_offs=()) -> PrioritizationReport:
 
 
 def guard(answer: PrioritizationReport, locked=None):
-    return guard_estimates(answer, TITLES, locked or {}, SCALES, REQUESTS)
+    return guard_estimates(answer, TITLES, locked or {}, SCALES, REQUESTS, FREE_POINTS)
 
 
 def test_a_clean_answer_is_accepted_whole():
@@ -116,7 +118,8 @@ def test_a_card_names_its_requests_resolved_to_their_items():
         estimate("P01"),
         estimate("P02"),
         trade_offs=[
-            trade_off("Intégration Slack", "Export PDF", summary="  Slack.  "),  # a swap
+            # a swap: 5 points do not fit in 3, and fit in 3 + 8 once the export is out
+            trade_off("Intégration Slack", "Export PDF", summary="  Slack.  "),
             trade_off("Champs personnalisés sur les tâches", None, summary="Une suggestion."),
         ],
     )
@@ -149,3 +152,21 @@ def test_a_card_that_names_its_requests_wrongly_or_says_nothing_is_dropped():
     guarded = guard(answer)
     assert guarded.trade_offs == []
     assert guarded.corrections == {"trade_off_dropped": 8}
+
+
+def test_a_card_must_match_what_the_next_sprint_can_take():
+    answer = report(
+        estimate("P01"),  # Intégration Slack at 5 points, against 3 free
+        estimate("P02", effort=value(2)),  # Tâches récurrentes at 2, its estimate over its 2 stored
+        trade_offs=[
+            trade_off("Intégration Slack", None),  # a suggestion that does not fit
+            trade_off("Tâches récurrentes", "Export PDF"),  # it fits: a suggestion, not a swap
+            trade_off("Vue Gantt", "Export PDF"),  # 21 does not fit even once the export is out
+            trade_off("Tâches récurrentes", None),  # fits
+        ],
+    )
+    guarded = guard(answer)
+    assert [(card.gains.feature_id, card.waits) for card in guarded.trade_offs] == [
+        (RECURRING, None)
+    ]
+    assert guarded.corrections == {"trade_off_dropped": 3}

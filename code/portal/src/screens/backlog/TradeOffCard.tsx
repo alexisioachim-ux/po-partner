@@ -25,9 +25,9 @@ export function TradeOffCard({
 }) {
   const recommendation = view.recommendation;
   const storedCards = stored.recommendation?.trade_offs ?? [];
-  const toDecide = (recommendation?.trade_offs ?? []).filter(
-    (_, index) => storedCards[index]?.status === "to_decide",
-  );
+  const toDecide = (recommendation?.trade_offs ?? [])
+    .filter((_, index) => storedCards[index]?.status === "to_decide")
+    .sort((a, b) => Number(b.waits !== null) - Number(a.waits !== null)); // arbitrages first
   const next = sprintName(view.planning.next.number);
 
   return (
