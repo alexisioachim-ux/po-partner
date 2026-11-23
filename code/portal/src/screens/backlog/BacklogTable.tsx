@@ -234,7 +234,7 @@ function Row({
         )}
       </span>
       <span role="cell" className="small">
-        {STATUS[item.status].label}
+        <span className={`chip ${STATUS[item.status].chip}`}>{STATUS[item.status].label}</span>
       </span>
       <span role="cell" className="small" title={item.story_version ? `Story, version ${item.story_version}` : "Pas encore de story"}>
         {item.story_version === null ? (

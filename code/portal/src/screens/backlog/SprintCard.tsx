@@ -73,14 +73,14 @@ function SprintBlock({
       <span className="legrow">
         {current && (
           <>
-            <span className="sq" style={{ background: "var(--good)" }} />
+            <span className="sq sq-delivered" />
             Livré <strong className="num">{capacity.delivered_points}</strong>
             <span style={{ marginLeft: 8 }} />
           </>
         )}
-        <span className="sq" style={{ background: "var(--ink)" }} />
+        <span className="sq sq-roadmap" />
         Roadmap <strong className="num">{capacity.roadmap_points}</strong>
-        <span className="sq" style={{ background: "var(--faint)", marginLeft: 8 }} />
+        <span className="sq sq-requests" style={{ marginLeft: 8 }} />
         Retours clients <strong className="num">{capacity.feedback_points}</strong>
       </span>
       <span className="muted small">

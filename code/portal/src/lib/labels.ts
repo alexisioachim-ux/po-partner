@@ -33,18 +33,18 @@ export const TREND: Record<string, { label: string; icon: IconName; chip: string
 };
 
 export const MOSCOW: Record<Moscow, { label: string; chip: string }> = {
-  must: { label: "Must", chip: "chip-dark" },
-  should: { label: "Should", chip: "chip-line" },
-  could: { label: "Could", chip: "" },
+  must: { label: "Must", chip: "chip-must" },
+  should: { label: "Should", chip: "chip-should" },
+  could: { label: "Could", chip: "chip-could" },
   wont: { label: "Won't", chip: "chip-wont" },
 };
 export const MOSCOW_ORDER: Moscow[] = ["must", "should", "could", "wont"];
 
-export const STATUS: Record<Status, { label: string; button: string }> = {
-  candidate: { label: "candidat", button: "Candidat" },
-  selected: { label: "retenu", button: "Retenu" },
-  discarded: { label: "écarté", button: "Écarté" },
-  delivered: { label: "livré", button: "Livré" },
+export const STATUS: Record<Status, { label: string; button: string; chip: string }> = {
+  candidate: { label: "candidat", button: "Candidat", chip: "chip-could" },
+  selected: { label: "retenu", button: "Retenu", chip: "chip-brand" },
+  discarded: { label: "écarté", button: "Écarté", chip: "chip-wont" },
+  delivered: { label: "livré", button: "Livré", chip: "chip-good" },
 };
 export const STATUS_ORDER: Status[] = ["candidate", "selected", "discarded", "delivered"];
 /** A closed item keeps its values and stories, but leaves the sprint and the ranking (BRD-118). */

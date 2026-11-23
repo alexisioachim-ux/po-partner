@@ -199,7 +199,7 @@ function Readiness({
   return (
     <section className={`story-ready ${ready ? "ok" : "no"}`} aria-label="Prête pour le sprint ?">
       <span className="row" style={{ gap: 12 }}>
-        <span className="label" style={{ color: "var(--ink)" }}>
+        <span className="label label-ink">
           Prête pour le sprint ?
         </span>
         <span className={`verdict ${ready ? "ok" : "no"}`}>

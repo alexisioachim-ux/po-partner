@@ -86,7 +86,7 @@ function Card({
   return (
     <div className="signal">
       <span className="row" style={{ gap: 6 }}>
-        <span className="chip chip-ai">{waits ? "Arbitrage" : "Suggestion"}</span>
+        <span className={`chip ${waits ? "chip-decide" : "chip-good"}`}>{waits ? "Arbitrage" : "Suggestion"}</span>
         <strong className="small">
           {waits
             ? `${next} : sortir « ${waits.title} » pour « ${card.gains.title} » ?`
@@ -94,8 +94,8 @@ function Card({
         </strong>
         {card.status === "to_decide" && fit && (
           <span
-            className="small num"
-            style={{ marginLeft: "auto", color: fit.fits ? "var(--good)" : "var(--bad)", fontWeight: 500 }}
+            className={`small num ${fit.fits ? "fit-ok" : "fit-over"}`}
+            style={{ marginLeft: "auto" }}
             title={fit.fits ? "Tient dans ce que le prochain sprint peut encore prendre" : "Ne tient pas dans ce que le prochain sprint peut encore prendre"}
           >
             {fit.text}
@@ -104,7 +104,7 @@ function Card({
       </span>
       <p>{card.summary}</p>
       {card.status === "settled" && (
-        <span className="small" style={{ color: "var(--po)", fontWeight: 500 }}>
+        <span className="small po-note">
           {waits ? "Échangé" : "Planifié"} en simulation : enregistrez pour confirmer.
         </span>
       )}
