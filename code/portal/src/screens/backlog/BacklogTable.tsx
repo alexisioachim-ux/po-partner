@@ -76,7 +76,8 @@ export function BacklogTable({
         <div className="seg" role="group" aria-label="Vue du backlog">
           {TABS.map((entry) => (
             <button key={entry.tab} type="button" className={entry.tab === tab ? "on" : ""} onClick={() => onTab(entry.tab)}>
-              {entry.label} · {count(entry)}
+              {SPRINT_TABS.includes(entry.tab) ? `${entry.label} (${sprintName(sprintOf[entry.tab].number)})` : entry.label} ·{" "}
+              {count(entry)}
             </button>
           ))}
         </div>
