@@ -1,16 +1,14 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 // The cards for the next sprint (BRD-116, BRD-211), folded open. A suggestion names one unplanned customer
-// request worth planning into it; an arbitrage offers to take `waits` out of the next sprint and plan `gains`
-// instead. The PO plans the suggestion or makes the swap, staged in simulation then saved, or ignores the card
+// request worth planning into it, and says whether it still fits in what the next sprint has left, as the
+// simulation stands; an arbitrage offers to take `waits` out of the next sprint and plan `gains` instead. The PO plans the suggestion or makes the swap, staged in simulation then saved, or ignores the card
 // and keeps the plan; the MoSCoW labels, which are for the quarter, never move. Only the cards still to decide
 // in what is stored are shown. The AI's recommendation for the next sprint is still written, not shown
 // (owner, 2026-11-23).
 import type { Backlog, TradeOff } from "../../api/types";
 import { AiMark } from "../../components/Icon";
 import { absoluteTime, formatUsd, plural } from "../../lib/format";
-import { sprintName } from "../../lib/sprint";
-
-const BUTTON_TITLE_CHARS = 10; // a button names its request in short; the full title is its tooltip
+import { fitLine, sprintName } from "../../lib/sprint";
 
 export function TradeOffCard({
   view,
@@ -29,6 +27,9 @@ export function TradeOffCard({
     .filter((_, index) => storedCards[index]?.status === "to_decide")
     .sort((a, b) => Number(b.waits !== null) - Number(a.waits !== null)); // arbitrages first
   const next = sprintName(view.planning.next.number);
+  const freePoints = view.planning.next.capacity.free_points;
+  const effortOf = (featureId: string) =>
+    view.items.find((item) => item.id === featureId)?.rice?.effort?.value ?? null;
 
   return (
     <details className="card" open>
@@ -57,6 +58,7 @@ export function TradeOffCard({
               key={`${card.gains.feature_id}-${card.waits?.feature_id ?? "suggestion"}`}
               card={card}
               next={next}
+              fit={card.waits ? null : fitLine(effortOf(card.gains.feature_id), freePoints)}
               onPlan={onPlan}
               onSwap={onSwap}
             />
@@ -70,11 +72,13 @@ export function TradeOffCard({
 function Card({
   card,
   next,
+  fit,
   onPlan,
   onSwap,
 }: {
   card: TradeOff;
   next: string;
+  fit: { fits: boolean; text: string } | null; // suggestions only
   onPlan: (featureId: string) => void;
   onSwap: (gainsId: string, waitsId: string) => void;
 }) {
@@ -98,6 +102,15 @@ function Card({
       {card.status === "outdated" && (
         <span className="muted small">Plus d'actualité avec vos changements en simulation.</span>
       )}
+      {card.status === "to_decide" && fit && (
+        <span
+          className="small num"
+          style={{ color: fit.fits ? "var(--good)" : "var(--bad)", fontWeight: 500 }}
+          title={fit.fits ? "Tient dans ce que le prochain sprint peut encore prendre" : "Ne tient pas dans ce que le prochain sprint peut encore prendre"}
+        >
+          {fit.text}
+        </span>
+      )}
       {card.status === "to_decide" && (
         <span className="row" style={{ gap: 6 }}>
           {waits ? (
@@ -116,15 +129,11 @@ function Card({
               title={`Planifier « ${card.gains.title} » en ${next}`}
               onClick={() => onPlan(card.gains.feature_id)}
             >
-              « {short(card.gains.title)} »
+              Planifier
             </button>
           )}
         </span>
       )}
     </div>
   );
-}
-
-function short(title: string): string {
-  return title.length > BUTTON_TITLE_CHARS ? `${title.slice(0, BUTTON_TITLE_CHARS).trimEnd()}…` : title;
 }

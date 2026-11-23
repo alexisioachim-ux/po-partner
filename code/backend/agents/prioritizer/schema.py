@@ -43,8 +43,8 @@ class TradeOff(BaseModel):
         "plan into the next sprint"
     )
     waits: str | None = Field(
-        description="For an arbitrage, the exact title, from `backlog`, of the request planned into "
-        "the next sprint that would come out for `gains`; null for a suggestion"
+        description="For an arbitrage, the exact title, from `backlog`, of a request planned into "
+        "the next sprint and ranked below `gains`, that would come out for it; null for a suggestion"
     )
     summary: str = Field(
         description="One or two sentences, in French: why, with the distinct customers and the "

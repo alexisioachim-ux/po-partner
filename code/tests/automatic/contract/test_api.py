@@ -378,13 +378,14 @@ def test_a_card_stays_to_decide_until_the_po_plans_it_or_makes_the_swap(api, bac
     """BRD-211: each stored card is checked against the plan as it is now."""
     next_sprint = sprint_now(backlog_session) + 1
     gains = add_feature(
-        backlog_session, "Témoin qui entre", rice=rice(100, 1, 1, 8), moscow="should"
+        backlog_session, "Témoin qui entre", rice=rice(100, 1, 1, 8), moscow="must", rank=40
     )
     waits = add_feature(
         backlog_session,
         "Témoin qui sort",
         rice=rice(100, 1, 1, 5),
-        moscow="must",
+        moscow="should",
+        rank=50,  # ranked below the one that would come in
         target_sprint=next_sprint,
         status=FeatureStatus.SELECTED,
     )

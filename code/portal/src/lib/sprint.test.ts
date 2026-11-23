@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { BacklogItem, Capacity } from "../api/types";
-import { barSegments, keepKind, kindCounts, sprintLabel, sprintName, sprintRows } from "./sprint";
+import { barSegments, fitLine, keepKind, kindCounts, sprintLabel, sprintName, sprintRows } from "./sprint";
 
 const CAPACITY: Capacity = {
   used_points: 30,
@@ -74,5 +74,14 @@ describe("the kind filter of « Retours clients »", () => {
   it("keeps the kind picked", () => {
     expect(items.filter((row) => keepKind(row, "bug")).map((row) => row.id)).toEqual(["a", "d"]);
     expect(items.filter((row) => keepKind(row, "all"))).toHaveLength(5);
+  });
+});
+
+describe("fitLine", () => {
+  it("says whether a suggestion still fits in what the next sprint has left", () => {
+    expect(fitLine(3, 9)).toEqual({ fits: true, text: "3 / 9 pts" });
+    expect(fitLine(9, 9)?.fits).toBe(true);
+    expect(fitLine(13, 9)).toEqual({ fits: false, text: "13 / 9 pts" });
+    expect(fitLine(null, 9)).toBeNull();
   });
 });

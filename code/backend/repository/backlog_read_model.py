@@ -195,7 +195,7 @@ def _view(
                 for feature in features
             ],
         ),
-        recommendation=_recommendation(session, states, current),
+        recommendation=_recommendation(session, states, positions, current),
         scales=read_scales(session),
         simulated=bool(edited),
     )
@@ -237,16 +237,18 @@ def _move(before: int | None, after: int | None) -> tuple[int | None, bool]:
 def _recommendation(
     session: Session,
     states: dict[UUID, EditableFeature],
+    positions: dict[UUID, BacklogPosition],
     current: int,
 ) -> RecommendationView | None:
-    """The latest recommendation, each card checked against `states` in sprint `current`."""
+    """The latest recommendation, each card checked against `states` and `positions` now."""
     calls = successful_calls(session, PRIORITIZER, limit=1)
     if not calls:
         return None
     call = calls[0]
     output = call.output or {}
     trade_offs = [
-        _trade_off(trade_off, states, current) for trade_off in output.get("trade_offs", [])
+        _trade_off(trade_off, states, positions, current)
+        for trade_off in output.get("trade_offs", [])
     ]
     return RecommendationView(
         text=output.get("recommendation", ""),
@@ -260,6 +262,7 @@ def _recommendation(
 def _trade_off(
     stored: dict,
     states: dict[UUID, EditableFeature],
+    positions: dict[UUID, BacklogPosition],
     current: int,
 ) -> TradeOffView | None:
     """A stored trade-off and where it stands; None when stored before BRD-211 or an item is gone."""
@@ -275,6 +278,7 @@ def _trade_off(
         return RequestState(
             open=state.status not in CLOSED_STATUSES,
             sprint=planned_sprint(state.target_sprint, current),
+            rank=positions[side.feature_id].rank,
         )
 
     return TradeOffView(

@@ -35,6 +35,12 @@ export function sprintRows(sprint: Sprint, items: BacklogItem[]): { item: Backlo
 const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** « S13 » */
+/** Whether a suggested request still fits in the next sprint, as its card says it (BRD-211); null when its effort is unknown. */
+export function fitLine(effort: number | null | undefined, freePoints: number): { fits: boolean; text: string } | null {
+  if (effort === null || effort === undefined) return null;
+  return { fits: effort <= freePoints, text: `${effort} / ${freePoints} pts` };
+}
+
 export function sprintName(number: number): string {
   return `S${number}`;
 }
