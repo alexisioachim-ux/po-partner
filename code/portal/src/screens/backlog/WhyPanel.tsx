@@ -305,7 +305,27 @@ function InputCard({
       <span className="label">
         {field.label} · {unit}
       </span>
-      {draft !== null ? (
+      {field.name === "effort" ? ( // points: one of the scale's values, like a roadmap item's
+        <span className="row" style={{ gap: 6 }}>
+          <select
+            className="valin"
+            style={{ width: 90, fontSize: 14, fontWeight: 600 }}
+            value={entry?.value ?? ""}
+            onChange={(event) =>
+              void actions.setValue(item.id, field.name, Number(event.target.value), field.label, scaleText(field.name, scales))
+            }
+            aria-label={`${field.label} en ${unit}`}
+          >
+            {(entry?.value === undefined || entry?.value === null) && <option value="">?</option>}
+            {scales.effort.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          {entry && !locked && !pending && <AiMark title="Estimé par l'IA, avec sa raison" />}
+        </span>
+      ) : draft !== null ? (
         <input
           className="valin"
           value={draft}

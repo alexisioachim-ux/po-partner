@@ -159,7 +159,15 @@ function Row({
   const classes = ["tr", "item", open ? "on" : "", item.modified ? "sim" : "", off ? "off" : ""];
   const moscow = item.moscow ? MOSCOW[item.moscow] : null;
   return (
-    <div className={classes.join(" ")} role="row">
+    <div
+      className={classes.join(" ")}
+      role="row"
+      onClick={(event) => {
+        // anywhere on the row opens the item; its own buttons, lists and links keep their action
+        if ((event.target as HTMLElement).closest("button, a, select, input, textarea")) return;
+        onOpen();
+      }}
+    >
       <span className="rank" role="cell">
         {item.rank ?? "—"}
         <Movement item={item} />

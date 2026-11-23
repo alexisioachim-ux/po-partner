@@ -171,10 +171,6 @@ export function BacklogScreen() {
           </div>
         </div>
 
-        {adding && (
-          <RoadmapItemForm scales={storedView.scales} sprints={storedView.planning.choices} onDone={() => setAdding(false)} />
-        )}
-
         <SprintCard
           planning={view.planning}
           onOpen={(sprintTab) => {
@@ -183,24 +179,30 @@ export function BacklogScreen() {
           }}
         />
 
-        <TradeOffCard
-          view={view}
-          stored={storedView}
-          onPlan={(id) => void restage(setSprint(edits, id, view.planning.next.number), plainRefusal)}
-          onSwap={(gainsId, waitsId) =>
-            void restage(setSprint(setSprint(edits, gainsId, view.planning.next.number), waitsId, null), plainRefusal)
-          }
-        />
+        {adding ? ( // the form under the sprints, the rest back after « Annuler » or « Ajouter »
+          <RoadmapItemForm scales={storedView.scales} sprints={storedView.planning.choices} onDone={() => setAdding(false)} />
+        ) : (
+          <>
+            <TradeOffCard
+              view={view}
+              stored={storedView}
+              onPlan={(id) => void restage(setSprint(edits, id, view.planning.next.number), plainRefusal)}
+              onSwap={(gainsId, waitsId) =>
+                void restage(setSprint(setSprint(edits, gainsId, view.planning.next.number), waitsId, null), plainRefusal)
+              }
+            />
 
-        <BacklogTable
-          view={view}
-          edits={edits}
-          openId={featureId}
-          tab={tab}
-          onTab={setTab}
-          onOpen={(id) => navigate(`/backlog/${id}`)}
-          onPlan={(id, sprint) => void restage(setSprint(edits, id, sprint), plainRefusal)}
-        />
+            <BacklogTable
+              view={view}
+              edits={edits}
+              openId={featureId}
+              tab={tab}
+              onTab={setTab}
+              onOpen={(id) => navigate(`/backlog/${id}`)}
+              onPlan={(id, sprint) => void restage(setSprint(edits, id, sprint), plainRefusal)}
+            />
+          </>
+        )}
 
         {changes > 0 && (
           <div className="savebar" role="region" aria-label="Modifications non enregistrées">

@@ -92,6 +92,15 @@ function Card({
             ? `${next} : sortir « ${waits.title} » pour « ${card.gains.title} » ?`
             : `${next} : « ${card.gains.title} » ?`}
         </strong>
+        {card.status === "to_decide" && fit && (
+          <span
+            className="small num"
+            style={{ marginLeft: "auto", color: fit.fits ? "var(--good)" : "var(--bad)", fontWeight: 500 }}
+            title={fit.fits ? "Tient dans ce que le prochain sprint peut encore prendre" : "Ne tient pas dans ce que le prochain sprint peut encore prendre"}
+          >
+            {fit.text}
+          </span>
+        )}
       </span>
       <p>{card.summary}</p>
       {card.status === "settled" && (
@@ -101,15 +110,6 @@ function Card({
       )}
       {card.status === "outdated" && (
         <span className="muted small">Plus d'actualité avec vos changements en simulation.</span>
-      )}
-      {card.status === "to_decide" && fit && (
-        <span
-          className="small num"
-          style={{ color: fit.fits ? "var(--good)" : "var(--bad)", fontWeight: 500 }}
-          title={fit.fits ? "Tient dans ce que le prochain sprint peut encore prendre" : "Ne tient pas dans ce que le prochain sprint peut encore prendre"}
-        >
-          {fit.text}
-        </span>
       )}
       {card.status === "to_decide" && (
         <span className="row" style={{ gap: 6 }}>
