@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.4, 2026-11-23. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.5, 2026-11-23. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -67,7 +67,7 @@ flowchart LR
 flowchart LR
   subgraph PORTAL["portal image · front-end"]
     direction TB
-    UI["screens<br/>Tableau de bord · Feedbacks · Backlog · User stories · Admin"]
+    UI["screens<br/>Tableau de bord · Feedbacks · Backlog and its story pages · Admin"]
     DR[assistant drawer]
     NG[nginx]
     UI --- DR --- NG
@@ -196,7 +196,7 @@ PO edits effort on a feature in « Pourquoi ? » → the portal stages it and as
 
 ### 7.3 The PO asks for a story with an instruction
 
-"Découpe en deux" on a feature → `api` command `write_story` → service calls the writer with the instruction → story v2 stored → returned to the portal. 10 to 20 seconds, synchronous.
+"Découpe en deux" on an item's story page → `api` command `write_story` → service calls the writer with the instruction → story v2 stored → returned to the portal. 10 to 20 seconds, synchronous.
 
 ### 7.4 "Pourquoi ?", two levels
 
@@ -301,15 +301,15 @@ Reads: the overview (since a reference time), feedbacks, themes, the backlog and
 
 ## 9. Portal
 
-Four workflow screens, an administration screen and a drawer, French labels (owner's changes of 2026-11-19):
+Three workflow screens, a story page for each backlog item, an administration screen and a drawer, French labels (owner's changes of 2026-11-19 and 2026-11-23):
 
 - **Tableau de bord**: what changed since the last visit, « À décider » with one action per card, highlights, themes with their weekly line and trend; a chosen theme opens its latest feedbacks and the items it feeds (§7.8).
 - **Feedbacks**: the list, new since the last visit by default, filters, the detail with its link to the source.
-- **Backlog**: the sprint card (the current and the next sprint, each a bar of points against the capacity, red when over, each opening its tab in the table below; the points delivered and the velocity; later sprints in short); then « Suggestions et arbitrages · à décider », folded open: the cards still to decide, arbitrages first, each with its why; a suggestion shows the points it takes against what the next sprint has left as the simulation stands, green or red, and « Planifier »; an arbitrage « Échanger »; the AI's narrative is not shown (owner, 2026-11-23). « Élément de roadmap » opens its form under the sprint card and hides the rest until « Ajouter » or « Annuler ». The table in tabs: « Sprint en cours » and « Prochain sprint » (carried-over items flagged), all, roadmap (by sprint, unplanned last; points), customer requests ranked with all, bugs or features in one click, the Musts not planned proposed for the next sprint, discarded, delivered; a « Sprint » choice on every item; a click anywhere on a row opens it; « Livré » asks the actual points; « Pourquoi ? » as a side panel for customer requests, the effort chosen on its scale, every edit simulated then saved together (§7.2, §7.7).
-- **User stories**: readiness, story and criteria, versions, regenerate with an instruction, copy as Markdown.
+- **Backlog**: the sprint card (the current and the next sprint, each a bar of points against the capacity, red when over, each opening its tab in the table below; the points delivered and the velocity; later sprints in short); then « Suggestions et arbitrages · à décider », folded open: the cards still to decide, arbitrages first, each with its why; a suggestion shows the points it takes against what the next sprint has left as the simulation stands, green or red, and « Planifier »; an arbitrage « Échanger »; the AI's narrative is not shown (owner, 2026-11-23). « Élément de roadmap » opens its form under the sprint card and hides the rest until « Ajouter » or « Annuler ». The table in tabs: « Sprint en cours » and « Prochain sprint » (carried-over items flagged), all, roadmap (by sprint, unplanned last; points), customer requests ranked with all, bugs or features in one click, the Musts not planned proposed for the next sprint, discarded, delivered; a « Sprint » choice on every item; a click anywhere on a row opens it; « Livré » asks the actual points; « Pourquoi ? » as a side panel for customer requests, the effort chosen on its scale, every edit simulated then saved together (§7.2, §7.7). A « Story » column, yes or no, on every tab; « User story » at the top right of every item's panel, beside MoSCoW and the status, opens the item's story page, kept off while edits wait since leaving the backlog drops them (HLD-130).
+- **Story page** (opened from an item's panel, no list of its own, HLD-130): the item in one line; « Prête pour le sprint ? », the verdict computed by code with its reasons (HLD-129) and one main action, « Copier en Markdown » when ready, else « Régénérer avec une consigne », with the suggested slices when the size calls for a split; a « Version » drop-down, latest first, an older version read-only, its instruction shown in full; the story and its criteria; the details folded, opened by themselves when an INVEST check fails; « Régénérer avec une consigne » takes the page alone, chat-like, with the PO's quick instructions, and always starts from the latest version; no story yet: « Rédiger la story ». « ← Backlog » returns to the item.
 - **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen.
 
-Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; the rest in the next step.
+Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; in M20: the story page; the rest in the next step.
 
 ## 10. Product administration
 
@@ -322,7 +322,7 @@ What the PO configures, apart from what the PO does with the product.
 | analysis-rules | analyst | theme vocabulary and naming, request vs bug vs praise vs question, urgency, trend meaning |
 | story-standards | writer | story format, criteria rules, INVEST, complexity anchors, split rules, definition of ready |
 
-Rulebooks are versioned settings, edited from the admin screen, injected as cached system blocks. A change flags the backlog for re-prioritisation. Switches: story auto-generation, batch size, model and effort per agent. Credentials for the three sources are entered once in the admin screen and stored encrypted.
+Rulebooks are versioned settings, edited from the admin screen, injected as cached system blocks. A change flags the backlog for re-prioritisation. Switches: story auto-generation, batch size, model and effort per agent; the quick instructions offered for a new story version. Credentials for the three sources are entered once in the admin screen and stored encrypted.
 
 ## 11. Claude usage
 
@@ -341,6 +341,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | Users and roles | a second PO or stakeholders | SSO, workspaces |
 | Push to Jira or Slack | the PO asks for it | explicit action per story; weekly digest |
 | The next sprint's cards as their own step | the cards go stale: no new evidence means no new call, so a lock, a plan change or a new sprint leaves them as they were | a second prioritizer call after the estimates are stored, over every open customer request with its stored label and sprint; it runs when something it reads changed (new estimates, a label the PO locked, the sprint plan, a new sprint) and writes the recommendation and the trade-offs; the estimate call stops writing them; one more call per change (owner, 2026-11-23: one call for this release) |
+| Slices into the backlog | a story too big stays « pas encore »: its slices are suggestions and it still describes the whole item (BRD-171) | « Créer les tranches » makes each slice a backlog item with its own story, the PO choosing their sprints; the original item closed or kept as their parent |
 
 ## 13. Design decisions
 
@@ -374,6 +375,8 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-126 | The rank orders customer requests by MoSCoW class (Must, Should, Could, Won't, unlabelled last), then by RICE score, then by breadth of evidence and age (owner, 2026-11-20): MoSCoW is the need this quarter, RICE the value for effort inside a class, so a Could never ranks above a Must and the next sprint is the top of the ranking. The score keeps its published formula; the label is the agent's judgement, which the PO can lock. Alternative: rank by score alone, MoSCoW used only for the sprint (until 2026-11-20) | agreed |
 | HLD-127 | Plan in sprints only (owner, 2026-11-20): each item carries one target sprint, a number, or none; the current sprint is computed from today and three settings (sprint length, a reference sprint and its start), so no date is written in code; the current sprint is the items planned into it and those carried over (computed, nothing moved), so an urgent bug enters it when the PO plans it there; delivery stores the actual points. No sprint table: a sprint is a number. Alternatives: target quarters plus a « next sprint » flag (2026-11-20, two units the owner found confusing), statuses « en cours » and « prochain sprint » (a status cannot say which later sprint) | agreed |
 | HLD-128 | The next sprint's cards (owner, 2026-11-23): MoSCoW labels are for the quarter and the prioritizer's cards only plan: suggestions within what the next sprint has left, arbitrages that swap a planned request out for a higher-ranked one; plan and capacity checked in code when the answer arrives, plan and ranking again on every display, so no card asks for a decision already taken or made moot; the same call as the estimates for this release (§12). Alternatives: label changes to settle a trade-off (2026-11-19 to 2026-11-23: a sprint choice moved a quarter label, and the call could propose the label it had just set), trade-offs between two unplanned requests (the owner: an arbitrage questions the PO's plan) | agreed |
+| HLD-129 | « Prête pour le sprint ? » is computed by code (owner, 2026-11-23) from three checks over a stored version, against the PO's story rules as they stand: its size is not among the sizes to split, its number of criteria is within the range, its six INVEST checks pass; every failing check is named as a reason, and the portal and the assistant show the same verdict. Alternatives: five checks, adding blocking questions marked by the writer (a schema change) and the drift from the RICE effort (BRD-128, dropped); a verdict judged by the writer itself, which would grade its own work | agreed |
+| HLD-130 | No list of stories (owner, 2026-11-23): the backlog is the one list, its « Story » column says which items have one, and each item's panel opens its story page; « User stories » leaves the navigation. Alternative: a stories screen with its own list and an « À rédiger » section (mocked on 2026-11-23), a second list to keep in step with the backlog's tabs | agreed |
 
 ## Traceability
 
@@ -425,8 +428,8 @@ The register of this document: every design item and decision, where it is descr
 | HLD-061 | Table `source_cursor` | §8.2 | BRD-101 |
 | HLD-062 | One API surface: reads, commands, chat, admin, health | §8.3 | BRD-131, BRD-307 |
 | HLD-070 | Screen Tableau de bord (formerly Boîte de réception; the list moved to HLD-076) | §9 | BRD-104, BRD-106, BRD-107, BRD-160, BRD-161, BRD-308 |
-| HLD-071 | Screen Backlog | §9 | BRD-110, BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-118, BRD-162, BRD-163, BRD-165, BRD-166, BRD-167, BRD-168, BRD-169, BRD-170, BRD-308 |
-| HLD-072 | Screen User stories | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-308 |
+| HLD-071 | Screen Backlog | §9 | BRD-110, BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-118, BRD-162, BRD-163, BRD-165, BRD-166, BRD-167, BRD-168, BRD-169, BRD-170, BRD-172, BRD-308 |
+| HLD-072 | Story page, opened from the backlog (formerly the User stories screen) | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-171, BRD-172, BRD-308 |
 | HLD-073 | Screen Admin | §9, §10 | BRD-140, BRD-142, BRD-143 |
 | HLD-074 | Assistant drawer on every screen | §9 | BRD-130, BRD-308 |
 | HLD-075 | Refresh from stored data; cost and latency panel | §9 | BRD-150, BRD-303, BRD-306 |
@@ -475,6 +478,8 @@ The register of this document: every design item and decision, where it is descr
 | HLD-126 | Rank by MoSCoW class, then RICE score | BRD-111, BRD-112, BRD-167 |
 | HLD-127 | Plan in sprints only: one target sprint per item, dates from settings | BRD-113, BRD-162, BRD-167, BRD-169, BRD-170 |
 | HLD-128 | The next sprint's cards: suggestions and arbitrages, labels untouched | BRD-116, BRD-206, BRD-211 |
+| HLD-129 | Readiness for a sprint computed in code from three checks | BRD-171, BRD-307 |
+| HLD-130 | No list of stories: the backlog is the one list | BRD-172, BRD-308 |
 
 ### Gaps
 

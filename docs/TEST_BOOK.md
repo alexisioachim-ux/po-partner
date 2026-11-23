@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.3, 2026-11-23. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
+Version 1.4, 2026-11-23. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals, then 08x unit and 09x contract (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
 
 ## 1. How tests run
 
@@ -10,7 +10,7 @@ Two families. **Automatic tests** (`code/tests/automatic/`) are the build's and 
 
 Everything runs on the server, inside the `backend` image, never on the Mac (CLAUDE.md, development process). `code/scripts/deploy.sh` runs the default suite between the image build and `docker compose up`; a failing test stops the deploy. By hand in `/opt/po-partner`: `docker compose run --rm test` (default), `docker compose run --rm test pytest tests/automatic/live` (real Airtable base and five real Claude calls, about 2 minutes, about 30 US cents; `-s` prints usage and cost). Lint inside the image: `docker compose run --rm --no-deps test sh -c 'ruff check --no-cache backend tests && ruff format --check --no-cache backend tests'`.
 
-Current count: 328 automatic tests by default, about 7 s; 7 live tests on demand (M18). The portal's 26 unit tests (Vitest) run in its image build, with its type-check and lint (M15): a failure stops the deploy at the build.
+Current count: 354 automatic tests by default, about 8 s; 7 live tests on demand (M20). The portal's 32 unit tests (Vitest) run in its image build, with its type-check and lint (M15): a failure stops the deploy at the build.
 
 ## 2. Unit tests (`tests/automatic/unit/`)
 
@@ -32,11 +32,12 @@ Current count: 328 automatic tests by default, about 7 s; 7 live tests on demand
 | TST-044 | `test_starting_backlog.py` (M13) | the shipped file is valid, with about a dozen items, each with a title and a description, some in the current sprint and some not planned (M19, sprint offsets); every item has the PO's points on the default effort scale and the items planned into the current and the next sprint fit the default capacity (M18, M19; no `kind` field: always a feature, BRD-404); no two share a normalised title |
 | TST-045 | `test_backlog_edits.py` (M15) | a value set is locked and keeps the agent's, even when set twice; a value given back takes the agent's again; nothing to give back, a value off its scale, an input set and given back at once are refused; a label set is locked and given back; the PO plans an item into a sprint, a candidate becoming retenu, null taking it out, a sprint not sent left unchanged, an ended sprint refused; a delivery counts in the current sprint with its actual points, on the scale and only with « livré », cleared when the item is reopened (M19); a roadmap item's points are a locked effort without an agent value, on the scale; a roadmap item takes points, sprint and status (« livré » included), and refuses another input, a label and a value given back (M18); the original is never changed; a set names each item once |
 | TST-046 | `test_decisions.py` (M15) | nothing to decide, no card; every cause its card in priority order; a stale timer is a card without errors; new themes share one card naming the most discussed; items carried over are a card and an over-full sprint is none (M19); the list is cut at the maximum keeping the most urgent |
-| TST-047 | `portal/src/lib/*.test.ts`, Vitest (M15) | French numbers, scores, dollars (a cost under a cent never shown as nothing), percents, seconds, plurals; relative and absolute times; the reference sentence; the last visit absent on a first visit, read once per visit, absent when storage refuses; sparkline points; the staged set: values, give back, undo, counted; a suggestion's fit, « 3 / 9 pts » or « 13 / 9 pts » (2026-11-23); M18, M19 (`sprint.test.ts`): a sprint's bar segments, delivered first, and share marker, scaled to the points it takes when over the capacity; its rows in the API's order with the sprint each is carried over from; « S13 · 30 nov. – 13 déc. »; all / bugs / features counted and filtered; the staged sprint (null sent to take an item out) and the delivery with its actual points (`edits.test.ts`) |
+| TST-047 | `portal/src/lib/*.test.ts`, Vitest (M15) | French numbers, scores, dollars (a cost under a cent never shown as nothing), percents, seconds, plurals; relative and absolute times; the reference sentence; the last visit absent on a first visit, read once per visit, absent when storage refuses; sparkline points; the staged set: values, give back, undo, counted; a suggestion's fit, « 3 / 9 pts » or « 13 / 9 pts » (2026-11-23); M18, M19 (`sprint.test.ts`): a sprint's bar segments, delivered first, and share marker, scaled to the points it takes when over the capacity; its rows in the API's order with the sprint each is carried over from; « S13 · 30 nov. – 13 déc. »; all / bugs / features counted and filtered; the staged sprint (null sent to take an item out) and the delivery with its actual points (`edits.test.ts`); M20 (`story.test.ts`): the « Story » column's word; a version line, without the instruction however long; the readiness line naming every reason; the toast's outcome, a version or the broken rules; a quick instruction on its own line |
 | TST-048 | `test_writer_schema.py` (M16) | the SDK's transform accepts the writer's schema and closes every object; a sample story validates; the six INVEST checks are all required; points are whole numbers |
 | TST-049 | `test_evidence.py`, `test_story_rules.py`, `test_story_guardrails.py`, `test_story_markdown.py` (M17) | the evidence counted by segment, plan, urgency and sentiment, `unknown` for a missing value, the first quotes kept; a size is the smallest whose bound holds the points, sizes read in any order put smallest first, points beyond every size refused; whole points accepted, fractions refused; rules that do not fit together refused (two sizes on one bound, points without a size, an unknown split size, a minimum above the maximum); a story keeping every rule accepted, each rule alone refusing the whole story (points beyond every size refused, never a crash), every broken rule named in check order, a big story with its split and a small one with a split asked accepted, a failed INVEST check with its note accepted; the Markdown writes every section in French with numbered criteria and slices, and no heading for an empty section |
+| TST-081 | `test_story_readiness.py` (M20) | a story whose size needs no split, with its criteria in range and its six INVEST checks passed, is ready; a size to split is `needs_split`; points beyond every size are `size_unknown`; criteria outside a range narrowed after writing are `criteria_count`; each failed INVEST check is named `invest_<check>`; every failing check named, in check order |
 
-The unit tens 04x are full with TST-049; the next unit test takes the next tens the owner chooses.
+The unit tens 04x are full with TST-049 and the contract tens 05x with TST-059; the next ones are 08x unit and 09x contract (owner, 2026-11-23).
 
 Known limits of the scrub (LLD-018), which no test checks because code cannot meet them: the name of a third person written in a quote (a model would be needed, BRD-705), a name written without its accents, a company behind a two-part suffix such as `co.uk`. The analyst is asked to write no names (LLD-017), and the evaluation set (TST-031) checks quotes for identity.
 
@@ -74,6 +75,7 @@ Known limits of the scrub (LLD-018), which no test checks because code cannot me
 | TST-062 | `live/test_writer_live.py` (on demand, by path) | the Claude API, compose Postgres (read only) | the first item of the starting backlog, without estimate or evidence, gets a story; regenerated with that story and « Découpe en deux »: both `ok`, criteria within the range, points on the scale with a reason, two slices in the second story's split suggestion; prints shape, usage, latency and cost, never content (BRD-122, BRD-124, BRD-302) |
 | TST-059 | `test_write_story_service.py` (M17) | compose Postgres, the real SDK on recorded answers, rolled back | a story is stored as version 1 with its trigger and content, its call names the writer and the item, the item sent with its estimates and reasons and no previous version; an instruction sends the previous version and is kept with version 2, both versions kept; a story breaking a rule stores nothing but its call, with the rules it broke, and the PO's command counts no attempt; an automatic draft refused counts one attempt, an API error none; a discarded or unknown item is refused before any call; the draft step does nothing when the switch is off, waits while a feedback waits for analysis or an item for its estimate, then writes the first Must without a story in rank order, and the next one at the next run; an item out of attempts gets no draft; the seeded settings and story rules load |
 | TST-050 | `test_api.py`, the writer's routes (M17) | as TST-056 | a story is written, regenerated with an instruction and listed latest first, each version with its size, Markdown, cost and latency; `/features` and `/backlog` carry the latest story version; a story breaking a rule is an answer with its outcome and broken rules, not an error; an unknown item is 404, a discarded one 422 |
+| TST-091 | `test_api.py`, the story page (M20) | as TST-056 | a version written says whether it is ready and why not (`invest_small` for a failed check); `GET /features/{id}/stories` answers the versions, latest first, and the seeded quick instructions; an item without a story answers no versions and `story_version` null in `/backlog` |
 
 Not tested, stated: two writers of the backlog wait for each other instead of deadlocking. It holds by design, since each locks every feature in id order first (LLD-022), and a test would need two committed transactions on the product database.
 
@@ -173,6 +175,11 @@ TST-031, moved to the dataset part (owner's decision, 2026-11-19): analyst and a
 | TST-119 | M19, 2026-11-23 | the 6 open customer requests re-estimated four times as the rules changed (0.119909 to 0.133654 USD each): under the quarter rules the Gantt view went from Could to Should; the last run gave four suggestions (slow boards, the Gantt view naming what it competes with, notifications, PDF export) and no arbitrage, 0 corrections. Seen: the RICE values move between runs on the same evidence (slow boards 128 then 64) while labels and order hold | ok |
 | TST-119 | M19, 2026-11-23 | the deployed portal, by Claude Code in the owner's browser: « Prochain sprint » opens its tab; the arbitrage then the suggestion cards with their chips and wording; after the owner planned slow boards into S13 (31 / 40), the Gantt view shows « 13 / 9 pts » in red, the others « 3 / 9 pts » in green; « Élément de roadmap » opens its form under the sprint card and hides the rest until « Annuler »; the effort in « Pourquoi ? » is a list of the scale's values (Export PDF at 3, nothing changed); a click on a row outside its title opens the item's panel; through the API, planning the Gantt view in simulation settles its card, nothing written | ok |
 | TST-119 | M19, 2026-11-23 | owner: « Échanger » on a real arbitrage, « Planifier » then saved, the effort list in « Pourquoi ? »; BRD 1.5's items | pending |
+| TST-120 | M20 | deploy `354 passed`; portal image `30 passed` (type-check, ESLint, Vitest); four services up. Live writer test after the prompt change (TST-062): both `ok`, 6 criteria, 13 points, 5 then 2 slices, 16.7 s and 13.7 s, 0.065648 and 0.047186 USD | ok |
+| TST-120 | M20 | the deployed portal, by Claude Code in the built-in browser: the « Story » column on the sprint tab (« Oui » for the Android crash, « Non » for two roadmap items); « User story » at the top right of the panel, beside MoSCoW and Statut; « User stories » gone from the navigation; the Android crash's story page: « Pas encore · INVEST : estimable », its details opened by themselves, « v1 · auto », the three quick instructions read from the setting | ok |
+| TST-120 | M20 | owner: the Android crash regenerated with an instruction answering its blocking question (devices, versions, reproduced, offline apart): v2 « Prête », S, 4 criteria, INVEST 6 of 6. The page then ran 3 440 px wide in a 1 024 px window: the version lines carried the whole instruction and the instruction was a chip that never wraps. Fixed: version lines without the instruction, the instruction in a block that wraps; deploy `354 passed`, portal `31 passed`; page width = window width | ok |
+| TST-120 | M20 | « Régénérer avec une consigne » alone on the page (owner): deploy `354 passed`, portal `32 passed`; on the portal, without sending: only the form shows, three lines typed and a quick instruction added on its own line, the box grew, Échap back to the story, no version added | ok |
+| TST-120 | M20 | owner: a real send from the composer; « Rédiger la story » on an item without one, then « Oui » in the column; « Copier en Markdown » over plain http; « ← Backlog » back to the item | pending |
 | TST-113 | M13 | `deploy.sh`: `226 passed` on the first run; ruff clean. Live prioritizer on the real backlog, rolled back: 10 estimated, 0 refused, 0 corrections, 5,730 output tokens (573 per item), 0.147124 USD (0.0147 per item), 50.8 s; the backlog unchanged afterwards | ok |
 
 ## Traceability
@@ -198,9 +205,10 @@ The register of this document: every test and check, where it is described, and 
 | TST-044 | `unit/test_starting_backlog.py` | §2 | LLD-020 |
 | TST-045 | `unit/test_backlog_edits.py` | §2 | LLD-011, LLD-025 |
 | TST-046 | `unit/test_decisions.py` | §2 | LLD-024, LLD-029 |
-| TST-047 | `portal/src/lib/*.test.ts` | §2 | LLD-026, LLD-029, LLD-030 |
+| TST-047 | `portal/src/lib/*.test.ts` | §2 | LLD-026, LLD-029, LLD-030, LLD-031 |
 | TST-048 | `unit/test_writer_schema.py` | §2 | LLD-027 |
 | TST-049 | `unit/test_evidence.py`, `test_story_rules.py`, `test_story_guardrails.py`, `test_story_markdown.py` | §2 | LLD-028 |
+| TST-081 | `unit/test_story_readiness.py` | §2 | LLD-031 |
 | TST-011 | `contract/test_postgres.py` | §3 | LLD-005 |
 | TST-012 | `contract/test_scheduler_main.py` | §3 | LLD-006, LLD-011 |
 | TST-013 | `contract/test_schema.py` | §3 | LLD-005, LLD-012 |
@@ -227,6 +235,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-062 | `live/test_writer_live.py` | §3 | LLD-027 |
 | TST-059 | `contract/test_write_story_service.py` | §3 | LLD-011, LLD-012, LLD-013, LLD-028 |
 | TST-050 | `contract/test_api.py`, the writer's routes | §3 | LLD-011, LLD-023, LLD-028 |
+| TST-091 | `contract/test_api.py`, the story page | §3 | LLD-013, LLD-023, LLD-031 |
 | TST-031 | analyst eval (pending, dataset part) | §4 | BRD-004, LLD-017, LLD-018 |
 | TST-100 | hand checks of M0 | §6 | LLD-008, LLD-009, ARC-002 |
 | TST-101 | hand checks of M1 | §6 | LLD-001, LLD-002, LLD-004, LLD-006, LLD-007, LLD-009, LLD-010 |
@@ -248,6 +257,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-117 | hand checks of M17 | §6 | LLD-009, LLD-012, LLD-019, LLD-023, LLD-028 |
 | TST-118 | hand checks of M18 | §6 | LLD-009, LLD-020, LLD-021, LLD-022, LLD-025, LLD-026, LLD-029 |
 | TST-119 | hand checks of M19 and its 2026-11-23 amendments | §6 | LLD-009, LLD-012, LLD-020, LLD-021, LLD-022, LLD-024, LLD-025, LLD-026, LLD-029, LLD-030 |
+| TST-120 | hand checks of M20 | §6 | LLD-009, LLD-026, LLD-027, LLD-031 |
 
 ### Acceptance checks and objective measures
 
@@ -257,7 +267,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-202 | same | BRD-502 | pending |
 | TST-203 | same | BRD-503 | pending |
 | TST-204 | same | BRD-504 | in part (M15): the effort change, its instant re-rank and the save are on screen; the run that keeps it after a later prioritisation is checked by TST-054 |
-| TST-205 | same | BRD-505 | in part (M17): written, regenerated with « Découpe en deux », both versions kept and the Markdown, through the API on the server (TST-117); the User stories screen to come |
+| TST-205 | same | BRD-505 | in part (M17, M20): written, regenerated with « Découpe en deux », both versions kept and the Markdown, through the API on the server (TST-117); on screen from the backlog's story page, regenerated with an instruction, both versions kept (TST-120); « Copier en Markdown » by the owner pending |
 | TST-206 | same | BRD-506 | pending |
 | TST-207 | same (proposed scenario) | BRD-507 | pending |
 | TST-208 | same (proposed scenario) | BRD-508 | pending |

@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.3, 2026-11-23. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 1.4, 2026-11-23. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -32,7 +32,7 @@ Version 1.3, 2026-11-23. Scope: modules, functions, schemas, configuration, erro
 | `scheduler` | `backend/scheduler/__main__.py`, `loop.py` | M1 plumbing check; M8 loop |
 | `services` | `backend/services/ingest.py`, `analyse.py`, `backlog.py`, `prioritise.py`, `ranking.py`, `override.py`, `write_story.py` | M4 ingest; M7 analyse; M9 starting backlog; M11 prioritise, ranking, override; M17 write story |
 | `agents` | `backend/agents/runtime.py`, `analyst/`, `prioritizer/`, `writer/` | M5 runtime; M6 analyst, M10 prioritizer, M16 writer (`prompt.md`, `schema.py`, `agent.py` each) |
-| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py`, `scoring.py`, `estimate_guardrails.py`, `backlog_edits.py`, `decisions.py`, `evidence.py`, `story_rules.py`, `story_guardrails.py`, `story_markdown.py`, `sprints.py` (M19) | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds; M15 origins, decision kinds; M17 story triggers); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends; M10, M11 scoring and the estimate guardrails; M15 the PO's edits and « À décider »; M17 the evidence summary, the story rules and size, the story guardrails and Markdown |
+| `domain` | `backend/domain/enumerations.py`, `pseudonym.py`, `cost.py`, `text.py`, `scrub.py`, `guardrails.py`, `merge.py`, `trends.py`, `scoring.py`, `estimate_guardrails.py`, `backlog_edits.py`, `decisions.py`, `evidence.py`, `story_rules.py`, `story_readiness.py` (M20), `story_guardrails.py`, `story_markdown.py`, `sprints.py` (M19) | M2: enumerations shared across layers (channels, statuses, outcomes; M5 effort levels; M7 feature kinds; M15 origins, decision kinds; M17 story triggers); M4 customer key; M5 cost of a call; M7 text comparison, scrub, guardrails, merge, trends; M10, M11 scoring and the estimate guardrails; M15 the PO's edits and « À décider »; M17 the evidence summary, the story rules and size, the story guardrails and Markdown |
 | `repository` | `backend/repository/database.py`, `tables.py`, `settings.py`, `ingest_queries.py`, `analyse_queries.py`, `scheduler_queries.py`, `feature_queries.py`, `locks.py`, `read_models.py`, `overview_read_model.py`, `backlog_read_model.py`, `story_queries.py`, `story_read_model.py` | M1 engine; M2 tables, lifecycle, settings store; M4 ingest queries; M7 analyse queries; M8 scheduler queries; M11 feature queries and the advisory locks; M12 read models; M15 the dashboard's and the backlog's read models; M17 the story queries and read model; queries per module |
 | defaults | `backend/defaults/` | M2: `settings.json`; M6: `rulebooks/product-context.md`, `analysis-rules.md`; M9: `starting_backlog.json`; M10: `rulebooks/judgement-rules.md`; M16: `rulebooks/story-standards.md`; seeded into `settings` at start, the backlog loaded by the scheduler |
 | `sources` | `backend/sources/source_item.py`, `airtable.py`, `connectors.py` | M3: `SourceItem`, `FetchResult`, `SourceError`; the Airtable connector; M12: `connectors_from(config)`, shared by both processes |
@@ -184,6 +184,7 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `stories.auto_per_run` | 1: the most automatic drafts per scheduler run | draft step (M17) |
 | `stories.max_attempts` | 3: refused automatic drafts before an item gets no more | draft step (M17) |
 | `stories.quotes_per_item` | 3: the quotes the writer is shown | write story (M17) |
+| `stories.quick_instructions` | `["Découpe en deux", "Mobile seulement", "Sans dépendances"]`: the instructions the story page offers in one click for a new version (BRD-124) | story read model (M20, §31) |
 | `rulebook.story-standards` | format, criteria rules, INVEST, what drives points, five reference stories with their points (invented, none from the starting backlog or the dataset), split rules, definition of ready, bug stories; no number a setting holds; French | writer (M16) |
 
 Each module adds the keys it consumes, with their defaults, in the module that introduces them.
@@ -540,7 +541,7 @@ FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_c
 | `POST /features/{id}/status` `{status}` | the item as `FeatureDetail`; `404` |
 | `POST /backlog/edits?since` `[FeatureEdit]` | the set saved together (§22), then the `BacklogView`; `422`, `404` |
 | `POST /features` `BacklogItem` | a roadmap feature added with the PO's optional points and sprint (§20, M18, M19), as `FeatureDetail`, `201`; `409` when a feature has its title, `422` for a blank title, points off the effort scale, a sprint that has ended, or an unknown field |
-| `GET /features/{id}/stories` | `StoryView` list, latest version first (M17, §28); `404` |
+| `GET /features/{id}/stories` | `FeatureStoriesView` (M20, §31): `versions`, the `StoryView` list, latest first, each with its `readiness`, and `quick_instructions`; `404` (a bare `StoryView` list in M17, §28) |
 | `POST /features/{id}/stories` `{instruction?}` | `StoryAnswer` (M17, §28): the outcome, the rules broken, the version stored with its size and Markdown, cost and latency; a refused story is an answer, not an error; `404` unknown, `422` closed |
 | `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult}, analyse: AnalyseResult}`; `409` when an analysis runs |
 | `POST /commands/prioritise-now` | one prioritise batch: `PrioritiseResult`; `409` when a prioritisation runs |
@@ -563,7 +564,7 @@ List routes take `limit` (default 100, at most 500). Commands are synchronous: a
 ## 26. Portal (`code/portal/`, M15)
 
 - npm project, no copyright line in the JSON files: runtime `react` and `react-dom` 19, `react-router` 7, `@tanstack/react-query` 5; build and checks `vite` 6, `typescript` 5.7, `eslint` 9 with `typescript-eslint` and `eslint-plugin-react-hooks`, `vitest` 2. The lockfile is written with npm on the Mac (a tooling exception, like `uv lock`); `npm run lint` (type-check and ESLint) runs on the Mac like ruff, `npm run check` (with Vitest) only in the image.
-- `src/main.tsx`: the query cache (one retry, refetch on focus), `VisitProvider`, `ToastProvider`, the routes `/`, `/backlog`, `/backlog/:featureId` (the « Pourquoi ? » panel open on that item), anything else back to `/`.
+- `src/main.tsx`: the query cache (one retry, refetch on focus), `VisitProvider`, `ToastProvider`, the routes `/`, `/backlog`, `/backlog/:featureId` (the « Pourquoi ? » panel open on that item), `/backlog/:featureId/story` (the item's story page, M20, §31), anything else back to `/`.
 - `src/api/`: `types.ts` mirrors the read models (decimals as strings); `client.ts` maps each route, `/api/...`, an `ApiError(status, message)` with the API's `detail`; `queries.ts` the hooks, each polled every `refresh_seconds` from the overview (10 s until it answers); `commands.ts` « Analyser maintenant » and « Prioriser maintenant », timed, with a toast of the result, duration and cost, `409` worded as « déjà en cours ».
 - `src/visit.tsx` and `src/lib/lastVisit.ts`: `localStorage` `po-partner.last-seen` refreshed every 30 s and on `pagehide`; the visit's reference read once into `sessionStorage` `po-partner.visit-since`, so a reload keeps it; refused storage means no last visit.
 - `src/lib/`: `format.ts` (French numbers, dollars, percents, seconds, relative and absolute times, the reference sentence, plurals), `labels.ts` (French words and chip styles of the enumerations), `icons.ts` (the mockup's SVG paths), `sparkline.ts`, `edits.ts` (the staged set: set a value, give back, undo one part, plan into a sprint, count), `sprint.ts` (M18, M19: a sprint's bar widths and the share marker, its rows in the API's order with the sprint each is carried over from, « S13 · 30 nov. – 13 déc. », the all / bugs / features filter and its counts, a suggestion's fit `fitLine`, §30). No score, rank, sprint line or capacity is computed in the portal.
@@ -575,7 +576,7 @@ List routes take `limit` (default 100, at most 500). Commands are synchronous: a
 
 ## 27. Writer agent (`backend/agents/writer/`, M16)
 
-Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `agent.py`. The writer writes one story and nothing else; which item gets one, the checks and the storage belong to the write_story service (M17).
+Files, not a framework (HLD-102): `prompt.md` (English, HLD-111), `schema.py`, `agent.py`. Since M20 the prompt and the schema name the PO by role, « the PO », never by a persona name. The writer writes one story and nothing else; which item gets one, the checks and the storage belong to the write_story service (M17).
 
 ### Input (`agent.py`)
 
@@ -647,8 +648,8 @@ The checks hold the form, not the quality (BRD-003, TST-303).
 ### Queries and read model (`story_queries.py`, `story_read_model.py`)
 
 - `stories_of` (latest first), `latest_story`, `next_story_version`, `latest_story_versions` (the latest version of each item, for `story_version` in `/features`, `/features/{id}` and `/backlog`), `musts_without_story`.
-- `StoryView`: `id`, `feature_id`, `version`, `trigger`, `instruction`, `created_at`, `story`, `size` (derived from the points with the current settings; `null` when they no longer hold them), `markdown` (`?` for that size), and the `cost_usd` and `latency_ms` of its call. `StoryAnswer`: `outcome`, `broken_rules`, `story` (the version stored, else `null`), `cost_usd`, `latency_ms`.
-- Routes (§23): `POST /features/{id}/stories` and `GET /features/{id}/stories`. The command is synchronous, 10 to 20 seconds at effort `low` (BRD-302, §27).
+- `StoryView`: `id`, `feature_id`, `version`, `trigger`, `instruction`, `created_at`, `story`, `size` (derived from the points with the current settings; `null` when they no longer hold them), `markdown` (`?` for that size), and the `cost_usd` and `latency_ms` of its call; since M20 its `readiness` (§31). `StoryAnswer`: `outcome`, `broken_rules`, `story` (the version stored, else `null`), `cost_usd`, `latency_ms`.
+- Routes (§23): `POST /features/{id}/stories` and `GET /features/{id}/stories` (`FeatureStoriesView` since M20, §31). The command is synchronous, 10 to 20 seconds at effort `low` (BRD-302, §27).
 
 ## 29. The sprints (`backend/domain/sprints.py`, read models, M19)
 
@@ -674,6 +675,18 @@ The prioritizer's `trade_offs` are the next sprint's cards (BRD-211, HLD-128): a
 - `scripts/airtable_scenario.py`: four test submissions for the cards (three new customers asking for the Gantt view, one Enterprise customer on slow boards), printed, sent only with `--push`; it reuses `load_env` and `call` from `airtable_bootstrap.py`.
 - Limit: cards are written only when a batch is estimated; their own step is HLD §12.
 
+## 31. Stories from the backlog (`backend/domain/story_readiness.py`, story read model, portal, M20)
+
+The PO reaches each item's story from the backlog, with no list of stories (HLD-130); « Prête pour le sprint ? » is computed by code (HLD-129).
+
+- `story_readiness(story, size, rules) -> Readiness(ready, reasons)`, pure, against `StoryRules` (§28) as they stand: `size_unknown` when the points fit no size (`size` null), else `needs_split` when the size is in `stories.split_sizes`; `criteria_count` when the criteria are outside `stories.criteria_range` (refused at writing, HLD-123, so it fires only after the PO narrows the range); `invest_<check>` for each failed INVEST check, in INVEST order. `ready` when there is no reason.
+- Read model (`story_read_model.py`): `StoryView.readiness` for every version, the one a command just stored included; `feature_stories` returns `FeatureStoriesView(versions, quick_instructions)`, the second read from `stories.quick_instructions` (§13); `GET /features/{id}/stories` answers it (§23).
+- Writer (§27): the prompt and the schema say « the PO ».
+- Portal, backlog: `BacklogTable` gains an eighth column « Story », « Oui » (a green chip, its version on hover) or « Non », from `story_version`, on every tab (the grid gains 56 px). `WhyPanel`, for a customer request and for a roadmap item: « User story » at the top right, beside the MoSCoW and status choices, a link to `/backlog/:featureId/story`, disabled while edits are staged since leaving the backlog drops them.
+- Portal, `src/screens/story/`: `StoryScreen` (« ← Backlog » to the item with its panel open; the item in one line: roadmap or bug, sprint, MoSCoW, status; no story: « Rédiger la story », nothing for a closed item; it holds whether the composer is open). `StoryPanel` (the verdict, its three checks as chips read from the reasons, the slices when `needs_split`, one main action; the « Version » `select`, latest first, each line from `versionLabel` without the instruction, « v2 · consigne du PO · 23 nov. à 19:04 · dernière », an older version read-only; the instruction in full in a block that wraps; the story, the criteria, the details open when an INVEST check fails; a bottom card opens the composer, empty or with a quick instruction). `RegenerateForm`, the composer alone on the page (a `textarea` that grows up to half the window, then scrolls; a quick instruction added on its own line, `addInstruction`; Entrée sends, Maj+Entrée new line, Échap or « Annuler » back; while writing, the instruction as a sent bubble; back to the story when the answer is `ok`, else the form keeps its text).
+- Portal, shared: `lib/story.ts` (the column's word, a reason in French, the readiness line, a version's line, `addInstruction`, the toast's outcome), `labels.ts` (INVEST, the reasons, the broken story rules), `clipboard.ts` (`copyText`: the clipboard API on a secure page, else the older copy command, since the tailnet page is plain http, ARC-111; false opens the Markdown preview for the PO to select), `commands.ts` `useWriteStory` (timed, a toast of the outcome, duration and cost, every read refreshed so the column follows), `queries.ts` `useFeatureStories`, `icons.ts` `left` and `copy`. `Shell`: « User stories » leaves the navigation.
+- Measured: the live writer test after the prompt change (TST-062), both calls `ok`, 0.113 USD.
+
 ## Traceability
 
 The register of this document: every section, the HLD and ARC items it builds, and the module that built it. The TEST_BOOK names the tests that verify each item (TEST_BOOK Traceability).
@@ -681,7 +694,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | ID | Item | Built in | Traces to |
 | --- | --- | --- | --- |
 | LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
-| LLD-002 | Backend module layout | M1, M5 to M12, M15, M17 | HLD-013 |
+| LLD-002 | Backend module layout | M1, M5 to M12, M15, M17, M20 | HLD-013 |
 | LLD-003 | Configuration | M1, M3, M4, M5, M8, M12 | ARC-010, ARC-016 |
 | LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
 | LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
@@ -692,7 +705,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
 | LLD-011 | Error handling conventions | M1, M4, M5, M7, M8, M11, M12, M15, M17 | HLD-030, HLD-031, HLD-032, HLD-078, HLD-090 |
 | LLD-012 | Schema | M2, M7, M8, M15, M17 | HLD-051 to HLD-061, HLD-077, HLD-108 |
-| LLD-013 | Settings store | M2, M5, M6, M7, M10, M11, M15, M16, M17 | ARC-011, HLD-060, HLD-075, HLD-080, HLD-082, HLD-084, HLD-110 |
+| LLD-013 | Settings store | M2, M5, M6, M7, M10, M11, M15, M16, M17, M20 | ARC-011, HLD-060, HLD-075, HLD-080, HLD-082, HLD-084, HLD-110 |
 | LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3, M7 | ARC-005, HLD-010, HLD-030, HLD-106 |
 | LLD-015 | Ingest: customer key, service, queries | M4, M7, M12 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
 | LLD-016 | Agent runtime | M5 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
@@ -702,17 +715,18 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-020 | Starting backlog and the PO's roadmap items | M9, M15, M18 | HLD-054, HLD-077, HLD-125 |
 | LLD-021 | Prioritizer agent: input, schema, defaults | M10, M15, M17, M18, M19, 2026-11-23 | HLD-003, HLD-021, HLD-077, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114, HLD-125 |
 | LLD-022 | Scoring, estimate guardrails, ranking, prioritise, the PO's edits, locks | M11, M15, M18, 2026-11-23 | HLD-001, HLD-002, HLD-014, HLD-024, HLD-032, HLD-035, HLD-077, HLD-078, HLD-104, HLD-126 |
-| LLD-023 | API: routes, read models, commands | M12, M15, M17 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
+| LLD-023 | API: routes, read models, commands | M12, M15, M17, M20 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
 | LLD-024 | Overview: reference time, figures, highlights, scheduler state, « À décider » | M15 | HLD-070, HLD-075, HLD-079 |
 | LLD-025 | Backlog: edits, the backlog read model and its simulation | M15, M18, 2026-11-23 | HLD-037, HLD-071, HLD-077, HLD-078, HLD-125 |
-| LLD-026 | Portal: project, client, screens, image, nginx | M15, M18, M19, 2026-11-23 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
-| LLD-027 | Writer agent: input, schema, defaults | M16, M17 | HLD-003, HLD-022, HLD-083, HLD-102, HLD-103, HLD-111, HLD-114, HLD-121, HLD-122, HLD-124 |
-| LLD-028 | Story service: rules and size, evidence, guardrails, Markdown, service, draft step, queries, read model, routes | M17 | HLD-004, HLD-014, HLD-022, HLD-024, HLD-033, HLD-036, HLD-055, HLD-090, HLD-113, HLD-116, HLD-121, HLD-122, HLD-123 |
+| LLD-026 | Portal: project, client, screens, image, nginx | M15, M18, M19, 2026-11-23, M20 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
+| LLD-027 | Writer agent: input, schema, defaults | M16, M17, M20 | HLD-003, HLD-022, HLD-083, HLD-102, HLD-103, HLD-111, HLD-114, HLD-121, HLD-122, HLD-124 |
+| LLD-028 | Story service: rules and size, evidence, guardrails, Markdown, service, draft step, queries, read model, routes | M17, M20 | HLD-004, HLD-014, HLD-022, HLD-024, HLD-033, HLD-036, HLD-055, HLD-090, HLD-113, HLD-116, HLD-121, HLD-122, HLD-123 |
 | LLD-029 | The sprints: calendar, lines with carry-over, capacity per sprint, delivered points, velocity, the planning view | M18, M19 | HLD-071, HLD-077, HLD-125, HLD-127 |
 | LLD-030 | The next sprint's cards: prompt, safety net, status, read model, portal, test scenario | 2026-11-23 | HLD-077, HLD-128 |
+| LLD-031 | Stories from the backlog: readiness, the stories read model, the « Story » column, « User story », the story page and its composer | M20 | HLD-071, HLD-072, HLD-129, HLD-130 |
 
 ### Gaps
 
-- Not built yet, by the part planned for it. HLD-003 is met for the analyst, the prioritizer and the writer (LLD-017, LLD-021, LLD-027) and waits for the assistant. Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). HLD-085 (switches) is built for the automatic drafts as a setting (§13); its admin screen comes with HLD-073. Portal, next step: HLD-072 to HLD-076 (User stories, Admin, drawer, Suivi IA panel, Feedbacks; HLD-075 built in part: the refresh and today's cost), HLD-034 (the feedback's link: shown in the dashboard's theme panel, the list comes with Feedbacks), HLD-085, HLD-086, ARC-006, ARC-007, ARC-008, ARC-104.
+- Not built yet, by the part planned for it. HLD-003 is met for the analyst, the prioritizer and the writer (LLD-017, LLD-021, LLD-027) and waits for the assistant. Assistant and chat: HLD-023, HLD-038, HLD-039, HLD-115; the API's chat and admin routes (HLD-062 in part). HLD-085 (switches) is built for the automatic drafts as a setting (§13); its admin screen comes with HLD-073. Portal, next step: HLD-073 to HLD-076 (Admin, drawer, Suivi IA panel, Feedbacks; HLD-072 built in M20, LLD-031; HLD-075 built in part: the refresh and today's cost), HLD-034 (the feedback's link: shown in the dashboard's theme panel, the list comes with Feedbacks), HLD-085, HLD-086, ARC-006, ARC-007, ARC-008, ARC-104.
 - Set up by hand on the host, no module: ARC-002, ARC-102 (TEST_BOOK, hand checks of M0).
 - Policies with no module of their own, checked at review: HLD-005, HLD-006, HLD-111, HLD-112, HLD-117, HLD-118, ARC-106, ARC-108.
