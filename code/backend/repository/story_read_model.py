@@ -1,9 +1,10 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The read model of the User stories screen: every version of a feature's story (M17).
+"""The read model of the story page: every version of a feature's story (M17, M20).
 
-Each version comes with its T-shirt size, derived from its points by the PO's
-rules (HLD-122), its Markdown (BRD-125) and the cost and latency of the call that
-wrote it (BRD-150). The portal shows them; it computes nothing (BRD-307).
+Each version comes with its T-shirt size, derived from its points by the PO's rules
+(HLD-122), whether it is ready for a sprint (M20), its Markdown (BRD-125) and the cost
+and latency of the call that wrote it (BRD-150); the page also gets the PO's quick
+instructions for a new version. The portal shows them; it computes nothing (BRD-307).
 """
 
 from datetime import datetime
@@ -15,9 +16,13 @@ from sqlmodel import Session
 
 from backend.agents.writer.schema import StoryDraft
 from backend.domain.story_markdown import story_markdown
+from backend.domain.story_readiness import Readiness, story_readiness
 from backend.domain.story_rules import StoryRules
+from backend.repository.settings import read_setting
 from backend.repository.story_queries import read_story_rules, stories_of
 from backend.repository.tables import AiCall, Feature, Story
+
+QUICK_INSTRUCTIONS_SETTING = "stories.quick_instructions"
 
 
 class StoryView(BaseModel):
@@ -31,9 +36,17 @@ class StoryView(BaseModel):
     created_at: datetime
     story: StoryDraft
     size: str | None  # None when the PO's sizes no longer hold its points
+    readiness: Readiness
     markdown: str
     cost_usd: Decimal
     latency_ms: int
+
+
+class FeatureStoriesView(BaseModel):
+    """The story page's read: the versions, latest first, and the PO's quick instructions."""
+
+    versions: list[StoryView]
+    quick_instructions: list[str]
 
 
 class StoryAnswer(BaseModel):
@@ -46,12 +59,15 @@ class StoryAnswer(BaseModel):
     latency_ms: int
 
 
-def feature_stories(session: Session, feature_id: UUID) -> list[StoryView] | None:
+def feature_stories(session: Session, feature_id: UUID) -> FeatureStoriesView | None:
     """Every version of the feature's story, latest first; None when the feature does not exist."""
     if session.get(Feature, feature_id) is None:
         return None
     rules = read_story_rules(session)
-    return [_story_view(session, story, rules) for story in stories_of(session, feature_id)]
+    return FeatureStoriesView(
+        versions=[_story_view(session, story, rules) for story in stories_of(session, feature_id)],
+        quick_instructions=read_setting(session, QUICK_INSTRUCTIONS_SETTING),
+    )
 
 
 def story_view(session: Session, story_id: UUID) -> StoryView:
@@ -63,7 +79,7 @@ def story_view(session: Session, story_id: UUID) -> StoryView:
 
 
 def _story_view(session: Session, story: Story, rules: StoryRules) -> StoryView:
-    """A stored version with its size, its Markdown and its call's cost and latency."""
+    """A stored version with its size, readiness, Markdown, and its call's cost and latency."""
     draft = StoryDraft.model_validate(story.content)
     call = session.get(AiCall, story.ai_call_id)
     try:
@@ -79,6 +95,7 @@ def _story_view(session: Session, story: Story, rules: StoryRules) -> StoryView:
         created_at=story.created_at,
         story=draft,
         size=size,
+        readiness=story_readiness(draft, size, rules),
         markdown=story_markdown(draft, size or "?"),
         cost_usd=call.cost_usd if call else Decimal(0),
         latency_ms=call.latency_ms if call else 0,

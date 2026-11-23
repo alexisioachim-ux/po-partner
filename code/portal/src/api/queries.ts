@@ -16,6 +16,7 @@ export const keys = {
   themeFeedbacks: (themeId: string) => ["feedbacks", "theme", themeId] as const,
   backlog: (since: string | null) => ["backlog", since] as const,
   feature: (id: string) => ["feature", id] as const,
+  stories: (id: string) => ["stories", id] as const,
 };
 
 function refreshMs(overview: Overview | undefined): number {
@@ -71,6 +72,12 @@ export function useFeature(id: string | null) {
     enabled: id !== null,
     refetchInterval: interval,
   });
+}
+
+/** The story page: every version of the item's story and the PO's quick instructions (M20). */
+export function useFeatureStories(id: string) {
+  const interval = useRefreshMs();
+  return useQuery({ queryKey: keys.stories(id), queryFn: () => api.featureStories(id), refetchInterval: interval });
 }
 
 /** After a command, everything it may have changed is read again at once. */

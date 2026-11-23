@@ -1,10 +1,12 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The two batch commands the screens offer: they run synchronously (HLD §7.3), so the button says what
-// runs, then a toast gives the result, its duration and its cost (plan, cross-cutting behaviour).
+// The commands the screens offer: they run synchronously (HLD §7.3), so the button says what runs, then a
+// toast gives the result, its duration and its cost (plan, cross-cutting behaviour): the two batch
+// commands, and writing an item's story (M20).
 import { useMutation } from "@tanstack/react-query";
 
 import { useToast } from "../components/Toast";
 import { formatSeconds, formatUsd, plural } from "../lib/format";
+import { storyOutcome } from "../lib/story";
 import { ApiError, api } from "./client";
 import { useRefreshAll } from "./queries";
 
@@ -54,5 +56,19 @@ export function usePrioritiseNow() {
       void refresh();
     },
     onError: (error) => toast(refusal(error, "Une priorisation est déjà en cours : réessayez dans un instant.")),
+  });
+}
+
+/** « Rédiger la story » and « Régénérer »: one writer call of 10 to 20 s, a new version or the reason why not. */
+export function useWriteStory(featureId: string) {
+  const toast = useToast();
+  const refresh = useRefreshAll();
+  return useMutation({
+    mutationFn: (instruction: string | null) => timed(() => api.writeStory(featureId, instruction)),
+    onSuccess: ([answer, elapsed]) => {
+      toast(`${storyOutcome(answer)} · ${formatSeconds(elapsed)} · ${formatUsd(answer.cost_usd)}`);
+      void refresh();
+    },
+    onError: (error) => toast(refusal(error, "Une rédaction est déjà en cours : réessayez dans un instant.")),
   });
 }

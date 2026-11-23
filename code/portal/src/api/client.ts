@@ -6,10 +6,12 @@ import type {
   Backlog,
   FeatureDetail,
   FeatureEdit,
+  FeatureStories,
   Feedback,
   Overview,
   PrioritiseNowResult,
   RoadmapItemInput,
+  StoryAnswer,
   Theme,
 } from "./types";
 
@@ -67,4 +69,7 @@ export const api = {
   addRoadmapItem: (item: RoadmapItemInput) => request<FeatureDetail>("/features", post(item)),
   analyseNow: () => request<AnalyseNowResult>("/commands/analyse-now", post()),
   prioritiseNow: () => request<PrioritiseNowResult>("/commands/prioritise-now", post()),
+  featureStories: (id: string) => request<FeatureStories>(`/features/${id}/stories`),
+  writeStory: (id: string, instruction: string | null) =>
+    request<StoryAnswer>(`/features/${id}/stories`, post(instruction ? { instruction } : undefined)),
 };

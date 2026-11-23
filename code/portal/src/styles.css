@@ -194,7 +194,7 @@ a.fig:hover, button.fig:hover { border-color: var(--line-hover); color: var(--in
 .seg button.on { background: var(--ink); color: #fff; }
 .seg button.pend { background: var(--po-soft); color: var(--po); font-weight: 600; }
 .tablecard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.tr { display: grid; grid-template-columns: 52px minmax(0, 3fr) minmax(90px, 1fr) 64px 64px 76px 76px; align-items: center; gap: 0 10px; padding: 10px 16px; border-bottom: 1px solid var(--line-2); }
+.tr { display: grid; grid-template-columns: 52px minmax(0, 3fr) minmax(90px, 1fr) 64px 64px 76px 76px 56px; align-items: center; gap: 0 10px; padding: 10px 16px; border-bottom: 1px solid var(--line-2); }
 .tr:last-child { border-bottom: 0; }
 .tr.th { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
 .tr.item { cursor: pointer; }
@@ -231,3 +231,32 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var
 .field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid var(--accent-line); border-color: var(--accent); }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
 .form .wide { grid-column: 1 / -1; }
+
+/* The story page (M20): opened from an item's panel, the verdict first, then the story */
+.story-page { max-width: 980px; gap: 16px; }
+.back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); text-decoration: none; min-height: 32px; align-self: flex-start; }
+.back:hover { color: var(--ink); }
+.story-ready { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; background: var(--surface); }
+.story-ready.ok { border-color: #b7dec8; background: #f4fbf7; }
+.story-ready.no { border-color: var(--po-line); background: var(--po-bg); }
+.verdict { font-size: 15px; font-weight: 700; padding: 4px 12px; border-radius: 999px; display: inline-flex; gap: 6px; align-items: center; color: #fff; }
+.verdict.ok { background: var(--good); }
+.verdict.no { background: var(--po); }
+.slices { background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.story-select, .story-input { min-height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 10px; font-size: 13px; background: #fff; max-width: 100%; }
+.story-input { flex: 1 1 280px; min-width: 0; }
+.story-select:focus, .story-input:focus { outline: 2px solid var(--accent-line); border-color: var(--accent); }
+.story-title { font-size: 20px; }
+.narr { font-size: 16px; line-height: 1.6; margin: 0; }
+.narr .k, .gwt .k { font-weight: 600; color: var(--muted); }
+.criterion { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.criterion:first-of-type { margin-top: 8px; }
+.criterion-number { width: 24px; height: 24px; border-radius: 6px; background: var(--hover); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+.gwt { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 10px; font-size: 13px; }
+details.card summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.story-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 14px; }
+.story-details p { margin: 6px 0 0; }
+.story-size { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+.lst { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.md { background: var(--ink); color: #e9e7e2; border-radius: 10px; padding: 14px 16px; font-size: 12px; white-space: pre-wrap; font-family: var(--mono); margin: 0; line-height: 1.55; }
+.story-empty { border: 1px dashed var(--line-hover); border-radius: var(--radius); padding: 28px 24px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }

@@ -41,6 +41,7 @@ export interface FeatureView {
   theme_trend: string | null;
   prioritised_at: Iso | null;
   prioritization_attempts: number;
+  story_version: number | null; // the latest version of its story; null: none yet (M17)
 }
 
 export interface BacklogItem extends FeatureView {
@@ -251,4 +252,52 @@ export interface PrioritiseNowResult {
   refused: number;
   cost_usd: Usd;
   outcome: string | null;
+}
+
+export type InvestCheck = "independent" | "negotiable" | "valuable" | "estimable" | "small" | "testable";
+
+/** What the writer wrote for one version (backend/agents/writer/schema.py). */
+export interface StoryDraft {
+  title: string;
+  as_a: string;
+  i_want: string;
+  so_that: string;
+  acceptance_criteria: { given: string; when: string; then: string }[];
+  points: number;
+  points_rationale: string;
+  assumptions: string[];
+  open_questions: string[];
+  invest: Record<InvestCheck, { passed: boolean; note: string }>;
+  split_suggestion: { title: string; summary: string }[];
+}
+
+/** One stored version of an item's story (M17), with its verdict « Prête pour le sprint ? » (M20). */
+export interface StoryVersion {
+  id: string;
+  feature_id: string;
+  version: number;
+  trigger: "automatic" | "command";
+  instruction: string | null;
+  created_at: Iso;
+  story: StoryDraft;
+  size: string | null; // null when the PO's sizes no longer hold its points
+  readiness: { ready: boolean; reasons: string[] };
+  markdown: string;
+  cost_usd: Usd;
+  latency_ms: number;
+}
+
+/** `GET /features/{id}/stories`: the versions, latest first, and the PO's quick instructions. */
+export interface FeatureStories {
+  versions: StoryVersion[];
+  quick_instructions: string[];
+}
+
+/** `POST /features/{id}/stories`: what happened, and the version stored when one was. */
+export interface StoryAnswer {
+  outcome: string; // ok, rules_broken, or the call's refusal, invalid_output, error
+  broken_rules: string[];
+  story: StoryVersion | null;
+  cost_usd: Usd;
+  latency_ms: number;
 }

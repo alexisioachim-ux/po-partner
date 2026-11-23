@@ -6,7 +6,9 @@
 // Every item has its sprint (BRD-169: the current one, the next, a later one, or none) and its status; « Livré »
 // asks the points the item actually took, prefilled with its effort (BRD-118). A roadmap item gets its own
 // panel: outside the AI (HLD-125), it has a status, a sprint and the PO's points, nothing to explain.
+// Both panels open the item's story page from « User story », beside MoSCoW and the status (M20).
 import { useState, type KeyboardEvent } from "react";
+import { Link } from "react-router";
 
 import type { Backlog, BacklogItem, FeatureDetail, FeatureEdit, Moscow, RiceName, Status, Theme } from "../../api/types";
 import { AiMark, Icon } from "../../components/Icon";
@@ -37,6 +39,7 @@ export function WhyPanel({
   view,
   themes,
   actions,
+  stagedChanges,
   onClose,
 }: {
   item: BacklogItem | null;
@@ -47,6 +50,7 @@ export function WhyPanel({
   view: Backlog;
   themes: Theme[];
   actions: PanelActions;
+  stagedChanges: number; // unsaved edits: leaving the backlog would drop them
   onClose: () => void;
 }) {
   if (!item) {
@@ -60,7 +64,17 @@ export function WhyPanel({
     );
   }
   if (item.origin === "roadmap") {
-    return <RoadmapPanel item={item} detail={detail} edit={edit} view={view} actions={actions} onClose={onClose} />;
+    return (
+      <RoadmapPanel
+        item={item}
+        detail={detail}
+        edit={edit}
+        view={view}
+        actions={actions}
+        stagedChanges={stagedChanges}
+        onClose={onClose}
+      />
+    );
   }
   const ranked = view.items.filter((row) => row.rank !== null);
   const above = item.rank ? ranked.find((row) => row.rank === item.rank! - 1) : undefined;
@@ -82,16 +96,19 @@ export function WhyPanel({
         <CloseButton onClose={onClose} />
       </div>
 
-      <div className="row">
-        <Segmented
-          label="MoSCoW"
-          options={MOSCOW_ORDER.map((value) => ({ value, label: MOSCOW[value].label }))}
-          current={item.moscow}
-          staged={edit?.moscow !== undefined || Boolean(edit?.unlock?.includes("moscow"))}
-          onPick={(value) => actions.setMoscow(item.id, value)}
-        />
+      <div className="spread" style={{ alignItems: "flex-start" }}>
+        <div className="stack" style={{ gap: 8 }}>
+          <Segmented
+            label="MoSCoW"
+            options={MOSCOW_ORDER.map((value) => ({ value, label: MOSCOW[value].label }))}
+            current={item.moscow}
+            staged={edit?.moscow !== undefined || Boolean(edit?.unlock?.includes("moscow"))}
+            onPick={(value) => actions.setMoscow(item.id, value)}
+          />
+          <StatusControl item={item} edit={edit} scales={view.scales} actions={actions} />
+        </div>
+        <StoryButton item={item} stagedChanges={stagedChanges} />
       </div>
-      <StatusControl item={item} edit={edit} scales={view.scales} actions={actions} />
       <SprintSelect item={item} edit={edit} view={view} actions={actions} />
 
       <div className="rice">
@@ -145,6 +162,7 @@ function RoadmapPanel({
   edit,
   view,
   actions,
+  stagedChanges,
   onClose,
 }: {
   item: BacklogItem;
@@ -152,6 +170,7 @@ function RoadmapPanel({
   edit: FeatureEdit | null;
   view: Backlog;
   actions: PanelActions;
+  stagedChanges: number;
   onClose: () => void;
 }) {
   return (
@@ -165,7 +184,10 @@ function RoadmapPanel({
         </div>
         <CloseButton onClose={onClose} />
       </div>
-      <StatusControl item={item} edit={edit} scales={view.scales} actions={actions} />
+      <div className="spread" style={{ alignItems: "flex-start" }}>
+        <StatusControl item={item} edit={edit} scales={view.scales} actions={actions} />
+        <StoryButton item={item} stagedChanges={stagedChanges} />
+      </div>
       <SprintSelect item={item} edit={edit} view={view} actions={actions} />
       <PointsCard item={item} edit={edit} scales={view.scales} actions={actions} />
       {detail?.description && <p className="small">{detail.description}</p>}
@@ -225,6 +247,25 @@ function CloseButton({ onClose }: { onClose: () => void }) {
     <button className="btn btn-sm icon-btn" type="button" onClick={onClose} aria-label="Fermer">
       <Icon name="close" />
     </button>
+  );
+}
+
+/** « User story »: the item's story page (M20); off while edits wait, since leaving the backlog drops them. */
+function StoryButton({ item, stagedChanges }: { item: BacklogItem; stagedChanges: number }) {
+  if (stagedChanges > 0) {
+    return (
+      <button className="btn" type="button" disabled title="Enregistrez ou annulez d'abord vos modifications">
+        <Icon name="story" />
+        User story
+      </button>
+    );
+  }
+  const title = item.story_version === null ? "Pas encore de story : la page propose de la rédiger" : `Story, version ${item.story_version}`;
+  return (
+    <Link className="btn" to={`/backlog/${item.id}/story`} title={title}>
+      <Icon name="story" />
+      User story
+    </Link>
   );
 }
 

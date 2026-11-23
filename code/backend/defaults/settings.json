@@ -32,6 +32,7 @@
   "stories.auto_draft": true,
   "stories.auto_per_run": 1,
   "stories.max_attempts": 3,
+  "stories.quick_instructions": ["Découpe en deux", "Mobile seulement", "Sans dépendances"],
   "agent.analyst": {"model": "claude-opus-5-5", "effort": "medium", "max_tokens": 16000, "fallback_model": "claude-opus-5"},
   "agent.prioritizer": {"model": "claude-opus-5-5", "effort": "medium", "max_tokens": 16000, "fallback_model": "claude-opus-5"},
   "agent.writer": {"model": "claude-opus-5-5", "effort": "low", "max_tokens": 16000, "fallback_model": "claude-opus-5"},

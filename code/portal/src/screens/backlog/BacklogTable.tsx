@@ -1,7 +1,7 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The backlog table, seven columns (BRD-110 to BRD-112, BRD-205): rank and its move, the item with its origin
+// The backlog table, eight columns (BRD-110 to BRD-112, BRD-205): rank and its move, the item with its origin
 // and sprint, evidence, effort in points (the AI's estimate, or the PO's points for a roadmap item), score
-// (its formula on hover), MoSCoW, status. Tabs: the current sprint and the next one in the API's order, items
+// (its formula on hover), MoSCoW, status, and whether it has a story (M20). Tabs: the current sprint and the next one in the API's order, items
 // carried over flagged (BRD-167); all; the roadmap by sprint (BRD-162); customer requests with all / bugs /
 // features in one click (BRD-168), the Musts not planned proposed for the next sprint with « Planifier »
 // (BRD-169); discarded; delivered. The title opens the side panel.
@@ -13,6 +13,7 @@ import type { StagedEdits } from "../../lib/edits";
 import { formatScore, plural } from "../../lib/format";
 import { MOSCOW, STATUS, isClosed } from "../../lib/labels";
 import { KIND_FILTERS, type KindFilter, keepKind, kindCounts, sprintName, sprintRows } from "../../lib/sprint";
+import { storyColumn } from "../../lib/story";
 import { formulaOf } from "./riceDisplay";
 
 export type BacklogTab = "current" | "next" | "all" | "roadmap" | "feedback" | "discarded" | "delivered";
@@ -106,6 +107,7 @@ export function BacklogTable({
           <span role="columnheader">Score</span>
           <span role="columnheader">MoSCoW</span>
           <span role="columnheader">Statut</span>
+          <span role="columnheader">Story</span>
         </div>
         {sprintTab ? (
           <>
@@ -233,6 +235,13 @@ function Row({
       </span>
       <span role="cell" className="small">
         {STATUS[item.status].label}
+      </span>
+      <span role="cell" className="small" title={item.story_version ? `Story, version ${item.story_version}` : "Pas encore de story"}>
+        {item.story_version === null ? (
+          <span className="muted">{storyColumn(null)}</span>
+        ) : (
+          <span className="chip chip-good">{storyColumn(item.story_version)}</span>
+        )}
       </span>
     </div>
   );

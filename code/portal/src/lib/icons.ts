@@ -8,6 +8,8 @@ export const ICON_PATHS = {
   up: "M12 19V5 M6 11l6-6 6 6",
   down: "M12 5v14 M6 13l6 6 6-6",
   right: "M5 12h14 M13 6l6 6-6 6",
+  left: "M19 12H5 M11 6l-6 6 6 6",
+  copy: "M9 9h11v11H9z M5 15V4h11",
   spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
   scale: "M12 4v16 M5 8h14 M5 8l-2 6h4z M19 8l-2 6h4z",
   play: "M7 5l12 7-12 7z",

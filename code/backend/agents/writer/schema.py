@@ -60,5 +60,5 @@ class StoryDraft(BaseModel):
     invest: InvestReview
     split_suggestion: list[SplitItem] = Field(
         description="Slices when the size of the points is in `rules.split_sizes`, or when "
-        "Camille's instruction asks for a split; otherwise empty"
+        "the PO's instruction asks for a split; otherwise empty"
     )

@@ -84,7 +84,6 @@ function Navigation({ newFeedbacks }: { newFeedbacks: number }) {
         <Icon name="list" />
         Backlog
       </NavLink>
-      <Soon icon={<Icon name="story" />} label="User stories" />
       <div className="sep" />
       <Soon icon={<Icon name="sliders" />} label="Administration" />
     </nav>

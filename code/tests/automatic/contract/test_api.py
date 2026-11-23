@@ -15,15 +15,16 @@ from backlog_data import add_feature, item_estimate, prioritizer_answer, rice
 from fastapi.testclient import TestClient
 from recorded_claude import FakeClaude, message, text
 from sqlalchemy import update
-from story_data import criterion, story_content
+from story_data import INVEST, criterion, story_content
 
 from backend.api import dependencies
 from backend.api.app import create_app
 from backend.api.dependencies import ProcessResources
 from backend.config import load_config
+from backend.defaults import DEFAULTS_DIR
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, FeedbackStatus, Source
 from backend.repository.locks import analysis_lock, prioritisation_lock
-from backend.repository.settings import read_calendar
+from backend.repository.settings import load_defaults, read_calendar
 from backend.repository.tables import (
     AiCall,
     Customer,
@@ -556,16 +557,35 @@ def test_a_story_is_written_regenerated_and_listed_with_its_versions(api, backlo
     assert (first.json()["outcome"], first.json()["story"]["version"]) == ("ok", 1)
     assert first.json()["story"]["size"] == "M"
     assert first.json()["story"]["markdown"].startswith("## Titre témoin")
+    assert first.json()["story"]["readiness"] == {"ready": True, "reasons": []}
     second = client.post(f"/features/{feature.id}/stories", json={"instruction": "Découpe en deux"})
     assert second.json()["story"]["instruction"] == "Découpe en deux"
-    listed = client.get(f"/features/{feature.id}/stories").json()
-    assert [(story["version"], story["trigger"]) for story in listed] == [
+    page = client.get(f"/features/{feature.id}/stories").json()
+    assert [(story["version"], story["trigger"]) for story in page["versions"]] == [
         (2, "command"),
         (1, "command"),
     ]
+    quick = load_defaults(DEFAULTS_DIR)["stories.quick_instructions"]
+    assert page["quick_instructions"] == quick
     [item] = [item for item in client.get("/features").json() if item["id"] == str(feature.id)]
     assert item["story_version"] == 2
     assert backlog_item(client.get("/backlog").json(), feature)["story_version"] == 2
+
+
+def test_each_version_says_whether_it_is_ready_and_why_not(api, backlog_session):
+    feature = add_feature(backlog_session, "Élément témoin pas encore prêt")
+    invest = {name: {"passed": name != "small", "note": "Trop large."} for name in INVEST}
+    api(story_answer(invest=invest)).post(f"/features/{feature.id}/stories")
+    [version] = api().get(f"/features/{feature.id}/stories").json()["versions"]
+    assert version["readiness"] == {"ready": False, "reasons": ["invest_small"]}
+
+
+def test_an_item_without_a_story_answers_no_versions(api, backlog_session):
+    feature = add_feature(backlog_session, "Élément témoin sans story")
+    page = api().get(f"/features/{feature.id}/stories").json()
+    assert page["versions"] == []
+    assert page["quick_instructions"]
+    assert backlog_item(api().get("/backlog").json(), feature)["story_version"] is None
 
 
 def test_a_story_breaking_a_rule_is_an_outcome_not_an_error(api, backlog_session):

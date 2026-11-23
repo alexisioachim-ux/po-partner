@@ -9,6 +9,7 @@ import { Shell } from "./components/Shell";
 import { ToastProvider } from "./components/Toast";
 import { BacklogScreen } from "./screens/backlog/BacklogScreen";
 import { DashboardScreen } from "./screens/dashboard/DashboardScreen";
+import { StoryScreen } from "./screens/story/StoryScreen";
 import "./styles.css";
 import { VisitProvider } from "./visit";
 
@@ -27,6 +28,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route index element={<DashboardScreen />} />
                 <Route path="backlog" element={<BacklogScreen />} />
                 <Route path="backlog/:featureId" element={<BacklogScreen />} />
+                <Route path="backlog/:featureId/story" element={<StoryScreen />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

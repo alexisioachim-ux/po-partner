@@ -232,6 +232,7 @@ export function BacklogScreen() {
           view={view}
           themes={themes.data ?? []}
           actions={actions}
+          stagedChanges={changes}
           onClose={() => navigate("/backlog")}
         />
       )}

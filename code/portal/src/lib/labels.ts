@@ -1,7 +1,7 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 // The French words for the API's enumerations (BRD-310). Presentation only: a value the API sends,
 // shown in the PO's language, with the chip style that tells it apart.
-import type { Moscow, RiceName, Status } from "../api/types";
+import type { InvestCheck, Moscow, RiceName, Status } from "../api/types";
 import type { IconName } from "./icons";
 
 export const CHANNEL: Record<string, { label: string; source: string; icon: IconName }> = {
@@ -56,3 +56,30 @@ export const RICE: { name: RiceName; letter: string; label: string }[] = [
   { name: "confidence", letter: "C", label: "Confiance" },
   { name: "effort", letter: "E", label: "Effort" },
 ];
+
+/** The six INVEST checks, in INVEST order (BRD-123). */
+export const INVEST: { name: InvestCheck; label: string }[] = [
+  { name: "independent", label: "Indépendante" },
+  { name: "negotiable", label: "Négociable" },
+  { name: "valuable", label: "Utile" },
+  { name: "estimable", label: "Estimable" },
+  { name: "small", label: "Petite" },
+  { name: "testable", label: "Testable" },
+];
+
+/** Why a story is not ready for a sprint, by the reason code the API sends (M20); INVEST ones are built. */
+export const READINESS_REASON: Record<string, string> = {
+  needs_split: "à découper",
+  size_unknown: "points hors des tailles",
+  criteria_count: "nombre de critères hors des réglages",
+};
+
+/** The story rules a refused answer broke (backend/domain/story_guardrails.py). */
+export const BROKEN_STORY_RULE: Record<string, string> = {
+  criteria_count: "nombre de critères",
+  blank_criterion: "critère incomplet",
+  off_scale: "points hors de l'échelle",
+  blank_rationale: "raison des points manquante",
+  blank_invest_note: "note INVEST manquante",
+  missing_split: "découpage manquant",
+};
