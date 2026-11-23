@@ -29,17 +29,21 @@ export function readinessLine(version: StoryVersion): string {
   return version.readiness.reasons.map((reason) => reasonLabel(reason, version.size)).join(" · ");
 }
 
-/** One line of the « Version » list: « v2 · consigne du PO « Découpe en deux » · 23 nov. à 18:40 · dernière ». */
+/**
+ * One line of the « Version » list: « v2 · consigne du PO · 23 nov. à 18:40 · dernière ». The instruction
+ * itself is not in the line, however short: the page shows it in full under the list.
+ */
 export function versionLabel(version: StoryVersion, latest: boolean, timeZone?: string): string {
-  const how =
-    version.trigger === "automatic"
-      ? "auto"
-      : version.instruction
-        ? `consigne du PO « ${version.instruction} »`
-        : "à la demande";
+  const how = version.trigger === "automatic" ? "auto" : version.instruction ? "consigne du PO" : "à la demande";
   const parts = [`v${version.version}`, how, absoluteTime(version.created_at, timeZone)];
   if (latest) parts.push("dernière");
   return parts.join(" · ");
+}
+
+/** A quick instruction the PO clicks, added on its own line after what they already typed. */
+export function addInstruction(typed: string, quick: string): string {
+  const before = typed.trimEnd();
+  return before ? `${before}\n${quick}` : quick;
 }
 
 /** The toast after « Rédiger la story » or « Régénérer », before its duration and cost. */

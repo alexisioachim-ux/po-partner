@@ -2,7 +2,7 @@
 // One item's story (M20, BRD-120 to BRD-125): « Prête pour le sprint ? » first, its verdict and reasons from
 // the API; then the version chosen in « Version » (the latest unless the PO picks an older one, read-only),
 // its criteria, its details folded (opened by themselves when an INVEST check fails), and « Régénérer avec
-// une consigne », which always starts from the latest version.
+// une consigne », which opens the form alone on the page and always starts from the latest version.
 import { useState } from "react";
 
 import type { StoryDraft, StoryVersion } from "../../api/types";
@@ -11,7 +11,6 @@ import { useToast } from "../../components/Toast";
 import { copyText } from "../../lib/clipboard";
 import { INVEST } from "../../lib/labels";
 import { readinessLine, versionLabel } from "../../lib/story";
-import { INSTRUCTION_INPUT_ID, RegenerateForm } from "./RegenerateForm";
 
 const NEEDS_SPLIT = "needs_split";
 const SIZE_UNKNOWN = "size_unknown";
@@ -22,14 +21,12 @@ export function StoryPanel({
   versions,
   quickInstructions,
   closed,
-  writing,
-  onWrite,
+  onCompose,
 }: {
   versions: StoryVersion[]; // latest first
   quickInstructions: string[];
   closed: boolean; // discarded or delivered: read-only
-  writing: boolean;
-  onWrite: (instruction: string | null) => void;
+  onCompose: (initial: string) => void; // opens « Régénérer avec une consigne », empty or with a quick instruction
 }) {
   const toast = useToast();
   const [chosen, setChosen] = useState(versions[0].version);
@@ -51,11 +48,11 @@ export function StoryPanel({
 
   return (
     <>
-      <Readiness version={shown} closed={closed} onCopy={() => void copy()} />
+      <Readiness version={shown} closed={closed} onCopy={() => void copy()} onCompose={() => onCompose("")} />
 
       <section className="card stack" style={{ gap: 12 }}>
         <div className="spread">
-          <span className="row">
+          <span className="version-pick">
             <label className="label" htmlFor="story-version">
               Version
             </label>
@@ -80,10 +77,10 @@ export function StoryPanel({
           <span className="muted small">Version précédente, en lecture seule : « Régénérer » part toujours de la dernière.</span>
         )}
         {shown.instruction && (
-          <span className="chip chip-po" style={{ alignSelf: "flex-start" }}>
+          <p className="instruction">
             <Icon name="comment" small />
-            Consigne du PO : « {shown.instruction} »
-          </span>
+            <span>Consigne du PO : « {shown.instruction} »</span>
+          </p>
         )}
         <h2 className="h2 story-title">{story.title}</h2>
         <p className="narr">
@@ -158,13 +155,40 @@ export function StoryPanel({
         </div>
       </details>
 
-      {!closed && <RegenerateForm quickInstructions={quickInstructions} writing={writing} onWrite={onWrite} />}
+      {!closed && (
+        <section className="card stack" style={{ gap: 10 }}>
+          <h2 className="h2">Régénérer avec une consigne</h2>
+          <button className="compose-open" type="button" onClick={() => onCompose("")}>
+            Écrire une consigne pour une nouvelle version…
+          </button>
+          {quickInstructions.length > 0 && (
+            <div className="row">
+              <span className="muted small">Consignes rapides :</span>
+              {quickInstructions.map((quick) => (
+                <button key={quick} className="btn btn-sm" type="button" onClick={() => onCompose(quick)}>
+                  {quick}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }
 
 /** « Prête pour le sprint ? »: the API's verdict, its three checks as chips, and one main action. */
-function Readiness({ version, closed, onCopy }: { version: StoryVersion; closed: boolean; onCopy: () => void }) {
+function Readiness({
+  version,
+  closed,
+  onCopy,
+  onCompose,
+}: {
+  version: StoryVersion;
+  closed: boolean;
+  onCopy: () => void;
+  onCompose: () => void;
+}) {
   const { ready, reasons } = version.readiness;
   const investFailed = reasons.filter((reason) => reason.startsWith(INVEST_FAILED_PREFIX)).length;
   const checks = [
@@ -211,7 +235,7 @@ function Readiness({ version, closed, onCopy }: { version: StoryVersion; closed:
         ) : (
           <>
             {!closed && (
-              <button className="btn btn-ai" type="button" onClick={focusInstruction}>
+              <button className="btn btn-ai" type="button" onClick={onCompose}>
                 <Icon name="spark" />
                 Régénérer avec une consigne
               </button>
@@ -225,12 +249,6 @@ function Readiness({ version, closed, onCopy }: { version: StoryVersion; closed:
       </span>
     </section>
   );
-}
-
-function focusInstruction() {
-  const input = document.getElementById(INSTRUCTION_INPUT_ID);
-  input?.scrollIntoView({ behavior: "smooth", block: "center" });
-  input?.focus({ preventScroll: true });
 }
 
 function Slices({ story }: { story: StoryDraft }) {

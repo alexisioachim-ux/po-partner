@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { StoryAnswer, StoryVersion } from "../api/types";
-import { readinessLine, storyColumn, storyOutcome, versionLabel } from "./story";
+import { addInstruction, readinessLine, storyColumn, storyOutcome, versionLabel } from "./story";
 
 function version(fields: Partial<StoryVersion>): StoryVersion {
   return {
@@ -33,9 +33,14 @@ describe("the story column", () => {
 describe("a version line", () => {
   it("says the number, how it was written, when, and whether it is the latest", () => {
     const regenerated = version({ version: 2, instruction: "Découpe en deux" });
-    expect(versionLabel(regenerated, true, "UTC")).toBe("v2 · consigne du PO « Découpe en deux » · 23 nov. à 17:40 · dernière");
+    expect(versionLabel(regenerated, true, "UTC")).toBe("v2 · consigne du PO · 23 nov. à 17:40 · dernière");
     expect(versionLabel(version({ trigger: "automatic" }), false, "UTC")).toBe("v1 · auto · 23 nov. à 17:40");
     expect(versionLabel(version({}), false, "UTC")).toBe("v1 · à la demande · 23 nov. à 17:40");
+  });
+
+  it("never carries the instruction, however long: the page shows it under the list", () => {
+    const long = version({ version: 2, instruction: "Réponses du client et de la squad : ".repeat(20) });
+    expect(versionLabel(long, false, "UTC")).toBe("v2 · consigne du PO · 23 nov. à 17:40");
   });
 });
 
@@ -63,5 +68,13 @@ describe("the outcome of a writing", () => {
       "Story refusée par les règles (nombre de critères) : la version précédente reste",
     );
     expect(storyOutcome(answer({ outcome: "error", story: null }))).toBe("La rédaction a échoué : la version précédente reste");
+  });
+});
+
+describe("a quick instruction", () => {
+  it("starts the text when nothing is typed, else goes on its own line after it", () => {
+    expect(addInstruction("", "Découpe en deux")).toBe("Découpe en deux");
+    expect(addInstruction("  ", "Découpe en deux")).toBe("Découpe en deux");
+    expect(addInstruction("Le hors-ligne à part. ", "Mobile seulement")).toBe("Le hors-ligne à part.\nMobile seulement");
   });
 });

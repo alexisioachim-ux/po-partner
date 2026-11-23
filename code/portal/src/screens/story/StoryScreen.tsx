@@ -2,6 +2,9 @@
 // The story page of one backlog item (M20): opened by « User story » in the item's panel; « Backlog » returns
 // to the item with its panel open. The item in one line, then its story, or « Rédiger la story » when it
 // has none. No list of stories: the backlog is the one list, its « Story » column says which have one.
+// « Régénérer avec une consigne » takes the whole page for its form (owner, 2026-11-23); a new version brings
+// the story back, a refused one keeps the form and its text.
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { useWriteStory } from "../../api/commands";
@@ -11,6 +14,7 @@ import { Icon } from "../../components/Icon";
 import { ErrorBanner, Loading } from "../../components/States";
 import { MOSCOW, STATUS, isClosed } from "../../lib/labels";
 import { sprintName } from "../../lib/sprint";
+import { RegenerateForm } from "./RegenerateForm";
 import { StoryPanel } from "./StoryPanel";
 
 export function StoryScreen() {
@@ -18,7 +22,32 @@ export function StoryScreen() {
   const feature = useFeature(featureId);
   const stories = useFeatureStories(featureId);
   const write = useWriteStory(featureId);
+  const [composing, setComposing] = useState<string | null>(null); // the form's first text; null: the story shows
   const failed = feature.isError || stories.isError;
+
+  function regenerate(instruction: string) {
+    write.mutate(instruction, {
+      onSuccess: ([answer]) => {
+        if (answer.outcome === "ok") setComposing(null);
+      },
+    });
+  }
+
+  if (composing !== null && feature.data && stories.data?.versions.length) {
+    return (
+      <main className="main narrow story-page">
+        <RegenerateForm
+          title={feature.data.title}
+          fromVersion={stories.data.versions[0].version}
+          initial={composing}
+          quickInstructions={stories.data.quick_instructions}
+          writing={write.isPending}
+          onWrite={regenerate}
+          onCancel={() => setComposing(null)}
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="main narrow story-page">
@@ -40,8 +69,7 @@ export function StoryScreen() {
               versions={stories.data.versions}
               quickInstructions={stories.data.quick_instructions}
               closed={isClosed(feature.data.status)}
-              writing={write.isPending}
-              onWrite={(instruction) => write.mutate(instruction)}
+              onCompose={setComposing}
             />
           )}
         </>
