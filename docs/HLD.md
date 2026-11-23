@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.3, 2026-11-20. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.4, 2026-11-23. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -340,6 +340,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | Message Batches API | nightly bulk processing | half the cost on the analyst |
 | Users and roles | a second PO or stakeholders | SSO, workspaces |
 | Push to Jira or Slack | the PO asks for it | explicit action per story; weekly digest |
+| Trade-offs as their own step | the trade-offs go stale: no new evidence means no new call, so a lock, a plan change or a new sprint leaves them as they were | a second prioritizer call after the estimates are stored, over every open customer request with its stored label and sprint; it runs when something it reads changed (new estimates, a label the PO locked, the sprint plan, a new sprint) and writes the recommendation and the trade-offs; the estimate call stops writing them; one more call per change (owner, 2026-11-23: one call for this release) |
 
 ## 13. Design decisions
 

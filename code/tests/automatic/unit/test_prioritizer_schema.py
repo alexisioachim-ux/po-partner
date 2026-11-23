@@ -33,19 +33,24 @@ def object_schemas(node):
 
 def test_the_sdk_transform_accepts_the_schema_and_closes_every_object():
     objects = list(object_schemas(anthropic.transform_schema(PrioritizationReport)))
-    assert len(objects) >= 5  # report, estimate, input estimate, trade-off, proposed change
+    assert len(objects) >= 4  # report, estimate, input estimate, trade-off
     for obj in objects:
         assert obj["additionalProperties"] is False
         assert set(obj["required"]) == set(obj["properties"])
 
 
 def test_a_sample_answer_validates():
-    trade_off = {"summary": "Un arbitrage.", "changes": [{"title": "Slack", "moscow": "must"}]}
+    trade_off = {"gains": "Slack", "waits": "SSO", "summary": "Un arbitrage."}
+    suggestion = {"gains": "Export", "waits": None, "summary": "Une suggestion."}
     report = PrioritizationReport.model_validate(
-        {"estimates": [ESTIMATE], "recommendation": "Faire.", "trade_offs": [trade_off]}
+        {
+            "estimates": [ESTIMATE],
+            "recommendation": "Faire.",
+            "trade_offs": [trade_off, suggestion],
+        }
     )
     assert report.estimates[0].effort.value == 5
-    assert report.trade_offs[0].changes[0].moscow == "must"
+    assert (report.trade_offs[0].gains, report.trade_offs[0].waits) == ("Slack", "SSO")
 
 
 def test_moscow_is_a_closed_list():

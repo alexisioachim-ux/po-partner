@@ -353,7 +353,9 @@ def test_an_item_not_delivered_is_carried_over_and_a_delivery_counts_now(api, ba
     saved = client.post("/backlog/edits", json=delivered).json()
     row = backlog_item(saved, late)
     assert (row["status"], row["target_sprint"], row["actual_points"]) == ("delivered", current, 8)
-    assert saved["planning"]["current"]["capacity"]["delivered_points"] == 8
+    budget = saved["planning"]["current"]["capacity"]
+    assert (budget["delivered_points"], budget["used_points"]) == (8, 8)  # it still uses the sprint
+    assert budget["free_points"] == budget["capacity_points"] - 8
     assert saved["planning"]["current"]["lines"] == []
 
 
@@ -372,35 +374,61 @@ def test_the_roadmap_is_listed_by_sprint_and_the_choices_start_now(api, backlog_
     assert current + 5 in [sprint["number"] for sprint in view["planning"]["later"]]
 
 
-def test_a_trade_off_is_settled_once_every_item_it_names_is_locked(api, backlog_session):
-    feature = add_feature(
-        backlog_session, "Témoin arbitré", rice=rice(100, 1, 1, 8), moscow="should"
+def test_a_card_stays_to_decide_until_the_po_plans_it_or_makes_the_swap(api, backlog_session):
+    """BRD-211: each stored card is checked against the plan as it is now."""
+    next_sprint = sprint_now(backlog_session) + 1
+    gains = add_feature(
+        backlog_session, "Témoin qui entre", rice=rice(100, 1, 1, 8), moscow="should"
     )
+    waits = add_feature(
+        backlog_session,
+        "Témoin qui sort",
+        rice=rice(100, 1, 1, 5),
+        moscow="must",
+        target_sprint=next_sprint,
+        status=FeatureStatus.SELECTED,
+    )
+
+    def side(feature) -> dict:
+        return {"feature_id": str(feature.id), "title": feature.title}
+
     output = {
         "estimates": [],
         "recommendation": "Recommandation témoin.",
         "trade_offs": [
-            {
-                "summary": "Arbitrage témoin.",
-                "changes": [
-                    {"feature_id": str(feature.id), "title": feature.title, "moscow": "must"}
-                ],
-            }
+            {"summary": "Arbitrage d'avant BRD-211.", "changes": []},
+            {"gains": side(gains), "waits": side(waits), "summary": "Arbitrage témoin."},
+            {"gains": side(gains), "waits": None, "summary": "Suggestion témoin."},
         ],
     }
     backlog_session.add(AiCall(agent="prioritizer", model="claude-opus-5-5", output=output))
     backlog_session.commit()
     client = api()
-    [open_one] = client.get("/backlog").json()["recommendation"]["trade_offs"]
-    assert open_one["settled"] is False
+    arbitrage, suggestion = client.get("/backlog").json()["recommendation"]["trade_offs"]
+    assert (arbitrage["status"], suggestion["status"]) == ("to_decide", "to_decide")
+    assert suggestion["waits"] is None
     cards = client.get("/overview").json()["to_decide"]
-    assert any(card["details"] == ["Arbitrage témoin."] for card in cards)
+    assert any(card["details"] == ["Arbitrage témoin.", "Suggestion témoin."] for card in cards)
 
-    kept = [{"feature_id": str(feature.id), "moscow": "should"}]  # « Garder tel quel »
-    simulated = client.post("/backlog/simulation", json=kept).json()
-    assert simulated["recommendation"]["trade_offs"][0]["settled"] is True
-    client.post("/backlog/edits", json=kept)
-    assert client.get("/backlog").json()["recommendation"]["trade_offs"][0]["settled"] is True
+    discarded = [{"feature_id": str(gains.id), "status": "discarded"}]
+    moot = client.post("/backlog/simulation", json=discarded).json()
+    assert [card["status"] for card in moot["recommendation"]["trade_offs"]] == [
+        "outdated",
+        "outdated",
+    ]
+
+    swap = [  # « Échanger »
+        {"feature_id": str(gains.id), "target_sprint": next_sprint},
+        {"feature_id": str(waits.id), "target_sprint": None},
+    ]
+    simulated = client.post("/backlog/simulation", json=swap).json()
+    assert [card["status"] for card in simulated["recommendation"]["trade_offs"]] == [
+        "settled",
+        "settled",
+    ]
+    client.post("/backlog/edits", json=swap)
+    stored = client.get("/backlog").json()["recommendation"]["trade_offs"]
+    assert [card["status"] for card in stored] == ["settled", "settled"]
 
 
 def test_a_move_shows_since_the_reference_time(api, backlog_session):

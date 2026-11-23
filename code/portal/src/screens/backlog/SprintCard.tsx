@@ -1,140 +1,66 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// The sprint card (BRD-113, BRD-116, BRD-163, BRD-167, BRD-170): the current and the next sprint, each a bar
-// of planned points against the capacity (red when over, the PO's choice: nothing forced), the roadmap's
-// share as a marker, the points delivered so far; later sprints in short; the velocity of the last sprints.
-// Then the trade-offs between customer requests with their two answers, and the AI's recommendation for the
-// next sprint folded under « Pourquoi ? ». The PO plans every sprint (BRD-169).
-import type { Backlog, Planning, ProposedChange, Sprint, TradeOff } from "../../api/types";
-import { AiMark, Icon } from "../../components/Icon";
-import type { StagedEdits } from "../../lib/edits";
-import { absoluteTime, formatUsd, plural } from "../../lib/format";
-import { MOSCOW } from "../../lib/labels";
+// The sprint card (BRD-113, BRD-163, BRD-167, BRD-170): the current and the next sprint, each a bar of planned
+// points against the capacity (red when over, the PO's choice: nothing forced), the roadmap's share as a marker,
+// the points delivered so far; later sprints in short; the velocity of the last sprints. The PO plans every
+// sprint (BRD-169); the trade-offs follow in their own card (TradeOffCard). A click on the current or the next
+// sprint opens its tab in the list below.
+import type { Planning, Sprint } from "../../api/types";
+import { Icon } from "../../components/Icon";
+import { plural } from "../../lib/format";
 import { barSegments, sprintLabel, sprintName } from "../../lib/sprint";
 
-export function SprintCard({
-  view,
-  stored,
-  edits,
-  onApply,
-  onKeep,
-}: {
-  view: Backlog;
-  stored: Backlog;
-  edits: StagedEdits;
-  onApply: (changes: ProposedChange[]) => void;
-  onKeep: (changes: ProposedChange[]) => void;
-}) {
-  const recommendation = view.recommendation;
-  const storedTradeOffs = stored.recommendation?.trade_offs ?? [];
-  const toSettle = (recommendation?.trade_offs ?? [])
-    .map((tradeOff, index) => ({ tradeOff, storedSettled: storedTradeOffs[index]?.settled ?? false }))
-    .filter(({ tradeOff, storedSettled }) => tradeOff.changes.length > 0 && !storedSettled);
-  const stated = (recommendation?.trade_offs ?? []).filter((tradeOff) => tradeOff.changes.length === 0);
-
+export function SprintCard({ planning, onOpen }: { planning: Planning; onOpen: (tab: "current" | "next") => void }) {
   return (
     <section className="card">
       <h2 className="h2">Sprints</h2>
       <div className="sprint">
-        <SprintBlock title="Sprint en cours" sprint={view.planning.current} current />
-        <SprintBlock title="Prochain sprint" sprint={view.planning.next} />
-        <PlanningBlock planning={view.planning} />
-      </div>
-      <div className="sprint">
-        <div style={{ flex: "2 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-          {toSettle.length > 0 && (
-            <div className="stack" style={{ gap: 8 }}>
-              <span className="label">Arbitrages entre retours clients · à décider</span>
-              {toSettle.map(({ tradeOff }) => (
-                <Signal key={tradeOff.summary} tradeOff={tradeOff} edits={edits} onApply={onApply} onKeep={onKeep} />
-              ))}
-            </div>
-          )}
-          <details>
-            <summary className="row" style={{ gap: 6 }}>
-              Pourquoi ? · ce que l'IA propose pour le prochain sprint
-              {recommendation && (
-                <AiMark
-                  title={`Recommandation de la priorisation · ${absoluteTime(recommendation.made_at)} · ${plural(
-                    recommendation.items_estimated,
-                    "élément estimé",
-                    "éléments estimés",
-                  )} · ${formatUsd(recommendation.cost_usd)}`}
-                />
-              )}
-            </summary>
-            <div className="stack" style={{ gap: 10, marginTop: 10 }}>
-              <p>{recommendation?.text || "Pas encore de recommandation : elle arrive avec la première priorisation."}</p>
-              {stated.length > 0 && (
-                <ul className="hl" style={{ marginTop: 0 }}>
-                  {stated.map((tradeOff) => (
-                    <li key={tradeOff.summary}>
-                      <span className="b" />
-                      <span className="small">{tradeOff.summary}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </details>
-        </div>
+        <SprintBlock title="Sprint en cours" sprint={planning.current} current onOpen={() => onOpen("current")} />
+        <SprintBlock title="Prochain sprint" sprint={planning.next} onOpen={() => onOpen("next")} />
+        <PlanningBlock planning={planning} />
       </div>
     </section>
   );
 }
 
-function Signal({
-  tradeOff,
-  edits,
-  onApply,
-  onKeep,
+function SprintBlock({
+  title,
+  sprint,
+  current = false,
+  onOpen,
 }: {
-  tradeOff: TradeOff;
-  edits: StagedEdits;
-  onApply: (changes: ProposedChange[]) => void;
-  onKeep: (changes: ProposedChange[]) => void;
+  title: string;
+  sprint: Sprint;
+  current?: boolean;
+  onOpen: () => void;
 }) {
-  const applied = tradeOff.changes.every((change) => edits[change.feature_id]?.moscow === change.moscow);
-  const staged = tradeOff.settled; // settled in this view only because of staged edits
-  return (
-    <div className="signal">
-      <p>{tradeOff.summary}</p>
-      <span className="muted small">
-        Proposé :{" "}
-        {tradeOff.changes.map((change) => `${change.title} → ${MOSCOW[change.moscow].label}`).join(" · ")}
-      </span>
-      {staged ? (
-        <span className="small" style={{ color: "var(--po)", fontWeight: 500 }}>
-          {applied ? "Appliqué en simulation" : "Gardé tel quel en simulation"} : enregistrez pour confirmer.
-        </span>
-      ) : (
-        <span className="row" style={{ gap: 6 }}>
-          <button className="btn btn-sm btn-dark" type="button" onClick={() => onApply(tradeOff.changes)}>
-            Appliquer en simulation
-          </button>
-          <button className="btn btn-sm" type="button" onClick={() => onKeep(tradeOff.changes)}>
-            Garder tel quel
-          </button>
-        </span>
-      )}
-    </div>
-  );
-}
-
-function SprintBlock({ title, sprint, current = false }: { title: string; sprint: Sprint; current?: boolean }) {
   const capacity = sprint.capacity;
   const segments = barSegments(capacity);
-  const excess = capacity.planned_points - capacity.capacity_points;
-  const aria = `${title} : ${capacity.planned_points} points prévus sur ${capacity.capacity_points}, dont ${capacity.roadmap_points} de roadmap et ${capacity.feedback_points} de retours clients`;
+  const excess = capacity.used_points - capacity.capacity_points;
+  const aria = `${title} : ${capacity.used_points} points sur ${capacity.capacity_points}, dont ${capacity.delivered_points} livrés, ${capacity.roadmap_points} de roadmap et ${capacity.feedback_points} de retours clients à faire`;
   return (
-    <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+    <div
+      className="sprintlink"
+      role="button"
+      tabIndex={0}
+      title={`Voir ${title.toLowerCase()} dans la liste`}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}
+    >
       <span className="label">
         {title} · {sprintLabel(sprint)}
       </span>
       <span className="capbig num" title="Calculé par le code · capacité et part de la roadmap : réglages du PO">
-        {capacity.planned_points} / {capacity.capacity_points} pts
+        {capacity.used_points} / {capacity.capacity_points} pts
       </span>
       <div className="capwrap">
         <div className={capacity.exceeded ? "cap over" : "cap"} role="img" aria-label={aria}>
+          <span className="d" style={{ width: `${segments.delivered}%` }} />
           <span className="r" style={{ width: `${segments.roadmap}%` }} />
           <span className="f" style={{ width: `${segments.feedback}%` }} />
         </div>
@@ -145,6 +71,13 @@ function SprintBlock({ title, sprint, current = false }: { title: string; sprint
         />
       </div>
       <span className="legrow">
+        {current && (
+          <>
+            <span className="sq" style={{ background: "var(--good)" }} />
+            Livré <strong className="num">{capacity.delivered_points}</strong>
+            <span style={{ marginLeft: 8 }} />
+          </>
+        )}
         <span className="sq" style={{ background: "var(--ink)" }} />
         Roadmap <strong className="num">{capacity.roadmap_points}</strong>
         <span className="sq" style={{ background: "var(--faint)", marginLeft: 8 }} />
@@ -152,7 +85,6 @@ function SprintBlock({ title, sprint, current = false }: { title: string; sprint
       </span>
       <span className="muted small">
         {plural(sprint.lines.length, "élément", "éléments")}
-        {current ? ` · livré ${capacity.delivered_points} pts` : ""}
         {capacity.lines_without_points > 0
           ? ` · ${plural(capacity.lines_without_points, "élément sans points", "éléments sans points")}, hors total`
           : ""}

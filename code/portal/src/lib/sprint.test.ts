@@ -5,6 +5,7 @@ import type { BacklogItem, Capacity } from "../api/types";
 import { barSegments, keepKind, kindCounts, sprintLabel, sprintName, sprintRows } from "./sprint";
 
 const CAPACITY: Capacity = {
+  used_points: 30,
   planned_points: 30,
   roadmap_points: 16,
   feedback_points: 14,
@@ -22,13 +23,18 @@ function item(id: string, kind: "feature" | "bug" = "feature"): BacklogItem {
 
 describe("a sprint's bar", () => {
   it("draws each source against the capacity, with the share as a marker", () => {
-    expect(barSegments(CAPACITY)).toEqual({ roadmap: 40, feedback: 35, share: 50 });
+    expect(barSegments(CAPACITY)).toEqual({ delivered: 0, roadmap: 40, feedback: 35, share: 50 });
   });
 
-  it("scales to the planned points when they exceed the capacity", () => {
-    const over = { ...CAPACITY, planned_points: 50, roadmap_points: 30, feedback_points: 20, exceeded: true };
+  it("keeps what the sprint delivered in the bar, at the actual points", () => {
+    const halfDone = { ...CAPACITY, used_points: 38, roadmap_points: 16, feedback_points: 6, planned_points: 22, delivered_points: 16 };
+    expect(barSegments(halfDone)).toEqual({ delivered: 40, roadmap: 40, feedback: 15, share: 50 });
+  });
+
+  it("scales to the points the sprint takes when they exceed the capacity", () => {
+    const over = { ...CAPACITY, used_points: 50, planned_points: 50, roadmap_points: 30, feedback_points: 20, exceeded: true };
     const segments = barSegments(over);
-    expect(segments.roadmap + segments.feedback).toBe(100);
+    expect(segments.delivered + segments.roadmap + segments.feedback).toBe(100);
     expect(segments.share).toBe(40);
   });
 });

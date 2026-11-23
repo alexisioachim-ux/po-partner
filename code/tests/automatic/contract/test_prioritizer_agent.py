@@ -23,6 +23,7 @@ from backend.domain.enumerations import (
     Effort,
     FeatureKind,
     FeatureStatus,
+    PlannedSprint,
     ThemeTrend,
 )
 from backend.domain.evidence import EvidenceSummary
@@ -70,10 +71,13 @@ BACKLOG = [
         "Intégration témoin",
         FeatureKind.FEATURE,
         FeatureStatus.SELECTED,
+        3,
         "should",
         True,
         8,
         25.0,
+        4,
+        PlannedSprint.NEXT,
     )
 ]
 ANSWER = prioritizer_answer(item_estimate("P01", effort=8))
@@ -112,10 +116,13 @@ def test_the_user_content_holds_scales_budget_backlog_and_items_under_refs():
             "title": "Intégration témoin",
             "kind": "feature",
             "status": "selected",
+            "customers": 3,
             "moscow": "should",
             "moscow_locked": True,
             "effort": 8,
             "score": 25.0,
+            "rank": 4,
+            "sprint": "next",
         }
     ]
     assert content["items"] == [

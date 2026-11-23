@@ -9,9 +9,9 @@ batch, under the prioritisation lock:
    so the ranking moves only where something changed (BRD-205);
 2. read what the prioritizer is shown (each item's evidence counted by segment,
    plan, urgency and sentiment, a few scrubbed quotes, the PO's locked values and
-   MoSCoW label; the open customer requests in short; scales; the points still
-   free in the next sprint once the PO's plan is counted, M19), note the time,
-   commit;
+   MoSCoW label; the open customer requests in short, with their distinct
+   customers and their sprint; scales; the points still free in the next sprint
+   once the PO's plan is counted, M19), note the time, commit;
 3. call the prioritizer (no transaction open);
 4. check the answer in code, write the `ai_call` row with what was kept, the
    recommendation and the trade-offs included, commit;
@@ -56,14 +56,15 @@ from backend.domain.enumerations import (
     Moscow,
     ThemeTrend,
 )
-from backend.domain.estimate_guardrails import GuardedEstimates, guard_estimates
+from backend.domain.estimate_guardrails import BacklogRequest, GuardedEstimates, guard_estimates
 from backend.domain.evidence import summarise_evidence
 from backend.domain.scoring import CAPACITY_SETTING, RICE_INPUTS, RiceScales, stored_value
-from backend.domain.sprints import free_points, sprint_lines
+from backend.domain.sprints import free_points, planned_sprint, sprint_lines
 from backend.repository.analyse_queries import all_themes
 from backend.repository.feature_queries import (
     all_features,
     editable,
+    evidence_counts,
     evidence_rows,
     features_to_estimate,
     lock_features,
@@ -141,14 +142,15 @@ def _prioritise_next_batch(
     read_at = utc_now()
     items = _items(session, rows, settings.quotes_per_item)
     features = all_features(session)
-    backlog, changeable = _backlog(features)
-    budget = _next_sprint_free_points(session, features, settings.capacity_points)
+    current = read_calendar(session).current(utc_now().date())
+    backlog, requests = _backlog(features, evidence_counts(session), current)
+    budget = _next_sprint_free_points(features, current, settings.capacity_points)
     agent = load_agent_settings(session, PRIORITIZER)
     rulebooks = {name: read_rulebook(session, name) for name in PRIORITIZER_RULEBOOKS}
     session.commit()  # no transaction stays open during the call
 
     run = estimate_batch(client, agent, rulebooks, settings.scales, budget, backlog, items)
-    guarded = _guard(run, items, backlog, changeable, settings.scales)
+    guarded = _guard(run, items, requests, settings.scales)
     row = run.result.ai_call
     row.scheduler_run_id = scheduler_run_id
     row.output = _output(guarded) if guarded else None
@@ -227,20 +229,21 @@ def _locked_values(feature: Feature) -> dict[str, float]:
 
 
 def _next_sprint_free_points(
-    session: Session, features: Sequence[Feature], capacity_points: int
+    features: Sequence[Feature], current: int, capacity_points: int
 ) -> int:
     """What the next sprint still holds once the PO's plan is counted (BRD-169, M19)."""
-    current = read_calendar(session).current(utc_now().date())
     candidates = [
         sprint_candidate(feature.id, editable(feature), feature.rank) for feature in features
     ]
     return free_points(sprint_lines(candidates, current + 1, current), capacity_points)
 
 
-def _backlog(features: Sequence[Feature]) -> tuple[list[BacklogLine], dict[str, UUID]]:
-    """The open customer requests in short; and those a trade-off may change, by title."""
+def _backlog(
+    features: Sequence[Feature], counts: dict[UUID, tuple[int, int]], current: int
+) -> tuple[list[BacklogLine], dict[str, BacklogRequest]]:
+    """The open customer requests in short; and, by title, what the trade-off checks need of each."""
     lines = []
-    changeable = {}
+    requests = {}
     for feature in features:
         if feature.origin != FeatureOrigin.FEEDBACK or feature.status in CLOSED_STATUSES:
             continue
@@ -250,22 +253,25 @@ def _backlog(features: Sequence[Feature]) -> tuple[list[BacklogLine], dict[str, 
                 title=feature.title,
                 kind=FeatureKind(feature.kind),
                 status=FeatureStatus(feature.status),
+                customers=counts.get(feature.id, (0, 0))[0],
                 moscow=feature.moscow,
                 moscow_locked=feature.moscow_locked,
                 effort=effort["value"] if effort else None,
                 score=feature.score,
+                rank=feature.rank,
+                sprint=planned_sprint(feature.target_sprint, current),
             )
         )
-        if not feature.moscow_locked:
-            changeable[feature.title] = feature.id
-    return lines, changeable
+        requests[feature.title] = BacklogRequest(
+            feature_id=feature.id, sprint=planned_sprint(feature.target_sprint, current)
+        )
+    return lines, requests
 
 
 def _guard(
     run: PrioritizerRun,
     items: Sequence[PrioritizerItem],
-    backlog: Sequence[BacklogLine],
-    changeable: dict[str, UUID],
+    requests: dict[str, BacklogRequest],
     scales: RiceScales,
 ) -> GuardedEstimates | None:
     """The guardrails on a typed answer; None when the call gave none."""
@@ -275,8 +281,7 @@ def _guard(
     by_id = {item.feature_id: item for item in items}
     titles = {ref: by_id[feature_id].title for ref, feature_id in run.feature_ids.items()}
     locked = {ref: by_id[feature_id].locked for ref, feature_id in run.feature_ids.items()}
-    backlog_titles = {line.title for line in backlog}
-    guarded = guard_estimates(report, titles, locked, scales, backlog_titles, changeable)
+    guarded = guard_estimates(report, titles, locked, scales, requests)
     if guarded.corrections:
         log.info("prioritizer answer corrected", extra={"corrections": guarded.corrections})
     return guarded
@@ -290,15 +295,17 @@ def _output(guarded: GuardedEstimates) -> dict:
         "recommendation": guarded.recommendation,
         "trade_offs": [
             {
+                "gains": {
+                    "feature_id": str(trade_off.gains.feature_id),
+                    "title": trade_off.gains.title,
+                },
+                "waits": {
+                    "feature_id": str(trade_off.waits.feature_id),
+                    "title": trade_off.waits.title,
+                }
+                if trade_off.waits
+                else None,
                 "summary": trade_off.summary,
-                "changes": [
-                    {
-                        "feature_id": str(change.feature_id),
-                        "title": change.title,
-                        "moscow": change.moscow,
-                    }
-                    for change in trade_off.changes
-                ],
             }
             for trade_off in guarded.trade_offs
         ],

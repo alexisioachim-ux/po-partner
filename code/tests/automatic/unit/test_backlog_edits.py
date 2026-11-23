@@ -128,9 +128,7 @@ def roadmap_item(**fields) -> EditableFeature:
 
 
 def test_a_roadmap_items_points_are_a_locked_effort_without_an_agent_value():
-    assert roadmap_points(8, SCALES) == {
-        "effort": {"value": 8, "rationale": "", "locked": True}
-    }
+    assert roadmap_points(8, SCALES) == {"effort": {"value": 8, "rationale": "", "locked": True}}
     with pytest.raises(InvalidEditError):
         roadmap_points(4, SCALES)  # not on the effort scale
     edited = apply_edit(roadmap_item(), edit(rice={"effort": 13}), SCALES, CURRENT)

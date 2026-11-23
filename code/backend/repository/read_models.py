@@ -200,8 +200,13 @@ class FeatureDetail(FeatureView):
 
 
 class CapacityView(BaseModel):
-    """One sprint's planned points against the capacity (BRD-113), by source of work (BRD-163)."""
+    """One sprint's points against the capacity (BRD-113), by source of work (BRD-163).
 
+    `used_points` is the open lines (`planned_points`) plus what the sprint already
+    delivered at its actual points (`delivered_points`); free and exceeded count it.
+    """
+
+    used_points: int
     planned_points: int
     roadmap_points: int
     feedback_points: int
@@ -589,6 +594,7 @@ def _sprint_view(
             for line in lines
         ],
         capacity=CapacityView(
+            used_points=budget.used_points,
             planned_points=budget.planned_points,
             roadmap_points=budget.roadmap_points,
             feedback_points=budget.feedback_points,

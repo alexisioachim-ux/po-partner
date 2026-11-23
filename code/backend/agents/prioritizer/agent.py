@@ -4,8 +4,10 @@
 The prioritizer sees, per item, a short ref, its kind, title, description, status,
 theme and trend, its evidence summed up (counts by role, plan, urgency and
 sentiment, a few scrubbed quotes) and the values and MoSCoW label the PO locked;
-beside them, the open customer requests in short, the scales, and the points
-still free in the next sprint once the PO's plan is counted (M19). It never
+beside them, the open customer requests in short (with their distinct customers,
+rank and the sprint the PO planned them into, for the trade-offs of BRD-211), the
+scales, and the points still free in the next sprint once the PO's plan is
+counted (M19). It never
 sees the roadmap (HLD-125). Short refs (`P01`, `P02`, ...) map back to feature ids.
 Everything goes as JSON, so a quote cannot break the structure.
 """
@@ -20,7 +22,7 @@ import anthropic
 
 from backend.agents.prioritizer.schema import PrioritizationReport
 from backend.agents.runtime import AgentResult, AgentSettings, call_agent
-from backend.domain.enumerations import FeatureKind, FeatureStatus, ThemeTrend
+from backend.domain.enumerations import FeatureKind, FeatureStatus, PlannedSprint, ThemeTrend
 from backend.domain.evidence import EvidenceSummary
 from backend.domain.scoring import RiceScales
 
@@ -52,10 +54,13 @@ class BacklogLine:
     title: str
     kind: FeatureKind
     status: FeatureStatus
+    customers: int  # distinct customers behind it
     moscow: str | None
     moscow_locked: bool
     effort: float | None
     score: float | None
+    rank: int | None  # in the ranking before this batch
+    sprint: PlannedSprint | None  # None: not planned
 
 
 @dataclass(frozen=True)

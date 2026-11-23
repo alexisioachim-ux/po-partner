@@ -52,7 +52,8 @@ export interface BacklogItem extends FeatureView {
 }
 
 export interface Capacity {
-  planned_points: number;
+  used_points: number; // open lines plus what the sprint already delivered, at the actual points
+  planned_points: number; // the open lines
   roadmap_points: number;
   feedback_points: number;
   free_points: number;
@@ -95,16 +96,18 @@ export interface Planning {
   capacity_points: number;
 }
 
-export interface ProposedChange {
+export interface TradeOffSide {
   feature_id: string;
   title: string;
-  moscow: Moscow;
 }
 
+export type TradeOffStatus = "to_decide" | "settled" | "outdated";
+
 export interface TradeOff {
+  gains: TradeOffSide;
+  waits: TradeOffSide | null; // null: a suggestion
   summary: string;
-  changes: ProposedChange[];
-  settled: boolean;
+  status: TradeOffStatus;
 }
 
 export interface Recommendation {

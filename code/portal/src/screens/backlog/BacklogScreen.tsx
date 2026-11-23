@@ -15,12 +15,10 @@ import { Icon } from "../../components/Icon";
 import { ErrorBanner, Loading } from "../../components/States";
 import { useToast } from "../../components/Toast";
 import {
-  applyTradeOff,
   asList,
   countChanges,
   discard,
   giveBack,
-  keepAsIs,
   setSprint,
   setStatus,
   setValue,
@@ -29,9 +27,10 @@ import {
 } from "../../lib/edits";
 import { plural } from "../../lib/format";
 import { useSince } from "../../visit";
-import { BacklogTable } from "./BacklogTable";
+import { BACKLOG_LIST_ID, BacklogTable, type BacklogTab } from "./BacklogTable";
 import { RoadmapItemForm } from "./RoadmapItemForm";
 import { SprintCard } from "./SprintCard";
+import { TradeOffCard } from "./TradeOffCard";
 import { WhyPanel, type PanelActions } from "./WhyPanel";
 
 export function BacklogScreen() {
@@ -47,6 +46,7 @@ export function BacklogScreen() {
   const prioritise = usePrioritiseNow();
   const [edits, setEdits] = useState<StagedEdits>({});
   const [simulated, setSimulated] = useState<Backlog | null>(null);
+  const [tab, setTab] = useState<BacklogTab>("current");
   const [adding, setAdding] = useState(false);
   const [legend, setLegend] = useState(false);
   const simulate = useMutation({ mutationFn: api.simulate });
@@ -176,15 +176,19 @@ export function BacklogScreen() {
         )}
 
         <SprintCard
+          planning={view.planning}
+          onOpen={(sprintTab) => {
+            setTab(sprintTab);
+            document.getElementById(BACKLOG_LIST_ID)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }}
+        />
+
+        <TradeOffCard
           view={view}
           stored={storedView}
-          edits={edits}
-          onApply={(proposed) => void restage(applyTradeOff(edits, proposed), plainRefusal)}
-          onKeep={(proposed) =>
-            void restage(
-              keepAsIs(edits, proposed, (id) => storedView.items.find((row) => row.id === id)?.moscow ?? null),
-              plainRefusal,
-            )
+          onPlan={(id) => void restage(setSprint(edits, id, view.planning.next.number), plainRefusal)}
+          onSwap={(gainsId, waitsId) =>
+            void restage(setSprint(setSprint(edits, gainsId, view.planning.next.number), waitsId, null), plainRefusal)
           }
         />
 
@@ -192,6 +196,8 @@ export function BacklogScreen() {
           view={view}
           edits={edits}
           openId={featureId}
+          tab={tab}
+          onTab={setTab}
           onOpen={(id) => navigate(`/backlog/${id}`)}
           onPlan={(id, sprint) => void restage(setSprint(edits, id, sprint), plainRefusal)}
         />

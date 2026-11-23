@@ -15,8 +15,10 @@ import { MOSCOW, STATUS, isClosed } from "../../lib/labels";
 import { KIND_FILTERS, type KindFilter, keepKind, kindCounts, sprintName, sprintRows } from "../../lib/sprint";
 import { formulaOf } from "./riceDisplay";
 
-type Tab = "current" | "next" | "all" | "roadmap" | "feedback" | "discarded" | "delivered";
+export type BacklogTab = "current" | "next" | "all" | "roadmap" | "feedback" | "discarded" | "delivered";
+type Tab = BacklogTab;
 const SPRINT_TABS: Tab[] = ["current", "next"];
+export const BACKLOG_LIST_ID = "backlog-list"; // the sprint card scrolls to it
 const TABS: { tab: Tab; label: string; keep: (item: BacklogItem) => boolean }[] = [
   { tab: "current", label: "Sprint en cours", keep: () => false }, // its rows come from the sprint's lines
   { tab: "next", label: "Prochain sprint", keep: () => false },
@@ -31,16 +33,19 @@ export function BacklogTable({
   view,
   edits,
   openId,
+  tab,
+  onTab,
   onOpen,
   onPlan,
 }: {
   view: Backlog;
   edits: StagedEdits;
   openId: string | null;
+  tab: Tab; // chosen here or from the sprint card, so it lives in the screen
+  onTab: (tab: Tab) => void;
   onOpen: (id: string) => void;
   onPlan: (id: string, sprint: number) => void;
 }) {
-  const [tab, setTab] = useState<Tab>("current");
   const [kind, setKind] = useState<KindFilter>("all");
   const current = TABS.find((entry) => entry.tab === tab)!;
   const planning = view.planning;
@@ -66,11 +71,11 @@ export function BacklogTable({
   const sprintTab = SPRINT_TABS.includes(tab) ? sprintRows(sprintOf[tab], view.items) : null;
 
   return (
-    <section className="stack" style={{ gap: 12 }}>
+    <section id={BACKLOG_LIST_ID} className="stack" style={{ gap: 12 }}>
       <div className="tabsrow">
         <div className="seg" role="group" aria-label="Vue du backlog">
           {TABS.map((entry) => (
-            <button key={entry.tab} type="button" className={entry.tab === tab ? "on" : ""} onClick={() => setTab(entry.tab)}>
+            <button key={entry.tab} type="button" className={entry.tab === tab ? "on" : ""} onClick={() => onTab(entry.tab)}>
               {entry.label} · {count(entry)}
             </button>
           ))}

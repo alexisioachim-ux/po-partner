@@ -83,12 +83,10 @@ def item_estimate(ref: str, reach=300, impact=1, confidence=0.8, effort=5, **fie
     return values | fields
 
 
-def prioritizer_answer(
-    *estimates, recommendation="Recommandation témoin.", trade_offs=None
-) -> dict:
+def prioritizer_answer(*estimates, recommendation="Recommandation témoin.", trade_offs=()) -> dict:
     report = {
         "estimates": list(estimates),
         "recommendation": recommendation,
-        "trade_offs": trade_offs or [{"summary": "Arbitrage témoin.", "changes": []}],
+        "trade_offs": list(trade_offs),
     }
     return message([text(json.dumps(report))])

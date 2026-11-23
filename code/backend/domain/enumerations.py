@@ -66,6 +66,22 @@ class Moscow(StrEnum):
     WONT = "wont"
 
 
+class PlannedSprint(StrEnum):
+    """Where the PO planned an item, as the prioritizer sees it: carried-over items count as current."""
+
+    CURRENT = "current"
+    NEXT = "next"
+    LATER = "later"
+
+
+class TradeOffStatus(StrEnum):
+    """Where a stored card for the next sprint stands against the backlog as it is now (BRD-211)."""
+
+    TO_DECIDE = "to_decide"  # still worth deciding
+    SETTLED = "settled"  # the PO planned `gains`, or moved `waits` out of the next sprint
+    OUTDATED = "outdated"  # one of its requests closed
+
+
 class DecisionKind(StrEnum):
     """A card of the dashboard's « À décider » list, in priority order (M15)."""
 

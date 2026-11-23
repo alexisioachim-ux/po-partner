@@ -1,10 +1,11 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The guardrails on the prioritizer's answer: coverage, the PO's locks, scales, reasons, lists."""
+"""The guardrails on the prioritizer's answer: coverage, locks, scales, reasons, lists, trade-offs."""
 
 from uuid import uuid4
 
 from backend.agents.prioritizer.schema import PrioritizationReport
-from backend.domain.estimate_guardrails import guard_estimates
+from backend.domain.enumerations import PlannedSprint
+from backend.domain.estimate_guardrails import BacklogRequest, guard_estimates
 from backend.domain.scoring import RiceScales
 
 SCALES = RiceScales(
@@ -14,10 +15,14 @@ SCALES = RiceScales(
     effort=[1, 2, 3, 5, 8, 13, 21],
 )
 TITLES = {"P01": "Intégration Slack", "P02": "Tâches récurrentes"}
-BACKLOG = {"Intégration Slack", "Tâches récurrentes", "Champs personnalisés sur les tâches"}
-SLACK, RECURRING = uuid4(), uuid4()
-CHANGEABLE = {"Intégration Slack": SLACK, "Tâches récurrentes": RECURRING}  # the third is locked
-TRADE_OFF = {"summary": "Slack avant les tâches récurrentes.", "changes": []}
+SLACK, RECURRING, FIELDS, EXPORT, SSO = (uuid4() for _ in range(5))
+REQUESTS = {  # the open customer requests the prioritizer saw
+    "Intégration Slack": BacklogRequest(SLACK, sprint=None),
+    "Tâches récurrentes": BacklogRequest(RECURRING, sprint=None),
+    "Champs personnalisés sur les tâches": BacklogRequest(FIELDS, sprint=None),
+    "Export PDF": BacklogRequest(EXPORT, sprint=PlannedSprint.NEXT),
+    "SSO": BacklogRequest(SSO, sprint=PlannedSprint.CURRENT),
+}
 
 
 def value(number, why="Trois clients Pro le demandent."):
@@ -39,7 +44,11 @@ def estimate(ref: str, **fields) -> dict:
     return values | fields
 
 
-def report(*estimates, trade_offs=(TRADE_OFF,)) -> PrioritizationReport:
+def trade_off(gains: str, waits: str | None, summary="Un arbitrage.") -> dict:
+    return {"gains": gains, "waits": waits, "summary": summary}
+
+
+def report(*estimates, trade_offs=()) -> PrioritizationReport:
     return PrioritizationReport.model_validate(
         {
             "estimates": list(estimates),
@@ -50,7 +59,7 @@ def report(*estimates, trade_offs=(TRADE_OFF,)) -> PrioritizationReport:
 
 
 def guard(answer: PrioritizationReport, locked=None):
-    return guard_estimates(answer, TITLES, locked or {}, SCALES, BACKLOG, CHANGEABLE)
+    return guard_estimates(answer, TITLES, locked or {}, SCALES, REQUESTS)
 
 
 def test_a_clean_answer_is_accepted_whole():
@@ -59,7 +68,7 @@ def test_a_clean_answer_is_accepted_whole():
     assert guarded.refused == []
     assert guarded.corrections == {}
     assert guarded.recommendation == "Faire Slack ce sprint."
-    assert [trade_off.summary for trade_off in guarded.trade_offs] == [TRADE_OFF["summary"]]
+    assert guarded.trade_offs == []
 
 
 def test_unknown_and_repeated_estimates_are_dropped_and_missing_refs_refused():
@@ -95,35 +104,48 @@ def test_a_value_or_a_label_without_its_reason_refuses_the_item():
 def test_dependencies_name_other_backlog_items_once_and_blank_lists_are_cleaned():
     dependencies = ["Tâches récurrentes", "Intégration Slack", "Inconnue", "Tâches récurrentes"]
     risks = ["  Dépend de l'API Slack.  ", " "]
-    answer = report(
-        estimate("P01", dependencies=dependencies, risks=risks),
-        estimate("P02"),
-        trade_offs=[{"summary": " ", "changes": []}, {"summary": "Un arbitrage.", "changes": []}],
-    )
+    answer = report(estimate("P01", dependencies=dependencies, risks=risks), estimate("P02"))
     guarded = guard(answer)
     assert guarded.accepted["P01"].dependencies == ["Tâches récurrentes"]
     assert guarded.accepted["P01"].risks == ["Dépend de l'API Slack."]
-    assert [trade_off.summary for trade_off in guarded.trade_offs] == ["Un arbitrage."]
-    assert guarded.corrections == {"dependency_dropped": 3, "trade_off_dropped": 1}
+    assert guarded.corrections == {"dependency_dropped": 3}
 
 
-def test_a_trade_off_keeps_only_changes_the_po_can_apply():
-    changes = [
-        {"title": "Intégration Slack", "moscow": "must"},
-        {"title": "Intégration Slack", "moscow": "could"},  # the same item twice
-        {"title": "Champs personnalisés sur les tâches", "moscow": "could"},  # locked by the PO
-        {"title": "Inconnue", "moscow": "must"},
-        {"title": "Tâches récurrentes", "moscow": "should"},
-    ]
+def test_a_card_names_its_requests_resolved_to_their_items():
     answer = report(
         estimate("P01"),
         estimate("P02"),
-        trade_offs=[{"summary": "  Slack contre le plan.  ", "changes": changes}],
+        trade_offs=[
+            trade_off("Intégration Slack", "Export PDF", summary="  Slack.  "),  # a swap
+            trade_off("Champs personnalisés sur les tâches", None, summary="Une suggestion."),
+        ],
     )
-    [trade_off] = guard(answer).trade_offs
-    assert trade_off.summary == "Slack contre le plan."
-    assert [(change.feature_id, change.moscow) for change in trade_off.changes] == [
-        (SLACK, "must"),
-        (RECURRING, "should"),
-    ]
-    assert guard(answer).corrections == {"trade_off_change_dropped": 3}
+    guarded = guard(answer)
+    arbitrage, suggestion = guarded.trade_offs
+    assert (arbitrage.gains.feature_id, arbitrage.waits.feature_id, arbitrage.summary) == (
+        SLACK,
+        EXPORT,
+        "Slack.",
+    )
+    assert (suggestion.gains.feature_id, suggestion.waits) == (FIELDS, None)
+    assert guarded.corrections == {}
+
+
+def test_a_card_that_names_its_requests_wrongly_or_says_nothing_is_dropped():
+    answer = report(
+        estimate("P01"),
+        estimate("P02"),
+        trade_offs=[
+            trade_off("Intégration Slack", "Export PDF", summary=" "),
+            trade_off("Intégration Slack", "Tâches récurrentes"),  # `waits` is not planned
+            trade_off("Intégration Slack", "SSO"),  # `waits` is in the current sprint
+            trade_off("Export PDF", "Export PDF"),
+            trade_off("Inconnue", "Export PDF"),
+            trade_off("Intégration Slack", "Inconnue"),
+            trade_off("Export PDF", None),  # a suggestion already planned
+            trade_off("Inconnue", None),
+        ],
+    )
+    guarded = guard(answer)
+    assert guarded.trade_offs == []
+    assert guarded.corrections == {"trade_off_dropped": 8}

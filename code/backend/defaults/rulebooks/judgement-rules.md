@@ -14,11 +14,11 @@ Les valeurs permises de chaque échelle et la capacité du sprint sont des régl
 ## MoSCoW
 
 - **must** : indispensable ce trimestre : un bug bloquant pour beaucoup de clients ou pour un grand compte qui menace de partir, ou un objectif du trimestre qui ne peut pas être tenu sans lui ;
-- **should** : important et bien étayé, mais peut attendre un sprint ;
+- **should** : important et bien étayé, mais pas indispensable ce trimestre ;
 - **could** : utile, avec une preuve mince ou un impact faible ;
 - **wont** : pas ce trimestre : hors des objectifs, ou trop coûteux pour ce qu'il apporte.
 
-Les éléments must doivent tenir dans ce que le prochain sprint peut encore prendre ; sinon, la recommandation le dit et propose quoi reporter. Un libellé MoSCoW que Camille a fixé n'est jamais remis en cause par une proposition.
+Le libellé MoSCoW vaut pour le trimestre ; le prochain sprint ne le change pas : il prend les demandes dans l'ordre du classement, autant que ce qu'il peut encore prendre. Un libellé MoSCoW que Camille a fixé n'est jamais remis en cause par une proposition.
 
 ## Règles de preuve
 

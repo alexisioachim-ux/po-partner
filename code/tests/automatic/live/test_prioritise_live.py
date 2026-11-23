@@ -47,20 +47,12 @@ def test_the_real_backlog_is_estimated_with_a_reason_for_every_value(session):
     assert (result.estimated, result.refused) == (result.batch, 0)
     assert row.output["recommendation"].strip()
     trade_offs = row.output["trade_offs"]
-    print(
-        f"trade-offs={len(trade_offs)} "
-        f"with changes={sum(1 for trade_off in trade_offs if trade_off['changes'])}"
-    )
+    print(f"trade-offs={len(trade_offs)}")
     known = {str(feature.id) for feature in session.exec(select(Feature)).all()}
-    for trade_off in trade_offs:  # M15: every proposed change names a real item, with a label
-        assert trade_off["summary"].strip()
-        for change in trade_off["changes"]:
-            assert change["feature_id"] in known and change["moscow"] in {
-                "must",
-                "should",
-                "could",
-                "wont",
-            }
+    for card in trade_offs:  # BRD-211: real requests, two different ones for an arbitrage, and why
+        assert card["summary"].strip()
+        sides = [side["feature_id"] for side in (card["gains"], card["waits"]) if side]
+        assert set(sides) <= known and len(set(sides)) == len(sides)
 
     scales = read_scales(session)
     estimated = session.exec(select(Feature).where(col(Feature.prioritised_at).is_not(None))).all()

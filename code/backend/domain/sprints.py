@@ -9,9 +9,11 @@ Every item carries the sprint the PO planned it into, or none. The current
 sprint holds the open items planned into it and, carried over, the open items
 whose sprint has ended: computed, nothing is moved (BRD-167). In a sprint the
 lines come carried-over first (the oldest sprint first), then the roadmap, then
-customer requests by rank. Points are checked on the total: over the capacity
-the sprint is exceeded, which the PO may choose (BRD-113); the roadmap's share
-is a marker, never checked (BRD-163). Nothing here plans anything: the PO does
+customer requests by rank. Points are checked on the total, the open lines
+plus what was already delivered in the sprint at its actual points, since a
+delivery uses the sprint and does not free it: over the capacity the sprint is
+exceeded, which the PO may choose (BRD-113); the roadmap's share is a marker,
+never checked (BRD-163). Nothing here plans anything: the PO does
 (BRD-169).
 
 On schedule or late (BRD-170): per ended sprint, the points delivered in it
@@ -26,7 +28,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, PositiveInt
 
-from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, FeatureStatus
+from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, FeatureStatus, PlannedSprint
 
 LENGTH_SETTING = "planning.sprint_length_days"
 REFERENCE_NUMBER_SETTING = "planning.reference_sprint_number"
@@ -131,7 +133,7 @@ def delivered_points(candidates: Sequence[SprintCandidate], number: int) -> int:
 
 @dataclass(frozen=True)
 class Capacity:
-    """One sprint's planned points against the capacity, by source of work."""
+    """One sprint's points against the capacity: its open lines by source, and what it delivered."""
 
     roadmap_points: int
     feedback_points: int
@@ -146,14 +148,19 @@ class Capacity:
         return self.roadmap_points + self.feedback_points
 
     @property
+    def used_points(self) -> int:
+        """What the sprint takes: its open lines and what it already delivered (BRD-113)."""
+        return self.planned_points + self.delivered_points
+
+    @property
     def free_points(self) -> int:
         """What the sprint still holds, never below zero."""
-        return max(0, self.capacity_points - self.planned_points)
+        return max(0, self.capacity_points - self.used_points)
 
     @property
     def exceeded(self) -> bool:
-        """Whether the sprint holds more than its capacity: shown, never blocked (BRD-113)."""
-        return self.planned_points > self.capacity_points
+        """Whether the sprint takes more than its capacity: shown, never blocked (BRD-113)."""
+        return self.used_points > self.capacity_points
 
 
 def capacity(
@@ -206,6 +213,15 @@ def velocity(records: Sequence[SprintRecord]) -> float | None:
     if not records:
         return None
     return round(sum(record.delivered_points for record in records) / len(records), 1)
+
+
+def planned_sprint(target_sprint: int | None, current: int) -> PlannedSprint | None:
+    """Where an item is planned relative to the current sprint; None when it is not planned."""
+    if target_sprint is None:
+        return None
+    if target_sprint <= current:
+        return PlannedSprint.CURRENT
+    return PlannedSprint.NEXT if target_sprint == current + 1 else PlannedSprint.LATER
 
 
 def is_late(target_sprint: int | None, current: int) -> bool:

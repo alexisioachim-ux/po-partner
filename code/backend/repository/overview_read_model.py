@@ -27,6 +27,7 @@ from backend.domain.enumerations import (
     FeatureOrigin,
     FeedbackStatus,
     SchedulerRunStatus,
+    TradeOffStatus,
 )
 from backend.repository.backlog_read_model import backlog
 from backend.repository.read_models import (
@@ -149,7 +150,7 @@ def _to_decide(
     open_trade_offs = [
         trade_off.summary
         for trade_off in (recommendation.trade_offs if recommendation else [])
-        if trade_off.changes and not trade_off.settled
+        if trade_off.status == TradeOffStatus.TO_DECIDE
     ]
     runs = list_runs(session, 1)
     failed_run = bool(runs) and runs[0].status == SchedulerRunStatus.FAILED

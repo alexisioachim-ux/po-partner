@@ -35,23 +35,31 @@ class ItemEstimate(BaseModel):
     dependencies: list[str] = Field(description="Exact titles from `backlog`; may be empty")
 
 
-class ProposedChange(BaseModel):
-    """A MoSCoW label the prioritizer proposes for one backlog item, to settle a trade-off (M15)."""
-
-    title: str = Field(description="The exact title of an item from `backlog`")
-    moscow: MoscowLabel
-
-
 class TradeOff(BaseModel):
-    """One trade-off, and the changes that would settle it."""
+    """A card for the next sprint (BRD-211): a suggestion (one request) or an arbitrage (a swap)."""
 
-    summary: str = Field(description="What is weighed against what, and who gains; in French")
-    changes: list[ProposedChange] = Field(description="May be empty when nothing needs to change")
+    gains: str = Field(
+        description="The exact title, from `backlog`, of the unplanned request the card offers to "
+        "plan into the next sprint"
+    )
+    waits: str | None = Field(
+        description="For an arbitrage, the exact title, from `backlog`, of the request planned into "
+        "the next sprint that would come out for `gains`; null for a suggestion"
+    )
+    summary: str = Field(
+        description="One or two sentences, in French: why, with the distinct customers and the "
+        "points against `next_sprint_free_points`"
+    )
 
 
 class PrioritizationReport(BaseModel):
     """The prioritizer's answer for one batch."""
 
     estimates: list[ItemEstimate] = Field(description="One per item of `items`")
-    recommendation: str = Field(description="The next sprint within capacity, in French")
-    trade_offs: list[TradeOff] = Field(description="Each trade-off made")
+    recommendation: str = Field(
+        description="In French: the unplanned requests proposed for the next sprint within "
+        "`next_sprint_free_points`, those that wait, and why; every explanation goes here"
+    )
+    trade_offs: list[TradeOff] = Field(
+        description="The suggestions and arbitrages for the next sprint; empty when there is none"
+    )

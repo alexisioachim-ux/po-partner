@@ -2,7 +2,7 @@
 // The PO's staged backlog edits, kept in the page until « Enregistrer » (BRD-117, M15).
 // These functions only assemble the set the API receives; whether a value is allowed, and what the
 // ranking and capacity become, is the API's answer to POST /backlog/simulation.
-import type { FeatureEdit, Moscow, ProposedChange, RiceName, Status } from "../api/types";
+import type { FeatureEdit, RiceName, Status } from "../api/types";
 
 export type StagedEdits = Record<string, FeatureEdit>;
 
@@ -53,23 +53,6 @@ export function discard(
     next.unlock = current.unlock?.filter((item) => item !== part);
   }
   return withEdit(edits, next);
-}
-
-/** « Appliquer en simulation »: the labels a trade-off proposes. */
-export function applyTradeOff(edits: StagedEdits, changes: ProposedChange[]): StagedEdits {
-  return changes.reduce((staged, change) => stage(staged, change.feature_id, { moscow: change.moscow }), edits);
-}
-
-/** « Garder tel quel »: the current labels of the items a trade-off names, kept and locked as they are. */
-export function keepAsIs(
-  edits: StagedEdits,
-  changes: ProposedChange[],
-  currentLabel: (featureId: string) => Moscow | null,
-): StagedEdits {
-  return changes.reduce((staged, change) => {
-    const label = currentLabel(change.feature_id);
-    return label ? stage(staged, change.feature_id, { moscow: label }) : staged;
-  }, edits);
 }
 
 /** The status the PO picked; « livré » carries the points the item actually took (BRD-118). */

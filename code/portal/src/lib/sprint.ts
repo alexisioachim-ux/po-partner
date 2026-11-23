@@ -4,17 +4,19 @@
 // functions place them on the page and word them in French.
 import type { BacklogItem, Capacity, Sprint, SprintChoice } from "../api/types";
 
-/** The widths of a sprint's bar, in percent of the larger of the capacity and its planned points. */
+/** The widths of a sprint's bar, in percent of the larger of the capacity and the points it takes. */
 export interface BarSegments {
+  delivered: number; // what the sprint already delivered, at the actual points: it used the sprint
   roadmap: number;
   feedback: number;
   share: number; // where the roadmap's share sits, as a marker: never checked (BRD-163)
 }
 
 export function barSegments(capacity: Capacity): BarSegments {
-  const scale = Math.max(capacity.capacity_points, capacity.planned_points, 1);
+  const scale = Math.max(capacity.capacity_points, capacity.used_points, 1);
   const percent = (points: number) => Math.round((points / scale) * 100);
   return {
+    delivered: percent(capacity.delivered_points),
     roadmap: percent(capacity.roadmap_points),
     feedback: percent(capacity.feedback_points),
     share: percent(capacity.roadmap_share_points),

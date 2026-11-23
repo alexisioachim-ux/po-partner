@@ -31,7 +31,7 @@ class DecisionFacts:
 
     scheduler_stale: bool
     last_run_errors: list[str]
-    open_trade_offs: list[str]  # the summary of each trade-off not settled yet
+    open_trade_offs: list[str]  # the summary of each trade-off still to decide (BRD-211)
     carried_over: int  # open items in the current sprint whose own sprint has ended (M19)
     new_themes: list[NewTheme]
     feedbacks_waiting: int

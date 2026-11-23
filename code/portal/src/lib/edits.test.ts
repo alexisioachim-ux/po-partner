@@ -2,12 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  applyTradeOff,
   asList,
   countChanges,
   discard,
   giveBack,
-  keepAsIs,
   setSprint,
   setStatus,
   setValue,
@@ -38,22 +36,6 @@ describe("staged edits", () => {
     const edits = discard(setValue({}, A, "effort", 13), A, "effort");
     expect(edits).toEqual({});
     expect(countChanges(edits)).toBe(0);
-  });
-
-  it("applies a trade-off's labels, or keeps the current ones", () => {
-    const changes = [
-      { feature_id: A, title: "Permissions", moscow: "must" as const },
-      { feature_id: B, title: "SSO", moscow: "should" as const },
-    ];
-    expect(asList(applyTradeOff({}, changes))).toEqual([
-      { feature_id: A, moscow: "must" },
-      { feature_id: B, moscow: "should" },
-    ]);
-    const current = { [A]: "should", [B]: "must" } as const;
-    expect(asList(keepAsIs({}, changes, (id) => current[id as keyof typeof current]))).toEqual([
-      { feature_id: A, moscow: "should" },
-      { feature_id: B, moscow: "must" },
-    ]);
   });
 
   it("plans an item into a sprint or out of any, and counts it once", () => {

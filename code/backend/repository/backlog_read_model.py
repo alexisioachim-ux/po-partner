@@ -6,8 +6,9 @@ values with their reasons and locks, its move since the PO's last visit, and
 whether it is a Must the AI proposes for the next sprint or an item carried over
 twice; the sprints (M19: the current and the next in full, later ones in short,
 the record of ended sprints, BRD-167, BRD-170); the latest recommendation and
-its trade-offs, each marked settled once the PO has locked the MoSCoW of every
-item it names.
+its cards for the next sprint, each checked against the backlog as it is now
+(BRD-211, `backend.domain.trade_offs`). A trade-off stored before
+BRD-211, without its two requests, is not shown.
 
 `simulate_backlog` shows the same screen with the PO's staged edits applied in
 memory (BRD-117, BRD-302): the edits go through `backend.domain.backlog_edits`
@@ -32,9 +33,10 @@ from backend.domain.backlog_edits import (
     apply_edit,
     check_unique,
 )
-from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, Moscow
+from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, Moscow, TradeOffStatus
 from backend.domain.scoring import BacklogPosition, RiceScales, position_backlog
-from backend.domain.sprints import is_late
+from backend.domain.sprints import is_late, planned_sprint
+from backend.domain.trade_offs import RequestState, trade_off_status
 from backend.repository.feature_queries import (
     all_features,
     backlog_facts,
@@ -78,20 +80,20 @@ class BacklogItemView(FeatureView):
     late: bool  # open and carried over at least twice (BRD-170)
 
 
-class ProposedChangeView(BaseModel):
-    """A MoSCoW label a trade-off proposes for one item."""
+class TradeOffSideView(BaseModel):
+    """One of the two requests a trade-off sets against each other."""
 
     feature_id: UUID
     title: str
-    moscow: str
 
 
 class TradeOffView(BaseModel):
-    """One trade-off of the recommendation; settled once every item it names has a locked label."""
+    """One card for the next sprint: the request offered, the one that waits (None: a suggestion)."""
 
+    gains: TradeOffSideView
+    waits: TradeOffSideView | None
     summary: str
-    changes: list[ProposedChangeView]
-    settled: bool
+    status: TradeOffStatus
 
 
 class RecommendationView(BaseModel):
@@ -193,7 +195,7 @@ def _view(
                 for feature in features
             ],
         ),
-        recommendation=_recommendation(session, states),
+        recommendation=_recommendation(session, states, current),
         scales=read_scales(session),
         simulated=bool(edited),
     )
@@ -233,31 +235,51 @@ def _move(before: int | None, after: int | None) -> tuple[int | None, bool]:
 
 
 def _recommendation(
-    session: Session, states: dict[UUID, EditableFeature]
+    session: Session,
+    states: dict[UUID, EditableFeature],
+    current: int,
 ) -> RecommendationView | None:
-    """The latest recommendation; a trade-off is settled when the PO locked every label it names."""
+    """The latest recommendation, each card checked against `states` in sprint `current`."""
     calls = successful_calls(session, PRIORITIZER, limit=1)
     if not calls:
         return None
     call = calls[0]
     output = call.output or {}
-    trade_offs = []
-    for trade_off in output.get("trade_offs", []):
-        changes = [
-            ProposedChangeView(**change)
-            for change in trade_off.get("changes", [])
-            if UUID(change["feature_id"]) in states
-        ]
-        settled = bool(changes) and all(
-            states[change.feature_id].moscow_locked for change in changes
-        )
-        trade_offs.append(
-            TradeOffView(summary=trade_off["summary"], changes=changes, settled=settled)
-        )
+    trade_offs = [
+        _trade_off(trade_off, states, current) for trade_off in output.get("trade_offs", [])
+    ]
     return RecommendationView(
         text=output.get("recommendation", ""),
-        trade_offs=trade_offs,
+        trade_offs=[trade_off for trade_off in trade_offs if trade_off is not None],
         made_at=call.created_at,
         items_estimated=len(output.get("estimates", [])),
         cost_usd=call.cost_usd,
+    )
+
+
+def _trade_off(
+    stored: dict,
+    states: dict[UUID, EditableFeature],
+    current: int,
+) -> TradeOffView | None:
+    """A stored trade-off and where it stands; None when stored before BRD-211 or an item is gone."""
+    if "gains" not in stored or "waits" not in stored:
+        return None
+    gains = TradeOffSideView(**stored["gains"])
+    waits = TradeOffSideView(**stored["waits"]) if stored["waits"] else None
+    if any(side.feature_id not in states for side in (gains, waits) if side is not None):
+        return None
+
+    def request_state(side: TradeOffSideView) -> RequestState:
+        state = states[side.feature_id]
+        return RequestState(
+            open=state.status not in CLOSED_STATUSES,
+            sprint=planned_sprint(state.target_sprint, current),
+        )
+
+    return TradeOffView(
+        gains=gains,
+        waits=waits,
+        summary=stored["summary"],
+        status=trade_off_status(request_state(gains), request_state(waits) if waits else None),
     )

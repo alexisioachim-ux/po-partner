@@ -172,10 +172,13 @@ a.fig:hover, button.fig:hover { border-color: var(--line-hover); color: var(--in
 .pop { position: absolute; right: 0; top: 42px; z-index: 6; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; width: 300px; font-size: 13px; }
 .sprint { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 6px; }
 .sprint p { margin: 0; }
+.sprintlink { cursor: pointer; border-radius: 10px; padding: 8px; margin: -8px; }
+.sprintlink:hover, .sprintlink:focus-visible { background: var(--hover); outline: none; }
 .signal { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
 .signal p { margin: 0; font-size: 13px; }
 .capbig { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
 .cap { height: 12px; border-radius: 999px; background: var(--line-2); overflow: hidden; display: flex; }
+.cap .d { background: var(--good); height: 100%; }
 .cap .r { background: var(--ink); height: 100%; }
 .cap .f { background: var(--faint); height: 100%; }
 .cap.over { box-shadow: 0 0 0 2px var(--bad); }
@@ -183,7 +186,7 @@ a.fig:hover, button.fig:hover { border-color: var(--line-hover); color: var(--in
 .capmark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink-3); border-radius: 1px; }
 .tabsrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .sq { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
-.legrow { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.legrow { display: flex; gap: 8px; align-items: center; font-size: 13px; flex-wrap: wrap; white-space: nowrap; }
 .warn { display: flex; gap: 6px; align-items: flex-start; color: var(--bad); font-size: 13px; font-weight: 500; margin: 4px 0 0; }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: #fff; flex-wrap: wrap; align-self: flex-start; }
 .seg button { border: 0; background: transparent; padding: 0 10px; min-height: 32px; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--ink-3); }

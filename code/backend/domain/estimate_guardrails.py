@@ -8,11 +8,12 @@ The answer is a proposal; these rules hold whatever it says:
 - every other value sits on its scale and carries a rationale, and the MoSCoW
   label carries one: otherwise the item's estimate is refused as a whole, so no
   number is ever stored without its reason;
-- dependencies name existing backlog items, never the item itself; risks and
-  trade-offs that say nothing are dropped;
-- a trade-off's proposed change names an item by its exact backlog title, once,
-  and never an item whose MoSCoW the PO locked (M15); any other change is dropped,
-  and the trade-off stays, stated, with the changes that remain.
+- dependencies name existing backlog items, never the item itself; risks that
+  say nothing are dropped;
+- a card for the next sprint names open customer requests by their exact
+  titles and says why: `gains`, planned into no sprint, alone for a
+  suggestion; with `waits`, planned into the next sprint, for an arbitrage
+  that swaps them; any other is dropped (BRD-211, `backend.domain.trade_offs`).
 
 Every correction is counted. Works on the prioritizer's answer schema, plain data.
 """
@@ -28,25 +29,33 @@ from backend.agents.prioritizer.schema import (
     PrioritizationReport,
     TradeOff,
 )
-from backend.domain.enumerations import Moscow
+from backend.domain.enumerations import PlannedSprint
 from backend.domain.scoring import RICE_INPUTS, RiceScales, is_on_scale
 
 
 @dataclass(frozen=True)
-class GuardedChange:
-    """A proposed MoSCoW label for one backlog item, its title resolved to the item."""
+class BacklogRequest:
+    """An open customer request, as the card check needs it: its id, and where it is planned."""
+
+    feature_id: UUID
+    sprint: PlannedSprint | None
+
+
+@dataclass(frozen=True)
+class GuardedRequest:
+    """One side of a trade-off, its title resolved to the item."""
 
     feature_id: UUID
     title: str
-    moscow: Moscow
 
 
 @dataclass(frozen=True)
 class GuardedTradeOff:
-    """A trade-off as stored: what is weighed, and the changes that would settle it."""
+    """A card as stored: the request offered for the next sprint, the one that waits if any, why."""
 
+    gains: GuardedRequest
+    waits: GuardedRequest | None  # None: a suggestion
     summary: str
-    changes: list[GuardedChange]
 
 
 @dataclass(frozen=True)
@@ -65,13 +74,13 @@ def guard_estimates(
     titles: Mapping[str, str],
     locked: Mapping[str, Mapping[str, float]],
     scales: RiceScales,
-    backlog_titles: Collection[str],
-    changeable: Mapping[str, UUID],
+    requests: Mapping[str, BacklogRequest],
 ) -> GuardedEstimates:
     """Apply the guardrails.
 
-    `titles` maps each ref of the batch to the item's title; `changeable` maps the
-    exact title of each backlog item whose MoSCoW the PO has not locked to its id.
+    `titles` maps each ref of the batch to the item's title; `requests` maps the
+    exact title of each open customer request, the backlog the prioritizer saw,
+    to what the trade-off checks need of it.
     """
     counts: Counter[str] = Counter()
     accepted: dict[str, ItemEstimate] = {}
@@ -87,18 +96,19 @@ def guard_estimates(
             titles[estimate.ref],
             locked.get(estimate.ref, {}),
             scales,
-            backlog_titles,
+            requests.keys(),
             counts,
         )
         if guarded is not None:
             accepted[estimate.ref] = guarded
     refused = [ref for ref in titles if ref not in accepted]
-    trade_offs = [
-        _guard_trade_off(trade_off, changeable, counts)
-        for trade_off in report.trade_offs
-        if trade_off.summary.strip()
-    ]
-    counts["trade_off_dropped"] += len(report.trade_offs) - len(trade_offs)
+    trade_offs = []
+    for trade_off in report.trade_offs:
+        guarded_trade_off = _guard_trade_off(trade_off, requests)
+        if guarded_trade_off is None:
+            counts["trade_off_dropped"] += 1
+        else:
+            trade_offs.append(guarded_trade_off)
     return GuardedEstimates(
         accepted=accepted,
         refused=refused,
@@ -151,14 +161,20 @@ def _guard_item(
 
 
 def _guard_trade_off(
-    trade_off: TradeOff, changeable: Mapping[str, UUID], counts: Counter[str]
-) -> GuardedTradeOff:
-    """The trade-off with only the changes the PO can apply: known titles, not locked, once each."""
-    changes: dict[UUID, GuardedChange] = {}
-    for change in trade_off.changes:
-        feature_id = changeable.get(change.title)
-        if feature_id is None or feature_id in changes:
-            counts["trade_off_change_dropped"] += 1
-            continue
-        changes[feature_id] = GuardedChange(feature_id, change.title, Moscow(change.moscow))
-    return GuardedTradeOff(trade_off.summary.strip(), list(changes.values()))
+    trade_off: TradeOff, requests: Mapping[str, BacklogRequest]
+) -> GuardedTradeOff | None:
+    """The card with its requests resolved, or None when it names them wrongly or says nothing."""
+    summary = trade_off.summary.strip()
+    gains = requests.get(trade_off.gains)
+    if not summary or gains is None or gains.sprint is not None:
+        return None
+    if trade_off.waits is None:
+        return GuardedTradeOff(GuardedRequest(gains.feature_id, trade_off.gains), None, summary)
+    waits = requests.get(trade_off.waits)
+    if waits is None or waits.sprint != PlannedSprint.NEXT:
+        return None
+    return GuardedTradeOff(
+        gains=GuardedRequest(gains.feature_id, trade_off.gains),
+        waits=GuardedRequest(waits.feature_id, trade_off.waits),
+        summary=summary,
+    )

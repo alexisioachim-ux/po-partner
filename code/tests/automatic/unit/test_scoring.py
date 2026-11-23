@@ -28,6 +28,7 @@ from backend.domain.sprints import (
     free_points,
     history,
     is_late,
+    planned_sprint,
     sprint_lines,
     velocity,
 )
@@ -147,10 +148,12 @@ def test_capacity_is_checked_on_the_total_shown_red_and_the_share_only_shown():
     over = capacity(lines, 5, 40, 0.5)
     assert (over.roadmap_points, over.feedback_points, over.planned_points) == (30, 13, 43)
     assert (over.lines_without_points, over.exceeded, over.free_points) == (1, True, 0)
-    assert (over.roadmap_share_points, over.delivered_points) == (20, 5)
+    assert (over.roadmap_share_points, over.delivered_points, over.used_points) == (20, 5, 48)
     assert free_points(lines, 40) == 0
     within = capacity(sprint_lines([roadmap(30, CURRENT)], CURRENT, CURRENT), 0, 40, 0.5)
     assert (within.planned_points, within.exceeded, within.free_points) == (30, False, 10)
+    done = capacity(sprint_lines([roadmap(30, CURRENT)], CURRENT, CURRENT), 12, 40, 0.5)
+    assert (done.used_points, done.exceeded, done.free_points) == (42, True, 0)  # delivered uses it
 
 
 def test_delivered_points_take_the_actual_points_else_the_effort():
@@ -175,6 +178,16 @@ def test_delivered_points_take_the_actual_points_else_the_effort():
 def test_an_item_carried_over_twice_is_late():
     assert not is_late(CURRENT, CURRENT) and not is_late(CURRENT - 1, CURRENT)
     assert is_late(CURRENT - 2, CURRENT) and not is_late(None, CURRENT)
+
+
+def test_the_prioritizer_sees_where_an_item_is_planned():
+    """BRD-211: a carried-over item counts in the current sprint; None when not planned."""
+    assert planned_sprint(None, CURRENT) is None
+    assert planned_sprint(CURRENT - 1, CURRENT) == planned_sprint(CURRENT, CURRENT) == "current"
+    assert (planned_sprint(CURRENT + 1, CURRENT), planned_sprint(CURRENT + 3, CURRENT)) == (
+        "next",
+        "later",
+    )
 
 
 def test_the_roadmap_share_is_a_fraction():
