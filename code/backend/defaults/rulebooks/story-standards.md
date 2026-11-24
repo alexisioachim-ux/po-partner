@@ -22,7 +22,7 @@ Le nombre de critères, l'échelle de points, les tailles et les tailles à déc
 ## Hypothèses et questions ouvertes
 
 - **Hypothèse** : ce que l'on suppose vrai pour écrire la story (un volume, un appareil, un comportement actuel).
-- **Question ouverte** : ce que Camille ou la squad doit trancher avant de commencer ; une question bloquante le dit.
+- **Question ouverte** : ce que le PO ou la squad doit trancher avant de commencer ; une question bloquante le dit.
 
 ## INVEST
 

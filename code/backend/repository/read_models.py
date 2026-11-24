@@ -753,6 +753,12 @@ def _neighbours(session: Session, feature: Feature) -> list[NeighbourView]:
     ]
 
 
+def calls_since(session: Session, agent: str, since: datetime) -> int:
+    """How many calls the agent made since `since`, whatever their outcome."""
+    query = select(func.count()).select_from(AiCall)
+    return session.exec(query.where(AiCall.agent == agent, AiCall.created_at >= since)).one()
+
+
 def successful_calls(
     session: Session, agent: str, *, since: datetime | None = None, limit: int | None = None
 ) -> list[AiCall]:

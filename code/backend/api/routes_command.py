@@ -14,7 +14,6 @@ item or version, `422` for a refused edit or a closed item: the services refuse,
 the app answers each refusal with its status (`app.REFUSALS`).
 """
 
-from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
@@ -31,11 +30,11 @@ from backend.repository import backlog_read_model, read_models, story_read_model
 from backend.repository.backlog_read_model import BacklogView
 from backend.repository.read_models import FeatureDetail
 from backend.repository.story_read_model import StoryAnswer, StoryView
-from backend.services.analyse import analyse_pending
+from backend.services.analyse import AnalyseResult, analyse_pending
 from backend.services.backlog import BacklogItem, add_roadmap_item
-from backend.services.ingest import ingest_source
+from backend.services.ingest import IngestResult, ingest_source
 from backend.services.override import override_input, save_backlog_edits, set_status
-from backend.services.prioritise import prioritise_pending
+from backend.services.prioritise import PrioritiseResult, prioritise_pending
 from backend.services.validate_story import set_story_validation
 from backend.services.write_story import write_story
 from backend.sources.source_item import SourceError
@@ -62,6 +61,19 @@ class StatusRequest(BaseModel):
     """The PO's decision on an item: candidat, retenu, écarté."""
 
     status: FeatureStatus
+
+
+class ChannelError(BaseModel):
+    """A channel that could not be read: its error, never a record."""
+
+    error: str
+
+
+class AnalyseNowAnswer(BaseModel):
+    """« Analyser maintenant »: each channel's ingest, or its error, then the analysis (M27)."""
+
+    ingest: dict[str, IngestResult | ChannelError]
+    analyse: AnalyseResult
 
 
 @router.post("/backlog/edits", response_model=BacklogView)
@@ -94,34 +106,34 @@ def status(feature_id: UUID, body: StatusRequest, request_session: SessionDepend
     return read_models.feature_detail(request_session, feature_id)
 
 
-@router.post("/commands/analyse-now")
+@router.post("/commands/analyse-now", response_model=AnalyseNowAnswer)
 def analyse_now(request_session: SessionDependency, process: ResourcesDependency):
     """Ingest every source, then analyse one batch: what one scheduler run does first.
 
     A channel that cannot be read answers its error under its name; the others
     are ingested and analysed all the same (M24).
     """
-    ingested: dict[str, dict] = {}
+    ingested: dict[str, IngestResult | ChannelError] = {}
     for connector in process.connectors:
         try:
-            result = ingest_source(request_session, connector, process.pseudonym_secret)
+            ingested[connector.source.value] = ingest_source(
+                request_session, connector, process.pseudonym_secret
+            )
         except SourceError as error:
-            ingested[connector.source.value] = {"error": str(error)}
-            continue
-        ingested[connector.source.value] = asdict(result)
+            ingested[connector.source.value] = ChannelError(error=str(error))
     analysed = analyse_pending(request_session, process.claude, process.connectors)
     if analysed.busy:
         raise HTTPException(status_code=409, detail="an analysis is already running")
-    return {"ingest": ingested, "analyse": asdict(analysed)}
+    return AnalyseNowAnswer(ingest=ingested, analyse=analysed)
 
 
-@router.post("/commands/prioritise-now")
+@router.post("/commands/prioritise-now", response_model=PrioritiseResult)
 def prioritise_now(request_session: SessionDependency, process: ResourcesDependency):
     """Estimate one batch of new or changed items, then re-rank the backlog."""
     result = prioritise_pending(request_session, process.claude)
     if result.busy:
         raise HTTPException(status_code=409, detail="a prioritisation is already running")
-    return asdict(result)
+    return result
 
 
 @router.post("/features/{feature_id}/stories", response_model=StoryAnswer)

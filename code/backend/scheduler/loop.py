@@ -4,12 +4,13 @@
 Each run opens its `scheduler_run` row, then runs its steps, each in its own unit
 of work: ingest from each source, then analyse one batch, then prioritise one
 batch (M11), then draft the stories of Must items without one when the switch is
-on (M17). At start, before the first run, it closes the runs a kill left open and puts the starting backlog in
-place (M9). A failing step is
-recorded in the run's `errors` (its class and message, never content) and the
-next steps still run: an Airtable outage does not stop the analysis of what was
-already ingested. The run ends `failed` when a step failed, else `ok`, with the
-counts of every step (`ingest.airtable.stored`, `analyse.analysed`, ...).
+on (M17), then the nightly review, which skips itself on most runs (M28). At
+start, before the first run, it closes the runs a kill left open and puts the
+starting backlog in place (M9). A failing step is recorded in the run's `errors`
+(its class and message, never content) and the next steps still run: an Airtable
+outage does not stop the analysis of what was already ingested. The run ends
+`failed` when a step failed, else `ok`, with the counts of every step
+(`ingest.airtable.stored`, `analyse.analysed`, ...).
 
 The interval counts from the start of a run, so a run longer than the interval is
 followed at once by the next. A stop (SIGTERM, SIGINT) is honoured between runs:
@@ -36,6 +37,7 @@ from backend.services.analyse import analyse_pending
 from backend.services.backlog import load_starting_backlog, read_starting_backlog
 from backend.services.ingest import ingest_source
 from backend.services.prioritise import prioritise_pending
+from backend.services.review import review_latest
 from backend.services.write_story import draft_stories
 from backend.sources.connectors import connectors_from
 from backend.sources.source_item import SourceConnector
@@ -92,6 +94,7 @@ def build_steps(config: Config) -> list[tuple[str, Step]]:
         ("prioritise", lambda session, run_id: prioritise_pending(session, client, run_id))
     )
     steps.append(("draft_stories", lambda session, run_id: draft_stories(session, client, run_id)))
+    steps.append(("review", lambda session, run_id: review_latest(session, client, run_id)))
     return steps
 
 

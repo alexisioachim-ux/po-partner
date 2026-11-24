@@ -7,6 +7,7 @@ export const ICON_PATHS = {
   comment: "M5 5h14v10H9l-4 4z",
   up: "M12 19V5 M6 11l6-6 6 6",
   down: "M12 5v14 M6 13l6 6 6-6",
+  chevron: "M6 15l6-6 6 6",
   right: "M5 12h14 M13 6l6 6-6 6",
   left: "M19 12H5 M11 6l-6 6 6 6",
   copy: "M9 9h11v11H9z M5 15V4h11",

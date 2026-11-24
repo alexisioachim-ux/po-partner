@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useToast } from "../components/Toast";
 import { errorText, formatSeconds, formatUsd, plural } from "../lib/format";
+import { analyseNowOutcome } from "../lib/analyseNow";
 import { storyOutcome } from "../lib/story";
 import { ApiError, api } from "./client";
 import { useRefreshAll } from "./queries";
@@ -29,14 +30,7 @@ export function useAnalyseNow() {
   return useMutation({
     mutationFn: () => timed(api.analyseNow),
     onSuccess: ([result, elapsed]) => {
-      const { analyse } = result;
-      const stored = Object.values(result.ingest).reduce((total, source) => total + source.stored, 0);
-      const head = analyse.batch
-        ? `${plural(analyse.analysed, "feedback analysé", "feedbacks analysés")}`
-        : stored
-          ? `${plural(stored, "feedback reçu", "feedbacks reçus")}, analysé${stored > 1 ? "s" : ""} au prochain passage`
-          : "Rien de nouveau à analyser";
-      toast(`${head} · ${formatSeconds(elapsed)} · ${formatUsd(analyse.cost_usd)}`);
+      toast(`${analyseNowOutcome(result)} · ${formatSeconds(elapsed)} · ${formatUsd(result.analyse.cost_usd)}`);
       void refresh();
     },
     onError: (error) => toast(refusal(error, "Une analyse est déjà en cours : réessayez dans un instant.")),

@@ -14,7 +14,7 @@ Trois offres :
 
 ## L'équipe produit
 
-Camille est la seule Product Owner de Taskflow. Elle travaille avec deux squads, en sprints de deux semaines ; leur capacité par sprint, en points de story, est un réglage.
+Taskflow a un seul Product Owner, le PO, qui travaille avec deux squads, en sprints de deux semaines ; leur capacité par sprint, en points de story, est un réglage.
 
 ## Qui nous écrit
 
@@ -32,7 +32,7 @@ Tableau, Gantt / planning, Intégrations, Mobile, Notifications, Permissions, Ex
 
 ## Objectifs du trimestre
 
-Proposés par défaut ; Camille les remplace par les siens.
+Proposés par défaut ; le PO les remplace par les siens.
 
 1. **Fidéliser les grands comptes** : garder le taux de départ annuel des comptes Enterprise sous 5 %.
 2. **Faire passer plus d'équipes de Free à Pro** : +20 % de conversions sur le trimestre.

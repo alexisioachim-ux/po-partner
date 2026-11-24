@@ -1,6 +1,8 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-// Tableau de bord (HLD-070, BRD-160, BRD-161): what changed since the last visit, what waits for a
-// decision, the week's highlights, the themes; a chosen theme opens its latest feedbacks and the items it feeds.
+// Tableau de bord (HLD-070, BRD-160, BRD-161), in four sections: what changed since the last visit; what
+// waits for a decision; what the customers say (the week's highlights, then the themes; a chosen theme opens
+// its latest feedbacks and the items it feeds); the agents' last nightly review (M28). The colours are the
+// Backlog's: customer requests in blue, themes in their trend's colour, the ranking in the roadmap's navy.
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -8,6 +10,7 @@ import { useOverview, useThemes } from "../../api/queries";
 import { AiMark, Icon } from "../../components/Icon";
 import { ErrorBanner, Loading } from "../../components/States";
 import { absoluteTime, formatUsd, plural, sinceLabel } from "../../lib/format";
+import { AgentReviewCard } from "./AgentReviewCard";
 import { DecisionList } from "./DecisionList";
 import { ThemeGrid } from "./ThemeGrid";
 import { ThemePanel } from "./ThemePanel";
@@ -46,13 +49,16 @@ export function DashboardScreen() {
         </div>
       </div>
 
-      <section className="since" aria-label="Depuis votre dernière visite">
-        <div className="fig" title="L'écran Feedbacks arrive à la prochaine étape">
+      <div className="section-head">
+        <span className="label">Ce qui a changé</span>
+      </div>
+      <section className="since" aria-label="Ce qui a changé">
+        <div className="fig fig-feedbacks" title="L'écran Feedbacks arrive à la prochaine étape">
           <span className="v">{view.figures.new_feedbacks}</span>
           <span className="t">{view.figures.new_feedbacks > 1 ? "nouveaux feedbacks" : "nouveau feedback"}</span>
         </div>
         {newTheme ? (
-          <button className="fig" type="button" onClick={() => setThemeId(newTheme.id)}>
+          <button className="fig fig-themes" type="button" onClick={() => setThemeId(newTheme.id)}>
             <span className="v">{view.figures.new_themes}</span>
             <span className="t">
               {view.figures.new_themes > 1 ? "nouveaux motifs" : "nouveau motif"}
@@ -60,12 +66,12 @@ export function DashboardScreen() {
             </span>
           </button>
         ) : (
-          <div className="fig">
+          <div className="fig fig-themes">
             <span className="v">{view.figures.new_themes}</span>
             <span className="t">nouveau motif</span>
           </div>
         )}
-        <Link className="fig" to="/backlog">
+        <Link className="fig fig-ranks" to="/backlog">
           <span className="v">{view.figures.rank_changes}</span>
           <span className="t">
             {view.figures.rank_changes > 1 ? "éléments ont changé de rang" : "élément a changé de rang"}
@@ -76,26 +82,26 @@ export function DashboardScreen() {
 
       <DecisionList overview={view} onShowTheme={setThemeId} />
 
-      <section className="card">
-        <div className="spread">
-          <h2 className="h2">Points saillants</h2>
-          {view.highlights.latest_at && (
-            <AiMark
-              title={`Rédigés par l'analyste · ${plural(view.highlights.calls, "analyse")} · ${plural(
-                view.highlights.feedbacks,
-                "feedback",
-              )} · ${formatUsd(view.highlights.cost_usd)} · dernière le ${absoluteTime(view.highlights.latest_at)}`}
-            />
-          )}
+      <section className="stack" aria-label="Ce que disent les clients">
+        <div className="section-head">
+          <h2 className="h2">Ce que disent les clients</h2>
+          <p className="section-sub">Les points saillants, rédigés par l'analyste, puis les motifs ; un motif ouvre ses feedbacks.</p>
         </div>
-        <Highlights items={view.highlights.items} />
-      </section>
-
-      <section className="stack" aria-label="Motifs récurrents">
-        <div className="head">
-          <h2 className="h2">Motifs récurrents</h2>
-          <span className="muted small">Un motif ouvre ses feedbacks</span>
+        <div className="card card-ai">
+          <div className="spread">
+            <h3 className="h3">Points saillants</h3>
+            {view.highlights.latest_at && (
+              <AiMark
+                title={`Rédigés par l'analyste · ${plural(view.highlights.calls, "analyse")} · ${plural(
+                  view.highlights.feedbacks,
+                  "feedback",
+                )} · ${formatUsd(view.highlights.cost_usd)} · dernière le ${absoluteTime(view.highlights.latest_at)}`}
+              />
+            )}
+          </div>
+          <Highlights items={view.highlights.items} />
         </div>
+        <h3 className="h3">Motifs récurrents</h3>
         {themes.isPending && <Loading blocks={1} />}
         {themes.isError && <ErrorBanner error={themes.error} retry={() => void themes.refetch()} />}
         {themes.data && (
@@ -108,6 +114,8 @@ export function DashboardScreen() {
       </section>
 
       {chosen && <ThemePanel theme={chosen} onClose={() => setThemeId(null)} />}
+
+      <AgentReviewCard review={view.agent_review} />
     </main>
   );
 }

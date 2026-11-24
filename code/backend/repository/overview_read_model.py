@@ -10,6 +10,8 @@ the browser, else the Monday of the current week. It holds:
   newest first, each once: the week's highlights without a new table or AI call;
 - the scheduler's state for the top bar (last run, interval, stale or failing,
   the channels read) and what the AI cost today (UTC day);
+- the nightly review (M28): each agent's average and the outputs scored below the
+  PO's bar, read from the last two reviewer calls (HLD-135);
 - the portal's own settings: refresh interval, product and PO names.
 """
 
@@ -29,6 +31,7 @@ from backend.domain.enumerations import (
     SchedulerRunStatus,
     TradeOffStatus,
 )
+from backend.domain.review import REVIEWED_AGENTS, REVIEWER
 from backend.repository.backlog_read_model import backlog
 from backend.repository.read_models import (
     RunView,
@@ -43,6 +46,7 @@ from backend.repository.tables import AiCall, Feature, Feedback, Theme, utc_now
 ANALYST = "analyst"
 REFRESH_SECONDS_SETTING = "portal.refresh_seconds"
 STALE_AFTER_RUNS_SETTING = "portal.stale_after_runs"
+FLAG_BELOW_SETTING = "review.flag_below"
 MAX_DECISION_CARDS_SETTING = "portal.max_decision_cards"
 WORKSPACE_SETTING = "portal.workspace"
 
@@ -94,6 +98,37 @@ class SchedulerStatusView(BaseModel):
     feedbacks_failed: int
 
 
+class FlaggedOutputView(BaseModel):
+    """One output the review scored below the PO's bar: why, and the story's item for the writer."""
+
+    score: int
+    broken_rules: list[str]
+    note: str
+    feature_id: UUID | None
+
+
+class AgentScoreView(BaseModel):
+    """One agent in the last review: its average, how many outputs, the previous review's average.
+
+    `below_bar`: its average is under the PO's bar (`review.flag_below`), so the portal decides nothing.
+    """
+
+    agent: str
+    average: float
+    count: int
+    below_bar: bool
+    previous_average: float | None
+    flagged: list[FlaggedOutputView]
+
+
+class AgentReviewView(BaseModel):
+    """The last nightly review: when, what it cost, each agent reviewed."""
+
+    reviewed_at: datetime
+    cost_usd: Decimal
+    agents: list[AgentScoreView]
+
+
 class OverviewView(BaseModel):
     """The dashboard, and the top bar of every screen."""
 
@@ -106,6 +141,7 @@ class OverviewView(BaseModel):
     scheduler: SchedulerStatusView
     cost_today_usd: Decimal
     refresh_seconds: int
+    agent_review: AgentReviewView | None
 
 
 def overview(
@@ -126,6 +162,7 @@ def overview(
         scheduler=scheduler,
         cost_today_usd=_cost_since(session, datetime.combine(now.date(), time(), tzinfo=UTC)),
         refresh_seconds=read_setting(session, REFRESH_SECONDS_SETTING),
+        agent_review=_agent_review(session),
     )
 
 
@@ -203,6 +240,45 @@ def _highlights(session: Session, since: datetime) -> HighlightsView:
         feedbacks=sum(len((call.output or {}).get("analyses", [])) for call in calls),
         cost_usd=sum((call.cost_usd for call in calls), Decimal(0)),
         latest_at=calls[0].created_at if calls else None,
+    )
+
+
+def _agent_review(session: Session) -> AgentReviewView | None:
+    """The last review's averages and flagged outputs, against the review before it; None before any."""
+    calls = successful_calls(session, REVIEWER, limit=2)
+    if not calls:
+        return None
+    latest = calls[0].output or {}
+    previous = (calls[1].output or {}) if len(calls) > 1 else {}
+    flag_below = read_setting(session, FLAG_BELOW_SETTING)
+    agents = []
+    for agent in REVIEWED_AGENTS:
+        score = latest.get("averages", {}).get(agent)
+        if score is None:
+            continue
+        before = previous.get("averages", {}).get(agent)
+        flagged = [
+            FlaggedOutputView(
+                score=verdict["score"],
+                broken_rules=verdict["broken_rules"],
+                note=verdict["note"],
+                feature_id=verdict.get("feature_id"),
+            )
+            for verdict in latest.get("verdicts", [])
+            if verdict["agent"] == agent and verdict["score"] < flag_below
+        ]
+        agents.append(
+            AgentScoreView(
+                agent=agent,
+                average=score["average"],
+                count=score["count"],
+                below_bar=score["average"] < flag_below,
+                previous_average=before["average"] if before else None,
+                flagged=flagged,
+            )
+        )
+    return AgentReviewView(
+        reviewed_at=calls[0].created_at, cost_usd=calls[0].cost_usd, agents=agents
     )
 
 

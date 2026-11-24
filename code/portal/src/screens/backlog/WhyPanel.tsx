@@ -142,7 +142,7 @@ export function WhyPanel({
                 {theme ? `${theme.name} · ${TREND[theme.trend].label} · ${theme.weekly_counts.join(" → ")}` : "Pas de motif propre"}
               </div>
             </div>
-            {theme && <Sparkline counts={theme.weekly_counts} fixed />}
+            {theme && <Sparkline counts={theme.weekly_counts} trend={theme.trend} fixed />}
           </div>
           <div className="stack" style={{ gap: 6 }}>
             <Neighbour label="Au-dessus" item={above} fallback="— (premier du classement)" />

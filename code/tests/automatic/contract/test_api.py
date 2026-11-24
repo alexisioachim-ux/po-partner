@@ -24,7 +24,7 @@ from backend.config import load_config
 from backend.defaults import DEFAULTS_DIR
 from backend.domain.enumerations import FeatureOrigin, FeatureStatus, FeedbackStatus, Source
 from backend.repository.locks import analysis_lock, prioritisation_lock
-from backend.repository.settings import load_defaults, read_calendar
+from backend.repository.settings import load_defaults, read_calendar, read_setting
 from backend.repository.tables import (
     AiCall,
     Customer,
@@ -233,8 +233,25 @@ def test_analyse_now_answers_a_channel_down_under_its_name_and_analyses_the_othe
     assert response.status_code == 200
     body = response.json()
     assert body["ingest"]["jira"] == {"error": "jira: 401: Not authorised"}
-    assert body["ingest"]["airtable"]["stored"] == 1
+    assert body["ingest"]["airtable"] == {
+        "fetched": 1,
+        "stored": 1,
+        "already_known": 0,
+        "skipped_blank": 0,
+        "busy": False,
+    }
     assert (body["analyse"]["analysed"], body["analyse"]["outcome"]) == (1, "ok")
+
+
+def test_the_batch_commands_declare_their_answers(api):
+    """M27: the portal reads typed answers, described in the API's own schema."""
+    paths = api().get("/openapi.json").json()["paths"]
+    for path, model in (
+        ("/commands/analyse-now", "AnalyseNowAnswer"),
+        ("/commands/prioritise-now", "PrioritiseResult"),
+    ):
+        answer = paths[path]["post"]["responses"]["200"]["content"]["application/json"]
+        assert answer["schema"] == {"$ref": f"#/components/schemas/{model}"}, path
 
 
 def test_prioritise_now_estimates_and_answers_with_its_counts(api, backlog_session):
@@ -572,7 +589,7 @@ def test_the_overview_counts_since_the_reference_time(api, backlog_session):
     assert view["highlights"]["feedbacks"] >= 2
     assert view["scheduler"]["sources"] == ["airtable"]
     assert view["scheduler"]["feedbacks_waiting"] >= 1
-    assert view["workspace"] == {"product": "Taskflow", "po_name": "Camille"}
+    assert view["workspace"] == read_setting(backlog_session, "portal.workspace")  # the PO's own
     assert Decimal(view["cost_today_usd"]) >= Decimal("0.02")
     assert len(view["to_decide"]) <= 5
     assert client.get("/overview").json()["since_last_visit"] is False

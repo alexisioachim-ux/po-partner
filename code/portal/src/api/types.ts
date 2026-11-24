@@ -222,6 +222,22 @@ export interface DecisionCard {
   details: string[];
 }
 
+/** The nightly review (M28): one agent's average, its previous average, the outputs below the bar. */
+export interface AgentScore {
+  agent: string;
+  average: number;
+  count: number;
+  below_bar: boolean;
+  previous_average: number | null;
+  flagged: { score: number; broken_rules: string[]; note: string; feature_id: string | null }[];
+}
+
+export interface AgentReview {
+  reviewed_at: Iso;
+  cost_usd: Usd;
+  agents: AgentScore[];
+}
+
 export interface Overview {
   since: Iso;
   since_last_visit: boolean;
@@ -240,11 +256,35 @@ export interface Overview {
   };
   cost_today_usd: Usd;
   refresh_seconds: number;
+  agent_review: AgentReview | null;
 }
 
+/** One channel read by « Analyser maintenant » (backend/services/ingest.py, IngestResult). */
+export interface ChannelIngest {
+  fetched: number;
+  stored: number;
+  already_known: number;
+  skipped_blank: number;
+  busy: boolean;
+}
+
+/** A channel that could not be read: its error, never a record (routes_command.py, ChannelError). */
+export interface ChannelError {
+  error: string;
+}
+
+/** POST /commands/analyse-now (routes_command.py, AnalyseNowAnswer). */
 export interface AnalyseNowResult {
-  ingest: Record<string, { stored: number }>;
-  analyse: { busy: boolean; batch: number; analysed: number; failed: number; cost_usd: Usd; outcome: string | null };
+  ingest: Record<string, ChannelIngest | ChannelError>;
+  analyse: {
+    busy: boolean;
+    unreachable_channels: number;
+    batch: number;
+    analysed: number;
+    failed: number;
+    cost_usd: Usd;
+    outcome: string | null;
+  };
 }
 
 export interface PrioritiseNowResult {

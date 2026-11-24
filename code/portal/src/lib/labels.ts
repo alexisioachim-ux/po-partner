@@ -26,10 +26,10 @@ export const SENTIMENT: Record<string, { label: string; className: string }> = {
 };
 
 export const TREND: Record<string, { label: string; icon: IconName; chip: string }> = {
-  rising: { label: "en hausse", icon: "up", chip: "chip-dark" },
-  new: { label: "nouveau", icon: "spark", chip: "chip-line" },
-  stable: { label: "stable", icon: "right", chip: "" },
-  declining: { label: "en baisse", icon: "down", chip: "" },
+  rising: { label: "en hausse", icon: "up", chip: "chip-trend-rising" },
+  new: { label: "nouveau", icon: "spark", chip: "chip-trend-new" },
+  stable: { label: "stable", icon: "right", chip: "chip-trend-stable" },
+  declining: { label: "en baisse", icon: "down", chip: "chip-trend-declining" },
 };
 
 export const MOSCOW: Record<Moscow, { label: string; chip: string }> = {
