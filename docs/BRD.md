@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.10, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 1.11, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -80,7 +80,7 @@ The planning unit is the sprint, and only the sprint (owner, 2026-11-20): every 
 | BRD-012 | Decide what goes into the next sprint and defend it to the CEO, sales and the squads | a spreadsheet nobody trusts; the same debate every sprint; loud accounts win by default | every rank has a visible why, trade-offs are named, and the PO's own judgment overrides and sticks |
 | BRD-013 | Hand the squads stories they can start | stories written late on Thursday, questions come back | a story with criteria, complexity, assumptions and open questions, copied into the squads' tool |
 
-The PO's week with PO Partner (to-be): the inbox is already analysed when the week starts (BRD-011); the backlog is ranked and explained, the PO adjusts and builds the sprint (BRD-012); stories are drafted and refined for the retained items (BRD-013); the assistant answers questions and runs any step from every screen. The PO moves left to right once a week and jumps back whenever something new arrives.
+The PO's week with PO Partner (to-be): the inbox is already analysed when the week starts (BRD-011); the backlog is ranked and explained, the PO adjusts and builds the sprint (BRD-012); stories are drafted and refined for the retained items (BRD-013); the assistant answers questions and runs the screens' actions, analysis aside (BRD-131), from every screen. The PO moves left to right once a week and jumps back whenever something new arrives.
 
 ## 4. Objectives and success measures
 
@@ -96,7 +96,7 @@ The PO's week with PO Partner (to-be): the inbox is already analysed when the we
 
 ### 5.1 In scope (this phase)
 
-- The three blocks of the brief, end to end, on our examples (BRD-101 to BRD-128).
+- The three blocks of the brief, end to end, on our examples (BRD-101 to BRD-128, BRD-171 to BRD-173).
 - Three live channels, read-only: an email mailbox, a ticketing tool, an in-app comment and NPS form.
 - A portal of three workflow screens (Tableau de bord, Feedbacks, Backlog), where each backlog item opens its story, an administration screen, and an assistant available on every screen.
 - PO-owned criteria: four rulebooks edited without a developer (BRD-140).
@@ -105,18 +105,18 @@ The PO's week with PO Partner (to-be): the inbox is already analysed when the we
 
 ### 5.2 Out of scope (this phase)
 
-Business exclusions; technical items deferred are HLD §12.
+Business exclusions of this phase and why; the trigger that brings each one and the shape it takes are in ROADMAP, as are the technical items deferred.
 
-| Item | Why not now | Trigger to revisit |
+| Item | Why not now | Roadmap |
 | --- | --- | --- |
-| Several users, roles, read-only access for stakeholders | one PO in the PoC | a second PO or stakeholders ask for access |
-| User accounts and sign-in | access by invitation for the PoC review (BRD-305) | the first real client |
-| Writing back to the channels; pushing stories to Jira, Linear or Slack | BRD-203; copy as Markdown covers the hand-over | the PO asks for it, as an explicit action per story |
-| Weekly digest by email or Slack | not visible in a live demo | the PO stops opening the portal daily |
-| Several products or workspaces | one product, Taskflow | a second product team |
-| Mobile use | the PO works at a desk | — |
-| Languages other than French for the PO-facing product | French-speaking PO, French client base | a non-French client |
-| Real customer data | synthetic only (BRD-401) | a client's data-processing agreement |
+| Several users, roles, read-only access for stakeholders | one PO in the PoC | RMP-401 |
+| User accounts and sign-in | access by invitation for the PoC review (BRD-305) | RMP-402 |
+| Writing back to the channels; pushing stories to Jira, Linear or Slack | BRD-203; copy as Markdown covers the hand-over | RMP-101 |
+| Weekly digest by email or Slack | not visible in a live demo | RMP-102 |
+| Several products or workspaces | one product, Taskflow | RMP-103 |
+| Mobile use | the PO works at a desk | RMP-104 |
+| Languages other than French for the PO-facing product | French-speaking PO, French client base | RMP-105 |
+| Real customer data | synthetic only (BRD-401) | RMP-302 |
 
 ### 5.3 Cut order if the build runs late (proposed)
 
@@ -150,7 +150,7 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-113 | The current and the next sprint are each checked against the capacity: the points of the items planned into the sprint, whatever their source, and of the items already delivered in it at the points they actually took (owner 2026-11-20: a delivery uses the sprint, it does not free it), with the bar red and the excess stated when the total exceeds it. An over-full sprint is the PO's informed choice: nothing is blocked, forced or advised | Must | C5, BRD-012 | agreed (per sprint, owner 2026-11-20) |
 | BRD-114 | "Pourquoi ?", instant: the rationale of each input, the MoSCoW rationale, evidence by segment, quotes, the theme's trend, and the two neighbours in the ranking | Must | C6 | agreed |
 | BRD-115 | "Pourquoi ?", on demand: a deeper explanation that compares the item with its neighbours and says when the evidence is thin; kept with the feature; it never changes a score | Should | C6 | agreed |
-| BRD-116 | A sprint recommendation: the AI's cards for the next sprint, suggestions and arbitrages, each with its why (BRD-211, BRD-206), beside the capacity bars; the AI also writes a narrative, kept but not shown for now | Must | C6, BRD-012 | agreed (cards, narrative not shown: owner 2026-11-23) |
+| BRD-116 | A sprint recommendation: the AI's cards for the next sprint, suggestions and arbitrages, each with its why (BRD-211, BRD-206), beside the capacity bars; the AI also writes a narrative, kept but not shown for now (RMP-110) | Must | C6, BRD-012 | agreed (cards, narrative not shown: owner 2026-11-23) |
 | BRD-117 | The PO edits any RICE input: the ranking updates at once, the value is marked "ajusté par le PO" and locked for every later run (BRD-201) | Must | BRD-012 | agreed |
 | BRD-118 | The PO marks an item retained, discarded or delivered (retenu, écarté, livré); a discarded or delivered item leaves the ranking and the AI's work, and keeps its values and stories. Marking it delivered asks one question, the points it actually took, prefilled with its effort, and counts it in the sprint it was delivered in | Should | BRD-012 | agreed (actual points, owner 2026-11-20) |
 | BRD-119 | Prioritisation runs on demand and on its own when new evidence arrives; only the items whose evidence changed are re-estimated (BRD-205) | Must | BRD-012 | agreed |
@@ -166,8 +166,8 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-124 | Regenerate with a free-text instruction from the PO ("découpe en deux", "mobile seulement"); every version is kept | Must | BRD-013 | agreed |
 | BRD-125 | Copy a story as Markdown, ready to paste into Jira or Linear | Must | BRD-013 | agreed |
 | BRD-126 | Stories are drafted on their own for Must items that have none, behind a switch the PO controls | Should | BRD-013, owner | agreed |
-| BRD-127 | The PO edits a story in place | Could | BRD-013 | dropped for this phase (owner, 2026-11-19, BRD-703): an instruction plus the kept versions cover it |
-| BRD-128 | A story's points that drift more than one size from the RICE effort are flagged | Could | C9 | dropped for this phase (owner, 2026-11-19): first Could cut, nothing depends on it |
+| BRD-127 | The PO edits a story in place | Could | BRD-013 | dropped for this phase (owner, 2026-11-19, BRD-703): an instruction plus the kept versions cover it; later: RMP-106 |
+| BRD-128 | A story's points that drift more than one size from the RICE effort are flagged | Could | C9 | dropped for this phase (owner, 2026-11-19): first Could cut, nothing depends on it; later: RMP-107 |
 | BRD-171 | « Prête pour le sprint ? »: every version of a story says whether it can go to the squads, from the PO's own rules (its size needs no split, its number of criteria is within the PO's range, its six INVEST checks pass), and names every reason when it cannot. Two answers only, ready or not yet; a story whose size calls for a split stays not ready until the item is split, its suggested slices shown; the PO may still declare it ready (BRD-173) | Should | C7, BRD-013, owner | agreed (owner, 2026-11-23: three checks; the blocking-question and drift checks left out) |
 | BRD-172 | Stories are reached from the backlog: every item, on every tab, says whether it has a story, and its panel opens the item's story, or offers to write it when there is none; there is no separate list of stories | Should | BRD-013, owner | agreed (owner, 2026-11-23) |
 | BRD-173 | « Validation PO »: the PO declares a version of a story ready even when the checks of BRD-171 do not all pass; the checks that failed stay shown, the PO withdraws the decision in one action, and a new version starts without it | Should | BRD-201, owner | agreed (owner, 2026-11-24) |
@@ -185,7 +185,7 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 
 | ID | Requirement | Priority | Traces to | Status |
 | --- | --- | --- | --- | --- |
-| BRD-140 | The PO edits four rulebooks without a developer: product context (quarter goals, personas, segments, capacity, constraints); judgement rules (RICE scales and anchors, MoSCoW, evidence rules, tie-breakers, explanation rules); analysis rules (theme naming, request vs bug vs praise vs question, urgency, trend meaning); story standards (format, criteria rules, INVEST, complexity anchors and reference stories, split rules, definition of ready) | Must | BRD-012, BRD-013, owner | agreed |
+| BRD-140 | The PO edits four rulebooks without a developer: product context (quarter goals, personas, segments, constraints); judgement rules (how to choose on the RICE scales, anchors, MoSCoW, evidence rules, tie-breakers, explanation rules); analysis rules (theme naming, request vs bug vs praise vs question, urgency, trend meaning); story standards (format, criteria rules, INVEST, complexity anchors and reference stories, split rules, definition of ready). Beside them the PO sets the sprint capacity and the roadmap's share (BRD-210), the RICE scales, the range of criteria and the story sizes | Must | BRD-012, BRD-013, owner | agreed |
 | BRD-141 | Rulebooks are versioned; a change flags the backlog for re-prioritisation | Should | BRD-140, BRD-205 | agreed |
 | BRD-142 | Credentials of the three channels are entered once in the administration screen and kept secret | Should | BRD-101, owner | agreed |
 | BRD-143 | Switches: automatic story drafting, analysis batch size, AI model and effort per task, so cost and quality are traded without a release | Should | BRD-303, owner | agreed |
@@ -197,7 +197,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | ID | Requirement | Priority | Traces to | Status |
 | --- | --- | --- | --- | --- |
 | BRD-160 | The dashboard says what changed since the PO's last visit: new feedbacks, new themes, items whose rank moved, stories written; without a last visit, since the start of the week | Should | BRD-011, owner | agreed |
-| BRD-161 | « À décider »: the dashboard lists what waits for the PO (a card for the next sprint still to decide (BRD-211), items carried over from an ended sprint, a new theme, feedbacks or items waiting, a channel or the timer failing), each with one action; built from stored data, never by the AI; a card goes when its cause is gone; an over-full sprint is no card (BRD-113) | Must | BRD-011, BRD-012, owner | agreed (no capacity card, owner 2026-11-20) |
+| BRD-161 | « À décider »: the dashboard lists what waits for the PO (a card for the next sprint still to decide (BRD-211), items carried over from an ended sprint, a new theme, feedbacks or items waiting, feedbacks that could not be analysed (BRD-306), a channel or the timer failing), each with one action where one applies; built from stored data, never by the AI; a card goes when its cause is gone; an over-full sprint is no card (BRD-113) | Must | BRD-011, BRD-012, owner | agreed (no capacity card, owner 2026-11-20) |
 | BRD-162 | The roadmap lives in the backlog: the items of the PO's plan sit beside customer requests, each with its points given by the PO and the sprint the PO plans it into, or none yet (owner 2026-11-20: sprints only, quarters and « engagé » gone); the roadmap is listed by sprint, then title, the unplanned items last; the PO adds a roadmap item from the backlog. The roadmap stays outside the AI and the scores (§1.4): no estimate, score, rank or MoSCoW | Should | BRD-012, owner | agreed (outside the AI, owner 2026-11-19) |
 | BRD-163 | Each sprint's capacity shows the roadmap's points, the customer requests' points and what is free, with the roadmap's share (BRD-210) as a marker; the share is informative, only the total is checked | Should | BRD-113, BRD-210, owner | agreed (informative, owner 2026-11-19) |
 | BRD-164 | Plan or feedback: where customer demand contradicts the roadmap, the recommendation names the trade-off and proposes the MoSCoW changes that would settle it; the PO applies them or keeps the plan, and either answer is the PO's decision, kept for every later run | Should | BRD-116, BRD-206, owner | dropped (owner 2026-11-19): the roadmap stays outside the AI, the PO weighs it; trade-offs between customer requests stay (BRD-206) |
@@ -227,7 +227,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | BRD-207 | Customer data minimisation: raw text and identity stay in the source system. PO Partner keeps a reference to the item, a pseudonymous customer key, segment, plan, dates and derived data. Quotes are short and scrubbed of names, emails and companies | agreed |
 | BRD-208 | Counting customers: one customer per email address, else per author name, else per item; an anonymous submission counts as one customer of its own. Accepted limit: two people with the same name and no email count as one | agreed |
 | BRD-209 | Segment is the role given in the source; tier is the plan | agreed |
-| BRD-210 | Each sprint reserves a fixed share of its capacity for each source of work (§1.4): one share for the roadmap, the other for qualified customer requests, bugs and requested features. The PO sets the shares, for example 50 % and 50 %. For now the share is informative: shown, never enforced; what counts is the total against the capacity (BRD-113) | agreed (informative, owner 2026-11-19) |
+| BRD-210 | Each sprint reserves a fixed share of its capacity for each source of work (§1.4): one share for the roadmap, the other for qualified customer requests, bugs and requested features. The PO sets the shares, for example 50 % and 50 %. For now the share is informative: shown, never enforced (RMP-111); what counts is the total against the capacity (BRD-113) | agreed (informative, owner 2026-11-19) |
 | BRD-211 | The next sprint's cards: the AI walks the unplanned customer requests in ranking order and proposes, for the next sprint, suggestions (a request worth doing that fits in what the sprint has left on its own, saying which requests it competes with when they do not fit together) and arbitrages (a request that does not fit, but would once a request the PO planned into the sprint, ranked below it, comes out). A card never changes a MoSCoW label, which is for the quarter (BRD-112). The PO plans a suggestion, makes the swap, or keeps the plan; a card is checked against the plan as it is now, goes once answered or moot, and the next prioritization replaces them all. A suggestion shows whether it still fits as the PO plans | agreed (owner 2026-11-23) |
 
 ## 8. Quality requirements (business level)
@@ -251,7 +251,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | ID | Requirement | Status |
 | --- | --- | --- |
 | BRD-401 | Synthetic, in French, realistic in tone; generated with AI from a written design, then reviewed and edited by hand; the PoC reviewers are told so | agreed |
-| BRD-402 | Delivered through the three live channels (sent as emails, opened as tickets, submitted through the form), never loaded into the product directly | agreed |
+| BRD-402 | Delivered through the three live channels (sent as emails, opened as tickets, added to the comment form's table), never loaded into the product directly | agreed |
 | BRD-403 | Planted structure that tests behaviour: duplicates in different words; one message carrying several requests; praise and questions as noise; a strategic account threatening to leave against broad demand; a theme that appears only in the last week; a bug cluster; segments across plans and roles | agreed |
 | BRD-404 | Size: about 60 feedbacks over four weeks, about 20 per channel, about 8 underlying themes. Each feedback carries the date its author wrote it, and the weekly trend counts by that date, not by the day it reached the channel. An existing backlog of about a dozen roadmap features (§1.4), none born from feedback and no bug among them, each with the PO's points, a few planned into the current and the next sprint, the rest unplanned, is in place at the start | agreed (BRD-701, BRD-702 answered 2026-11-19) |
 | BRD-405 | No prompt, rule or code path is written to answer a planted case; the dataset tests behaviour, it is never answered | agreed |
@@ -270,7 +270,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | BRD-505 | Story for the top item: criteria, complexity, open questions; regenerated with "découpe en deux", two split items, both versions kept; copied as Markdown | BRD-120 to BRD-125 | agreed |
 | BRD-506 | Assistant: "Pourquoi A passe devant B ?" answered from the stored rationales naming the trade-off; "Prépare le prochain sprint" explains the next sprint's suggestions and arbitrages within capacity and asks before any change | BRD-130 to BRD-132 | agreed |
 | BRD-507 | Privacy shown: a stored feedback holds no name, email or raw text, and opens its original in the source | BRD-207, BRD-108 | proposed |
-| BRD-508 | Administration: a rulebook edited (capacity, for instance); the backlog is flagged for re-prioritisation | BRD-140, BRD-141 | proposed |
+| BRD-508 | Administration: a rulebook edited (the quarter goals, for instance); the backlog is flagged for re-prioritisation | BRD-140, BRD-141 | proposed |
 
 ### 10.2 Definition of done
 
@@ -316,7 +316,7 @@ Two more hypotheses of the design session (one capable model with structured out
 | BRD-702 | Answered 2026-11-19 by the owner: the starting backlog of about 10 items is in scope. Moved into BRD-404 | BRD-105, BRD-404 |
 | BRD-703 | Answered 2026-11-19 by the owner: not in this phase; read-only, regenerated with an instruction, copied as Markdown. Moved into BRD-127 | BRD-127 |
 | BRD-704 | Confirm or change the proposed targets: BRD-001, BRD-003, BRD-004, BRD-301, BRD-303 | §4, §8 |
-| BRD-705 | The cherry on the cake, decided last: privacy gate (an EU-hosted model scrubs text before Claude sees it), what-if prioritisation, or push to Jira with approval | §5.3 |
+| BRD-705 | The cherry on the cake, decided last: privacy gate (an EU-hosted model scrubs text before Claude sees it), what-if prioritisation, or push to Jira with approval; the options not chosen stay in ROADMAP (RMP-205, RMP-101) | §5.3 |
 
 ## 13. Glossary
 
@@ -332,7 +332,7 @@ Two more hypotheses of the design session (one capable model with structured out
 | Evidence | the feedbacks that support a feature, with their segments and quotes |
 | Segment, tier | the customer's role and plan, as given in the source (BRD-209) |
 | RICE | Reach × Impact × Confidence ÷ Effort; scales set in the judgement rules |
-| MoSCoW | Must, Should, Could, Won't for the coming sprint |
+| MoSCoW | Must, Should, Could, Won't for the quarter (BRD-112); the next sprint's cards never change it (BRD-211) |
 | Override | a value the PO set by hand; locked against every later run |
 | Suggestion | a card proposing to plan one unplanned customer request into the next sprint, where it fits on its own (BRD-211) |
 | Arbitrage | a card proposing to take a request the PO planned out of the next sprint and put a higher-ranked one in its place (BRD-211) |
@@ -388,3 +388,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 1.8 | 2026-11-24 | Owner's decisions on the assistant: it runs the screens' actions, analysis aside (BRD-131, BRD-307); « Prépare le prochain sprint » works within the capacity the PO set, not a figure typed in the chat (BRD-132, BRD-506) |
 | 1.9 | 2026-11-24 | Owner's decisions on the two other channels (M24): Gmail reads only the mails whose subject holds a word the PO sets (BRD-101); a channel never stops the product (new BRD-311) |
 | 1.10 | 2026-11-24 | Owner's decision: the assistant's past chats are listed, named at will and reopened (new BRD-133) |
+| 1.11 | 2026-11-24 | Documents pass (owner: align with the code, gather the roadmap), no decision changed: statements aligned with the built product (§3, §5.1, BRD-140, BRD-161, BRD-402, BRD-508, the glossary's MoSCoW); each exclusion's trigger and the futures of BRD-116, BRD-127, BRD-128, BRD-210 and BRD-705 now cite the new ROADMAP (§5.2) |

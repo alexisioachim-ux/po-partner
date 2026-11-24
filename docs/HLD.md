@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.10, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.11, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -45,7 +45,7 @@ Three channels, one AI provider, one user. The product never writes back to a so
 | Triggered by | the timer (ingest, batch analysis, automatic follow-ups) and the PO's commands (write a story, re-prioritise, override) | the PO reading and asking |
 | Runs in | the service layer, from the scheduler process or from the API process | the API process |
 | Calls Claude | analyst, prioritizer, writer | assistant only |
-| Writes | all product data, through the service layer only | nothing but settings |
+| Writes | all product data, through the service layer only | its conversations and their `ai_call` rows, through the chat service; settings from the admin screen |
 | Reads | sources, settings, product data | product data |
 
 A is "everything that changes product data", whoever triggers it. B is "everything that reads it and talks to the PO". One API serves both; the rule is enforced in code by layering, not by the network.
@@ -163,9 +163,9 @@ flowchart LR
 | analyst | A | a batch of feedbacks (the batch size is a setting), never their author or email; theme vocabulary, existing feature titles, product context, analysis rules | per feedback: summary, sentiment, urgency, language, themes, requests with short quotes; across the batch: candidates of kind feature or bug, linked to an open customer request when it is the same thing (never to a roadmap item, never to a closed one); highlights | decide; dedup against the database; judge trends (code counts them, §7.6) |
 | prioritizer | A | changed customer requests with evidence, locked overrides and MoSCoW labels; the open customer requests in short (distinct customers, label, effort, score, rank, sprint); what the next sprint has left once the PO's plan is counted; judgement rules, product context | RICE inputs with a rationale each, MoSCoW with rationale, risks, dependencies, a recommendation, and the next sprint's cards: suggestions and arbitrages, each with its why (HLD-128) | see, estimate or label a roadmap item; compute scores or ranks; move a locked field; change a label through a card |
 | writer | A | one item with its estimates and evidence, the points scale and the story rules, the previous version and the PO's instruction when there are; product context, story standards | one story: narrative, acceptance criteria, points with a rationale against a reference story, assumptions, open questions, INVEST, split suggestion (where a split the PO asks for comes back, HLD-121) | choose which feature gets a story; give the T-shirt size (code derives it, HLD-122) |
-| assistant | B | the PO's question, conversation, judgement rules | streamed answer; tool calls to read data or send a command | produce product data |
+| assistant | B | the PO's question with the screen and the item open, conversation, judgement rules, product context | streamed answer; tool calls to read data or send a command | produce product data |
 
-Model and effort per agent are settings, not code. One structured call per specialist; the assistant runs a tool loop. No agent calls another agent.
+Model and effort per agent are settings, not code. One structured call per specialist; the assistant runs a tool loop. No agent calls another directly; the assistant's commands reach the writer and the prioritizer only through their services (HLD-134).
 
 ## 7. Business flows
 
@@ -194,7 +194,7 @@ Stability: estimates of a feature are re-run only when its evidence changes, so 
 
 ### 7.2 The PO disagrees on effort
 
-PO edits effort on a feature in « Pourquoi ? » → the portal stages it and asks the `simulation` read: the same edit code and the same scoring as the save run in memory, nothing written, and the ranking and capacity come back at once (dashed « modifié »). Other edits join the set: values, MoSCoW, status, roadmap target, a value given back. « Enregistrer » sends the whole set as one command `save edits` → the service applies it with that code, locks each value set by the PO, re-ranks in code, stores in one transaction → portal refreshes. Instant, no Claude call. The locks survive every later prioritisation; the agent's value is kept beside the PO's, so « Rendre à l'agent » can restore it.
+PO edits effort on a feature in « Pourquoi ? » → the portal stages it and asks the `simulation` read: the same edit code and the same scoring as the save run in memory, nothing written, and the ranking and capacity come back at once (dashed « modifié »). Other edits join the set: values, MoSCoW, status, target sprint, actual points on delivery, a value given back. « Enregistrer » sends the whole set as one command `save edits` → the service applies it with that code, locks each value set by the PO, re-ranks in code, stores in one transaction → portal refreshes. Instant, no Claude call. The locks survive every later prioritisation; the agent's value is kept beside the PO's, so « Rendre à l'agent » can restore it.
 
 ### 7.3 The PO asks for a story with an instruction
 
@@ -203,7 +203,7 @@ PO edits effort on a feature in « Pourquoi ? » → the portal stages it and as
 ### 7.4 "Pourquoi ?", two levels
 
 - Level a, instant: stored rationales per RICE input, MoSCoW rationale, evidence by segment, scrubbed quotes, theme trend, the two neighbours in the ranking. No Claude call.
-- Level b, on demand: the assistant with the feature, its neighbours and the judgement rules pre-loaded; explains, compares, contests when evidence is thin; streamed into the panel. It never re-scores. The assistant produces the explanation; the `explain` service stores the latest one and its date on the feature row (HLD-133), like any other command, so the single-writer rule holds.
+- Level b, on demand: the assistant, given the item and the judgement rules, reads the item and its neighbours with its read tools only (no command can run); explains, compares, contests when evidence is thin; streamed into the panel. It never re-scores. The assistant produces the explanation; the `explain` service stores the latest one and its date on the feature row (HLD-133), like any other command, so the single-writer rule holds.
 
 ### 7.5 A question in the chat
 
@@ -260,6 +260,8 @@ erDiagram
   feedback ||--o{ feature_feedback : "evidence"
   feature ||--o{ feature_feedback : "evidence"
   feature ||--o{ story : "versions"
+  feature ||--o{ conversation : "explained in"
+  ai_call ||--o{ story : "wrote"
   scheduler_run ||--o{ ai_call : "contains"
   conversation ||--o{ ai_call : "contains"
 
@@ -269,10 +271,10 @@ erDiagram
   feedback_theme { uuid feedback_id FK  uuid theme_id FK }
   feature { uuid id PK  uuid theme_id FK }
   feature_feedback { uuid feature_id FK  uuid feedback_id FK }
-  story { uuid id PK  uuid feature_id FK }
+  story { uuid id PK  uuid feature_id FK  uuid ai_call_id FK }
   ai_call { uuid id PK  uuid scheduler_run_id FK  uuid conversation_id FK }
   scheduler_run { uuid id PK }
-  conversation { uuid id PK }
+  conversation { uuid id PK  uuid feature_id FK }
   settings { text key PK }
   source_cursor { text source PK }
 ```
@@ -286,17 +288,17 @@ erDiagram
 | `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`), the target sprint (a number, or none: not planned), the points it actually took once delivered, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, `delivered`, shown as candidat, retenu, écarté, livré; the last two close the item). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence, with the PO's points as a locked effort; so does a roadmap item the PO adds. The latest « Pourquoi ? » level b and its date (HLD-133) | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits, explain |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it; when the PO validated it despite the checks (HLD-131). The size is derived from the points when read (HLD-122) | write_story; « Validation PO » |
-| `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it | every service, assistant |
+| `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it; a command's call carries neither (a story's call is reached from its version) | every service, assistant |
 | `scheduler_run` | one row per scheduler run: start, duration, counts per step, errors | scheduler |
 | `conversation` | assistant threads, a chat or one explanation, a chat named as the PO wishes: full content blocks, append-only, the commands awaiting the PO's answer (HLD-132), and what the PO saw, turn by turn: the message, the answer or why there is none, the step lines, the cost (the drawer reads it back, never the blocks) | chat, explain |
 | `settings` | key-value with version: credentials (encrypted), switches, model and effort per agent, the four rulebooks | admin |
 | `source_cursor` | the last position read per source (Gmail, Jira, Airtable) | ingest |
 
-Rules visible in the keys: a feedback belongs to one customer and may carry several themes; a feature sits under one theme and is backed by many feedbacks; stories hang off a feature, its latest explanation sits on it; every AI call is traced to what triggered it.
+Rules visible in the keys: a feedback belongs to one customer and may carry several themes; a feature sits under one theme and is backed by many feedbacks; stories hang off a feature, its latest explanation sits on it; every AI call of the scheduler and of the assistant's own turns is traced to what triggered it.
 
 ### 8.3 The API, one surface
 
-Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: the chat and the deeper explanation stream over SSE; a conversation reads back without its raw blocks; the past chats list, and a chat is renamed. Admin: settings and rulebooks. Health. Exact routes in the LLD.
+Reads: the overview (since a reference time), the summary, feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, costs, settings. Commands: save edits (and the single override or status), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: the chat and the deeper explanation stream over SSE; a conversation reads back without its raw blocks; the past chats list, and a chat is renamed. Admin: settings and rulebooks (read today; written with the admin screen, RMP-002). Health. Exact routes in the LLD.
 
 ## 9. Portal
 
@@ -308,7 +310,7 @@ Three workflow screens, a story page for each backlog item, an administration sc
 - **Story page** (opened from an item's panel, no list of its own, HLD-130): the item in one line; « Prête pour le sprint ? », the verdict computed by code with its reasons (HLD-129) and one main action, « Copier en Markdown » when ready, else « Régénérer avec une consigne », with the suggested slices when the size calls for a split; on a version not ready, « Validation PO », after which the verdict reads « Validation PO » in the PO's colour with the checks that failed still listed, and « Retirer la validation PO » (HLD-131); a « Version » drop-down, latest first, an older version read-only, its instruction shown in full; the story and its criteria; the details folded, opened by themselves when an INVEST check fails; « Régénérer avec une consigne » takes the page alone, chat-like, with the PO's quick instructions, and always starts from the latest version; no story yet: « Rédiger la story ». « ← Backlog » returns to the item.
 - **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen. The drawer keeps the PO's past chats: « Historique » lists them, the latest used first, each named as the PO wishes, and reopens one where it stopped; a turn cut by a closed page shows as interrupted (HLD-092).
 
-Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; in M20: the story page; the rest in the next step.
+Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; in M20: the story page; in M23: the assistant drawer and « Approfondir »; in M26: its « Historique ». Feedbacks, Administration and the Suivi IA panel in the next step (RMP-001, RMP-002, RMP-004).
 
 ## 10. Product administration
 
@@ -321,26 +323,15 @@ What the PO configures, apart from what the PO does with the product.
 | analysis-rules | analyst | theme vocabulary and naming, request vs bug vs praise vs question, urgency, trend meaning |
 | story-standards | writer | story format, criteria rules, INVEST, complexity anchors, split rules, definition of ready |
 
-Rulebooks are versioned settings, edited from the admin screen, injected as cached system blocks. A change flags the backlog for re-prioritisation. Switches: story auto-generation, batch size, model and effort per agent; the quick instructions offered for a new story version. Credentials for the three sources are entered once in the admin screen and stored encrypted.
+Rulebooks are versioned settings, edited from the admin screen, injected as cached system blocks. A change flags the backlog for re-prioritisation. Switches: story auto-generation, batch size, model and effort per agent; the quick instructions offered for a new story version. Credentials for the three sources are entered once in the admin screen and stored encrypted, once the admin screen exists; until then they come from the environment (ARCHITECTURE §5, RMP-003).
 
 ## 11. Claude usage
 
-`claude-opus-5-5` by default, effort per agent from settings. Structured outputs for the three specialists, the tool runner for the assistant, streaming to the portal, prompt caching on prompts and rulebooks, every call recorded. One shared runtime makes each specialist call and returns the typed answer with its `ai_call` row; the calling service writes the row, with the output it keeps after its guardrails (§5.1). A request declined by Claude's safety classifiers is rerun by the API on the agent's fallback model, which is priced like the default (HLD-120). Exact SDK surfaces in LLD §16.
+`claude-opus-5-5` by default, effort per agent from settings. Structured outputs for the three specialists, the tool runner for the assistant, streaming to the portal, prompt caching on prompts and rulebooks, every call recorded. One shared runtime makes each specialist call and returns the typed answer with its `ai_call` row; the calling service writes the row, with the output it keeps after its guardrails (§5.1). A request declined by Claude's safety classifiers is rerun by the API on the agent's fallback model, which has its own price in the price table (HLD-120). Exact SDK surfaces in LLD §16.
 
 ## 12. Not in this phase, with the trigger to revisit
 
-Technical items deferred, with the shape they take when they come. Business scope and its exclusions are BRD §5.
-
-| Item | Trigger | Shape when it comes |
-| --- | --- | --- |
-| Embeddings | backlog too large for the analyst prompt, theme drift, "feedbacks similaires" wanted | retrieval over derived data before the analyst call, embedding-first dedup, semantic evidence for the assistant; local bge-m3 or an EU-hosted model; measured threshold; degrade to fuzzy titles |
-| n8n | a client's ops team must own connectors without a deploy | edges only, transport of references, never content or logic |
-| Managed Agents | A moves to a hosted, scheduled runtime | same agent files, scheduled deployments |
-| Message Batches API | nightly bulk processing | half the cost on the analyst |
-| Users and roles | a second PO or stakeholders | SSO, workspaces |
-| Push to Jira or Slack | the PO asks for it | explicit action per story; weekly digest |
-| The next sprint's cards as their own step | the cards go stale: no new evidence means no new call, so a lock, a plan change or a new sprint leaves them as they were | a second prioritizer call after the estimates are stored, over every open customer request with its stored label and sprint; it runs when something it reads changed (new estimates, a label the PO locked, the sprint plan, a new sprint) and writes the recommendation and the trade-offs; the estimate call stops writing them; one more call per change (owner, 2026-11-23: one call for this release) |
-| Slices into the backlog | a story too big stays « pas encore »: its slices are suggestions and it still describes the whole item (BRD-171) | « Créer les tranches » makes each slice a backlog item with its own story, the PO choosing their sprints; the original item closed or kept as their parent |
+The technical items deferred, each with its trigger and the shape it takes when it comes, are in ROADMAP: embeddings and vector search (RMP-201), Managed Agents (RMP-202), the Message Batches API (RMP-203), the next sprint's cards as their own step (RMP-204), n8n (RMP-301), users and roles (RMP-401), workspaces (RMP-103), pushing to Jira or Slack and a weekly digest (RMP-101, RMP-102), slices into the backlog (RMP-108). The business exclusions are BRD §5.2.
 
 ## 13. Design decisions
 
@@ -373,7 +364,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-125 | The roadmap stays outside the AI (owner, 2026-11-19): decided by product, with no customer evidence, so the PO sizes it and commits it; the analyst and the prioritizer work on customer requests only and the AI never weighs the plan against the demand. The roadmap's points are a locked effort with no agent value, so no new column; alternatives: roadmap and feedback under one score (until M18), a separate points column | agreed |
 | HLD-126 | The rank orders customer requests by MoSCoW class (Must, Should, Could, Won't, unlabelled last), then by RICE score, then by breadth of evidence and age (owner, 2026-11-20): MoSCoW is the need this quarter, RICE the value for effort inside a class, so a Could never ranks above a Must and the next sprint is the top of the ranking. The score keeps its published formula; the label is the agent's judgement, which the PO can lock. Alternative: rank by score alone, MoSCoW used only for the sprint (until 2026-11-20) | agreed |
 | HLD-127 | Plan in sprints only (owner, 2026-11-20): each item carries one target sprint, a number, or none; the current sprint is computed from today and three settings (sprint length, a reference sprint and its start), so no date is written in code; the current sprint is the items planned into it and those carried over (computed, nothing moved), so an urgent bug enters it when the PO plans it there; delivery stores the actual points. No sprint table: a sprint is a number. Alternatives: target quarters plus a « next sprint » flag (2026-11-20, two units the owner found confusing), statuses « en cours » and « prochain sprint » (a status cannot say which later sprint) | agreed |
-| HLD-128 | The next sprint's cards (owner, 2026-11-23): MoSCoW labels are for the quarter and the prioritizer's cards only plan: suggestions within what the next sprint has left, arbitrages that swap a planned request out for a higher-ranked one; plan and capacity checked in code when the answer arrives, plan and ranking again on every display, so no card asks for a decision already taken or made moot; the same call as the estimates for this release (§12). Alternatives: label changes to settle a trade-off (2026-11-19 to 2026-11-23: a sprint choice moved a quarter label, and the call could propose the label it had just set), trade-offs between two unplanned requests (the owner: an arbitrage questions the PO's plan) | agreed |
+| HLD-128 | The next sprint's cards (owner, 2026-11-23): MoSCoW labels are for the quarter and the prioritizer's cards only plan: suggestions within what the next sprint has left, arbitrages that swap a planned request out for a higher-ranked one; plan and capacity checked in code when the answer arrives, plan and ranking again on every display, so no card asks for a decision already taken or made moot; the same call as the estimates for this release (RMP-204). Alternatives: label changes to settle a trade-off (2026-11-19 to 2026-11-23: a sprint choice moved a quarter label, and the call could propose the label it had just set), trade-offs between two unplanned requests (the owner: an arbitrage questions the PO's plan) | agreed |
 | HLD-129 | « Prête pour le sprint ? » is computed by code (owner, 2026-11-23) from three checks over a stored version, against the PO's story rules as they stand: its size is not among the sizes to split, its number of criteria is within the range, its six INVEST checks pass; every failing check is named as a reason, and the portal and the assistant show the same verdict. Alternatives: five checks, adding blocking questions marked by the writer (a schema change) and the drift from the RICE effort (BRD-128, dropped); a verdict judged by the writer itself, which would grade its own work | agreed |
 | HLD-130 | No list of stories (owner, 2026-11-23): the backlog is the one list, its « Story » column says which items have one, and each item's panel opens its story page; « User stories » leaves the navigation. Alternative: a stories screen with its own list and an « À rédiger » section (mocked on 2026-11-23), a second list to keep in step with the backlog's tabs | agreed |
 | HLD-131 | « Validation PO » (owner, 2026-11-24): the PO's decision that a version is ready despite code's checks is stored with that version, so a regenerated version starts without it, and the one readiness rule counts it: ready, the failed checks still named, so the override stays visible on the page and in the assistant; no AI call. Alternatives: a decision on the item (a new text would inherit a decision taken on another), a verdict the portal overrides on its own (two rules for one answer) | agreed |
@@ -415,7 +406,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-036 | Story with an instruction, a new version | §7.3 | BRD-124, BRD-302 |
 | HLD-037 | "Pourquoi ?" level a, from stored rationales | §7.4 | BRD-114, BRD-202 |
 | HLD-038 | "Pourquoi ?" level b, by the assistant, stored, never re-scores | §7.4 | BRD-115 |
-| HLD-039 | A question or a command in the chat | §7.5 | BRD-130, BRD-131 |
+| HLD-039 | A question or a command in the chat | §7.5 | BRD-130, BRD-131, BRD-132 |
 | HLD-040 | Themes and trends by week of the date written | §7.6 | BRD-104, BRD-404 |
 | HLD-050 | What we keep, what stays at the source | §8.1 | BRD-108, BRD-207, BRD-304, BRD-402 |
 | HLD-051 | Table `customer` | §8.2 | BRD-208, BRD-209 |
@@ -492,6 +483,6 @@ The register of this document: every design item and decision, where it is descr
 
 ### Gaps
 
-- Dropped for this phase in the BRD (owner, 2026-11-19), so not designed: BRD-127 (story edited in place), BRD-128 (drift flag), BRD-164 (plan-or-feedback trade-offs, HLD-125). Not designed yet, in part: BRD-132 (the sprint proposal itself). BRD-109 is designed (HLD-076) and built with the Feedbacks screen, next step.
+- Not designed: BRD-127 (story edited in place) and BRD-128 (drift flag), dropped for this phase in the BRD (owner, 2026-11-19; later: RMP-106, RMP-107); BRD-164 (plan-or-feedback trade-offs, HLD-125), dropped. BRD-109 is designed (HLD-076) and built with the Feedbacks screen, next step (RMP-001).
 - Infrastructure only: BRD-305 (ARCHITECTURE Traceability).
 - Verified, not designed: BRD-406 (TEST_BOOK).

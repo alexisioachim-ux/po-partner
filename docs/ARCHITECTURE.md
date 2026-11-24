@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.0, 2026-11-24. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
+Version 1.1, 2026-11-24. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -10,18 +10,18 @@ Three images, four processes, one compose file, one Linux host.
 
 | Image | Process | Command | Role |
 | --- | --- | --- | --- |
-| `backend` | `api` | `uvicorn backend.api.main:app` | the one public API: reads, commands, chat (SSE), admin |
+| `backend` | `api` | `python -m backend.api` (uvicorn serving `create_app`) | the one public API: reads, commands, chat (SSE), admin |
 | `backend` | `scheduler` | `python -m backend.scheduler` | the timer: ingest, batch analysis, automatic follow-ups |
 | `portal` | `portal` | nginx, as its unprivileged user | static React build; proxies `/api` to `api` (since M15) |
 | `pgvector/pgvector:pg16` | `postgres` | postgres | the repository, database `po_partner` |
 
-`api` and `scheduler` are the same image with two commands. Same code, one build, no duplication. The scheduler is the only process that runs the timer loop; `api` may run with several replicas later, the scheduler never does.
+`api` and `scheduler` are the same image with two commands. Same code, one build, no duplication. The scheduler is the only process that runs the timer loop; `api` may run with several replicas later (RMP-507), the scheduler never does.
 
 ```mermaid
 flowchart LR
   subgraph HOST["home AI server · Linux · docker compose"]
     direction LR
-    PO["portal<br/>nginx :80"]
+    PO["portal<br/>nginx :8080"]
     API["api<br/>backend :8000"]
     SCH[scheduler<br/>backend]
     DB[("postgres<br/>:5432")]
@@ -29,7 +29,7 @@ flowchart LR
     API --> DB
     SCH --> DB
   end
-  TN[tunnel<br/>outbound only] --> PO
+  TN[tunnel<br/>outbound only · to come] --> PO
   API -->|HTTPS| CL[Claude API]
   SCH -->|HTTPS| CL
   SCH -->|IMAP 993 · HTTPS| SRC[Gmail · Jira · Airtable]
@@ -49,61 +49,51 @@ flowchart LR
 - Exposed: `portal` only, on `127.0.0.1:8300` (free at inventory time; a sibling product already uses the same loopback pattern) and, since 2026-11-19, on the server's Tailscale address (`PORTAL_TAILNET_ADDRESS` in `.env`, port 8300), so the owner's devices on the tailnet open it without an SSH forward (ARC-111). Never on the LAN address. `api` and `postgres` have no published ports.
 - Inside: `portal` → `api:8000`; `api` and `scheduler` → `postgres:5432`.
 - Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler`, and `api` for « Analyser maintenant », → Gmail IMAP over TLS (`imap.gmail.com:993`), Jira (`<site>.atlassian.net`) and Airtable over HTTPS (M24). Nothing inbound from the internet; no port opened on the home router.
-- PoC reviewer access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's Tailscale carries the owner's own access (ARC-111); its configuration is not modified.
+- PoC reviewer access, to come (ARC-006, RMP-005): an outbound-only tunnel container on the same network, pointing at `portal` only; not in the compose file yet. The server's Tailscale carries the owner's own access (ARC-111); its configuration is not modified.
 
 ## 4. Access control
 
 | Who | Reaches | How |
 | --- | --- | --- |
 | PoC reviewers | portal | tunnel with identity: Cloudflare Access, one-time code to the reviewers' email addresses (proposed); alternative Tailscale Funnel with a shared password |
-| PO (you) | portal, admin screen | the tailnet address from the owner's devices (ARC-111), or the tunnel; admin behind a second password |
+| PO (you) | portal, admin screen | the tailnet address from the owner's devices (ARC-111), or the tunnel once it exists; admin behind a second password once the admin screen exists (ARC-007, RMP-002) |
 | api, scheduler | Claude API | API key from the environment |
-| scheduler | Gmail, Jira, Airtable | tokens stored encrypted in the `settings` table, master key from the environment |
+| scheduler, api (« Analyser maintenant ») | Gmail, Jira, Airtable | credentials from the environment; stored encrypted in the `settings` table with the admin screen (ARC-008, RMP-003) |
 | anyone | api, postgres | no path; not published, not tunnelled |
 
 No user accounts in this phase. The tunnel is switched off after the PoC review. Containers run as non-root with pinned image versions.
 
 ## 5. Configuration and secrets
 
-- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `SETTINGS_MASTER_KEY`, `PSEUDONYM_SECRET`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`, `PORTAL_TAILNET_ADDRESS` (not a secret: the address the portal is also published on), plus the source credentials until the encrypted `settings` table takes them. The source credentials are optional (M24): compose passes them as `${KEY:-}`, and a channel without them is off while the product runs (HLD-091); the other keys fail loudly when missing. Gmail and Jira keys added to the server's `.env` by appending them on 2026-11-24.
-- Everything the PO may change lives in the `settings` table and is read by both processes at each scheduler run or request: source credentials (encrypted), model and effort per agent, batch size, story auto-generation, the four rulebooks. No restart to apply a change.
+- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `PSEUDONYM_SECRET`, `PORTAL_TAILNET_ADDRESS` (not a secret: the address the portal is also published on), `SCHEDULER_INTERVAL_SECONDS` and `LOG_LEVEL` (defaults 60 and INFO), plus the source credentials until the encrypted `settings` table takes them (RMP-003). The source credentials are optional (M24): compose passes them as `${KEY:-}`, and a channel without them is off while the product runs (HLD-091); the required keys fail loudly when missing. `SETTINGS_MASTER_KEY` and `ADMIN_PASSWORD` come with the admin screen (RMP-002). Gmail and Jira keys added to the server's `.env` by appending them on 2026-11-24.
+- Everything the PO may change lives in the `settings` table and is read by both processes at each scheduler run or request: model and effort per agent, batch size, story auto-generation, the four rulebooks; the source credentials (encrypted) with the admin screen, from the environment until then. No restart to apply a change.
 - No literal model names, intervals, thresholds or credentials in code or prompts.
 
 ## 6. Deployment and operations
 
 - Deploy: `code/scripts/deploy.sh` mirrors `code/` into `/opt/po-partner` with rsync (the server's `.env` protected, refuses a workspace that is not ours) and runs `docker compose build`, stops the scheduler so nothing is analysed beside the tests, runs the automatic tests, then `docker compose up -d`; a failing test restarts the scheduler that ran before. The compose file is `code/compose.yaml`; the server holds exactly what runs. Same pattern as the other products on the box.
-- Portal image: a Node stage (the host's `node:20-alpine`) installs from the lockfile and runs the portal's type-check, lint and unit tests before the build, so a failing portal stops the deploy at `docker compose build`; the final stage is the host's `nginx:1.27-alpine` running as `nginx`, port 8080 inside, published as `127.0.0.1:8300`, healthcheck every 30 s. Node never runs in production.
+- Portal image: a Node stage (the host's `node:20-alpine`) installs from the lockfile and runs the portal's type-check, lint and unit tests before the build, so a failing portal stops the deploy at `docker compose build`; the final stage is the host's `nginx:1.27-alpine` running as `nginx`, port 8080 inside, published as `127.0.0.1:8300` and on the tailnet address (§3, ARC-111), healthcheck every 30 s. Node never runs in production.
 - Tests: the automatic tests run on the server inside the `backend` image; `code/scripts/deploy.sh` runs the unit and contract suites between the build and `up`, so a failing test never reaches the running state; live tests and evals run on demand. Functional tests are the owner's. Nothing is installed on the host and nothing of the product runs on the Mac.
-- Schema: created by the application at startup (`create_all`); during the build a schema change means recreating the database volume and re-ingesting from the sources. A migration tool comes with the first schema change that must keep live data.
+- Schema: created by the application at startup (`create_all`); a column added to a table that holds data is added by hand with `ALTER TABLE` on the server before the deploy, to keep the demo data (owner's choice over recreating the volume, TST-120, TST-126). A migration tool is RMP-303.
 - Startup order: postgres (healthcheck) → api, scheduler → portal. Restart policy `unless-stopped`. A stop lets the scheduler finish the run it started (grace period 120 s); a run killed anyway is closed as interrupted at the next start. Since 2026-11-19 `postgres`, `scheduler` and `api` run, and `portal` since M15 (the same day).
-- Start-up on a reboot: the tailnet binding needs the Tailscale address to exist when Docker starts `portal`; if Docker comes first, `portal` cannot bind and waits for a `docker compose up -d portal` (accepted for the PoC).
+- Start-up on a reboot: the tailnet binding needs the Tailscale address to exist when Docker starts `portal`; if Docker comes first, `portal` cannot bind and waits for a `docker compose up -d portal` (accepted for the PoC; RMP-509).
 - Health: `api` exposes `/health` (database, and the age of the last run), probed by compose every 30 s; the scheduler writes a `scheduler_run` row per run, the age of the last row is its health.
 - Logs: JSON to stdout, read with `docker compose logs`; no raw customer text in logs by rule.
 - Demo switch: `SCHEDULER_INTERVAL_SECONDS=15` for the PoC review, 60 otherwise.
 
 ## 7. Observability
 
-- Every Claude call is an `ai_call` row: process, agent, model, effort, tokens in and out, cache reads, cost, latency, outcome.
+- Every Claude call is an `ai_call` row: agent, model, effort, tokens in and out, cache reads and writes, cost, latency, outcome, linked to its scheduler run or conversation when it has one.
 - Every scheduler run is a `scheduler_run` row: start, duration, counts per step, errors.
-- Both are read by the portal's cost and latency panel. OpenTelemetry is a later addition; the SDK emits spans natively.
+- Both are served by the `costs` and `runs` reads; the top bar shows the day's cost, and the Suivi IA panel (HLD-075) comes with the next portal step (RMP-004). Monitoring, alerting and OpenTelemetry: RMP-505.
 
 ## 8. Next hosting
 
-The same compose file moves to Railway (region Amsterdam) or an EU VM with only the environment file changing. The Mac is a client, never a host. Decision deferred to the privacy option.
+The next host and its trigger: ROADMAP RMP-501 (the same compose file, only the environment file changing, ARC-102).
 
 ## 9. DevOps, out of scope for the first version
 
-The first version is a PoC on a single host. The following are deliberately not built and are listed so nobody assumes they exist:
-
-- Backups and restore of the database (manual `pg_dump` only if needed before the PoC review).
-- Database housekeeping: retention of `ai_call` and `scheduler_run` rows, archiving of old feedback, vacuum schedules.
-- Secret rotation, certificate management beyond what the tunnel provides.
-- Monitoring and alerting (uptime, disk, cost thresholds), log shipping, dashboards.
-- CI/CD beyond lint and unit tests on push; no automated deploy, no blue-green, no rollback procedure.
-- Scaling: replicas, load balancing, managed Postgres.
-- Disaster recovery and the home host as a single point of failure.
-
-Each item has a known shape (the sibling products on the same host run most of them) and comes with the second hosting phase, not with the PoC.
+The first version is a PoC on a single host. What it deliberately does not run (backups, housekeeping, secret rotation, monitoring, CI/CD, scaling, disaster recovery) is listed in ROADMAP, RMP-502 to RMP-509, so nobody assumes it exists; it comes with the second hosting phase.
 
 ## 10. Infrastructure decisions
 
