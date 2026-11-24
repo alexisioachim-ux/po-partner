@@ -28,6 +28,8 @@ export const ICON_PATHS = {
   lock: "M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v9H5z",
   external: "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6",
   equals: "M6 9h12 M6 15h12",
+  clock: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2",
+  pencil: "M4 20h4L19 9l-4-4L4 16z M13 7l4 4",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

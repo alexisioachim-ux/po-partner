@@ -9,6 +9,8 @@ by nginx, a ping every 15 seconds while a tool runs); the turn runs in a worker
 thread and opens only short units of work. Events: `tool_call`, `tool_result`,
 `text_delta`, then `done` or `error`. They never carry a tool's input or result, nor
 Claude's raw blocks; the drawer words each `error` reason in French (M23).
+
+The drawer's history (M26): the past chats, latest activity first, and their rename.
 """
 
 from collections.abc import Callable, Iterator
@@ -16,7 +18,7 @@ from contextlib import AbstractContextManager
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 from sqlmodel import Session
@@ -25,18 +27,21 @@ from backend.agents.assistant.agent import TextDelta, ToolCalled, ToolFinished
 from backend.agents.assistant.tools import ToolContext
 from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
+from backend.api.routes_read import PAGE_DEFAULT, PAGE_MAX
 from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.repository import conversation_read_model
-from backend.repository.conversation_read_model import ConversationView
+from backend.repository.conversation_read_model import ConversationSummary, ConversationView
 from backend.services.chat import (
     ChatDone,
     ChatEvent,
     ChatFailed,
     ConversationNotFoundError,
     InvalidMessageError,
+    InvalidTitleError,
     PreparedTurn,
     Screen,
     prepare_chat,
+    rename_conversation,
     run_and_store,
 )
 from backend.services.explain import prepare_explanation, run_explanation
@@ -63,6 +68,15 @@ class ChatRequest(BaseModel):
     conversation_id: UUID | None = None
     message: str = Field(description="Checked against `assistant.message_max_chars`")
     screen: ScreenContext
+
+
+class RenameRequest(BaseModel):
+    """The PO's name for a chat; empty or none gives its first message the place back."""
+
+    title: str | None = Field(
+        default=None,
+        description="One line, checked against `assistant.conversation_title_max_chars`",
+    )
 
 
 def tool_context(process: ResourcesDependency, open_session: OpenSessionDependency) -> ToolContext:
@@ -112,6 +126,26 @@ def explanation(
     """« Approfondir »: the deeper « Pourquoi ? » as a stream, then kept on the item (BRD-115)."""
     for event in run_explanation(context, prepared):
         yield server_sent_event(event)
+
+
+@router.get("/conversations", response_model=list[ConversationSummary])
+def conversations(
+    request_session: SessionDependency,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_DEFAULT,
+):
+    """The past chats, latest activity first, for the drawer's history (M26)."""
+    return conversation_read_model.conversation_summaries(request_session, limit)
+
+
+@router.patch("/conversations/{conversation_id}", status_code=204)
+def rename(conversation_id: UUID, body: RenameRequest, request_session: SessionDependency) -> None:
+    """Name a chat as the PO wishes (M26); an empty name gives its first message the place back."""
+    try:
+        rename_conversation(request_session, conversation_id, body.title)
+    except ConversationNotFoundError as error:
+        raise HTTPException(status_code=404, detail="no such conversation") from error
+    except InvalidTitleError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationView)

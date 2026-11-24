@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useSince } from "../visit";
+import { assistantApi } from "./assistant";
 import { api } from "./client";
 import type { Overview } from "./types";
 
@@ -17,6 +18,7 @@ export const keys = {
   backlog: (since: string | null) => ["backlog", since] as const,
   feature: (id: string) => ["feature", id] as const,
   stories: (id: string) => ["stories", id] as const,
+  conversations: ["conversations"] as const,
 };
 
 function refreshMs(overview: Overview | undefined): number {
@@ -78,6 +80,11 @@ export function useFeature(id: string | null) {
 export function useFeatureStories(id: string) {
   const interval = useRefreshMs();
   return useQuery({ queryKey: keys.stories(id), queryFn: () => api.featureStories(id), refetchInterval: interval });
+}
+
+/** The assistant's past chats (M26), read each time the drawer's history opens; not polled. */
+export function useConversations() {
+  return useQuery({ queryKey: keys.conversations, queryFn: assistantApi.conversations });
 }
 
 /** After a command, everything it may have changed is read again at once. */

@@ -1,5 +1,8 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The chat routes read as event streams, on recorded streams and the rolled-back session (M22, TST-095)."""
+"""The chat routes read as event streams, on recorded streams and the rolled-back session (M22, TST-095).
+
+M26: the history's list and the rename.
+"""
 
 import json
 from contextlib import contextmanager
@@ -105,3 +108,33 @@ def test_an_explanation_streams_then_shows_on_the_item(api, backlog_session):
     assert [name for name, _ in events] == ["text_delta", "done"]
     detail = api().get(f"/features/{feature.id}").json()
     assert detail["explanation"] == "Explication témoin." and detail["explained_at"]
+
+
+def test_the_history_lists_a_chat_and_renames_it(api):
+    streams = RecordedStreams(message([text("Réponse témoin.")]))
+    events = stream_events(
+        api(streams).post("/chat", json={"message": "Question d'historique", "screen": SCREEN})
+    )
+    conversation_id = events[-1][1]["conversation_id"]
+    client = api()
+
+    listed = client.get("/conversations", params={"limit": 500})
+    assert listed.status_code == 200
+    [summary] = [entry for entry in listed.json() if entry["id"] == conversation_id]
+    assert (summary["title"], summary["first_message"], summary["turns"]) == (
+        None,
+        "Question d'historique",
+        1,
+    )
+    assert "messages" not in summary and "transcript" not in summary
+
+    renamed = client.patch(f"/conversations/{conversation_id}", json={"title": "Mon fil"})
+    assert renamed.status_code == 204
+    assert client.get(f"/conversations/{conversation_id}").json()["title"] == "Mon fil"
+    assert (
+        client.patch(f"/conversations/{conversation_id}", json={"title": "x" * 500}).status_code
+        == 422
+    )
+    assert client.patch(f"/conversations/{uuid4()}", json={"title": "Inconnue"}).status_code == 404
+    for limit in (0, 501):
+        assert client.get("/conversations", params={"limit": limit}).status_code == 422

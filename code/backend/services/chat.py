@@ -16,7 +16,10 @@ A failed turn leaves Claude's history as it was: a cut or refused reply can hold
 tool call without its result, which the API would refuse on the next turn. Its entry
 records why, and the proposals are cleared, since the PO never saw the question. The
 conversation row is locked while a turn is stored, so two turns never lose each
-other's append.
+other's append. A turn whose stream is closed before it is stored (the PO closed or
+reloaded the page) is stored the same way, its reason `interrupted` (M26).
+
+The PO names a chat as they wish (`rename_conversation`, M26); the history lists it so.
 """
 
 import logging
@@ -53,7 +56,9 @@ log = logging.getLogger("backend.services.chat")
 
 MAX_TOOL_ROUNDS_KEY = "assistant.max_tool_rounds"
 MESSAGE_MAX_CHARS_KEY = "assistant.message_max_chars"
+TITLE_MAX_CHARS_KEY = "assistant.conversation_title_max_chars"
 INTERNAL = "internal"  # the reason given when the turn broke on our side, not Claude's
+INTERRUPTED = "interrupted"  # the reason given when the PO left before the turn was stored
 
 StoreAnswer = Callable[
     [Session, str], None
@@ -66,6 +71,10 @@ class InvalidMessageError(ValueError):
 
 class ConversationNotFoundError(LookupError):
     """No chat has this id."""
+
+
+class InvalidTitleError(ValueError):
+    """A chat's name the rename refuses; the message says why."""
 
 
 @dataclass(frozen=True)
@@ -141,6 +150,20 @@ def prepare_chat(
     )
 
 
+def rename_conversation(session: Session, conversation_id: UUID, title: str | None) -> None:
+    """Name a chat as the PO wishes; an empty name gives its first message the place back."""
+    words = (title or "").strip()
+    max_chars = read_setting(session, TITLE_MAX_CHARS_KEY)
+    if "\n" in words or "\r" in words:
+        raise InvalidTitleError("a title is one line")
+    if len(words) > max_chars:
+        raise InvalidTitleError(f"the title is longer than {max_chars} characters")
+    conversation = session.get(Conversation, conversation_id)
+    if conversation is None or conversation.kind != ConversationKind.CHAT:
+        raise ConversationNotFoundError(str(conversation_id))
+    conversation.title = words or None
+
+
 def screen_line(screen: Screen) -> str:
     """The first line of the PO's content: the screen, and the open item (the prompt expects it)."""
     if screen.feature_id is None:
@@ -181,6 +204,7 @@ def run_and_store(
     cost = Decimal(0)
     labels: dict[str, str] = {}
     steps: list[StepView] = []
+    stored = False
     try:
         for event in run_turn(
             context.claude,
@@ -219,6 +243,7 @@ def run_and_store(
                         conversation.updated_at = utc_now()
                         if store_answer is not None:
                             store_answer(session, event.final_text)
+                    stored = True
                     yield ChatDone(
                         prepared.conversation_id, event.final_text, cost, _elapsed_ms(started)
                     )
@@ -229,15 +254,41 @@ def run_and_store(
                         conversation.transcript = [*conversation.transcript, entry]
                         conversation.pending_confirmations = []
                         conversation.updated_at = utc_now()
+                    stored = True
                     yield ChatFailed(prepared.conversation_id, event.reason, cost)
                 case _:
                     yield event
+    except GeneratorExit:  # the stream was closed: the PO left before the turn was stored
+        if not stored:
+            _store_interrupted(context.open_session, prepared, steps, cost)
+        raise
     except Exception as error:
         log.warning(
             "assistant turn broke",
             extra={"conversation_id": str(prepared.conversation_id), "error": type(error).__name__},
         )
         yield ChatFailed(prepared.conversation_id, INTERNAL, cost)
+
+
+def _store_interrupted(
+    open_session: OpenSession, prepared: PreparedTurn, steps: list[StepView], cost: Decimal
+) -> None:
+    """The cut turn in the transcript with its finished steps; Claude's history as it was.
+
+    Runs while the stream is being closed, so it never raises: a failure is logged.
+    """
+    try:
+        entry = _entry(prepared, None, INTERRUPTED, steps, cost)
+        with open_session() as session:
+            conversation = _locked(session, prepared.conversation_id)
+            conversation.transcript = [*conversation.transcript, entry]
+            conversation.pending_confirmations = []
+            conversation.updated_at = utc_now()
+    except Exception as error:
+        log.warning(
+            "interrupted turn not stored",
+            extra={"conversation_id": str(prepared.conversation_id), "error": type(error).__name__},
+        )
 
 
 def _store_ai_call(open_session: OpenSession, conversation_id: UUID, row: AiCall) -> None:

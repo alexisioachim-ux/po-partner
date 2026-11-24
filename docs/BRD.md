@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.9, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 1.10, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -179,6 +179,7 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-130 | A chat on every screen, in French, that answers from stored data: what is rising this week, why A is above B (naming the trade-off from the stored rationales) | Must | C6, BRD-011, BRD-012 | agreed |
 | BRD-131 | The assistant runs the screens' actions (prioritise now, edit the backlog, add a roadmap item, write or validate a story), asks before any change, and shows each step it takes. Analysing new feedback is not one of them: the scheduler does it, and the screen's « Analyser maintenant » (owner, 2026-11-24) | Should | BRD-012, BRD-013 | agreed |
 | BRD-132 | Asked to prepare the next sprint, the assistant explains the next sprint's suggestions and arbitrages (BRD-211) within the capacity the PO set (BRD-140), and applies those the PO accepts; a capacity typed in the chat is not used (owner, 2026-11-24) | Should | BRD-012 | agreed |
+| BRD-133 | The PO finds their past chats with the assistant, the latest used first, names each as they wish, and reopens one to go on where it stopped (owner, 2026-11-24) | Could | BRD-130 | agreed |
 
 ### 6.5 Administration — the PO owns the criteria
 
@@ -354,7 +355,7 @@ The brief is not ours and has no IDs of our own, so this register is keyed by it
 | C3 extract requests | BRD-102, BRD-103, BRD-105 | BRD-502 | several requests per message; merge with the existing backlog |
 | C4 score on several criteria | BRD-110, BRD-112 | BRD-503 | AI estimates with a rationale each; score computed (BRD-204); customer requests only, the roadmap sized by the PO (BRD-162) |
 | C5 frameworks | BRD-110, BRD-111, BRD-113, BRD-163, BRD-167, BRD-169 | BRD-503 | RICE and MoSCoW together; the PO plans sprints, the AI's Musts proposed; capacity checked per sprint, the roadmap's share shown |
-| C6 explain and justify | BRD-114, BRD-115, BRD-116, BRD-130, BRD-161, BRD-165, BRD-167, BRD-170, BRD-211 | BRD-503, BRD-504, BRD-506 | two levels of "Pourquoi ?"; the next sprint's suggestions and arbitrages, each with its why; what waits for a decision; edits simulated before they are saved; the current and the next sprint's content and budget; on schedule or late |
+| C6 explain and justify | BRD-114, BRD-115, BRD-116, BRD-130, BRD-133, BRD-161, BRD-165, BRD-167, BRD-170, BRD-211 | BRD-503, BRD-504, BRD-506 | two levels of "Pourquoi ?"; the next sprint's suggestions and arbitrages, each with its why; what waits for a decision; edits simulated before they are saved; the current and the next sprint's content and budget; on schedule or late |
 | C7 standard stories | BRD-120, BRD-123, BRD-124, BRD-171, BRD-172, BRD-173 | BRD-505 | INVEST check, split suggestion, versions; ready for a sprint or not, with its reasons, and the PO's word over the checks; each item's story reached from the backlog |
 | C8 acceptance criteria | BRD-121 | BRD-505 | Given / When / Then, testable one by one |
 | C9 relative complexity | BRD-122, BRD-128 | BRD-505 | T-shirt and points anchored on reference stories |
@@ -386,3 +387,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 1.7 | 2026-11-24 | Owner's decision: « Validation PO », the PO's word over the readiness checks, per version (new BRD-173; BRD-171 and the C7 register follow) |
 | 1.8 | 2026-11-24 | Owner's decisions on the assistant: it runs the screens' actions, analysis aside (BRD-131, BRD-307); « Prépare le prochain sprint » works within the capacity the PO set, not a figure typed in the chat (BRD-132, BRD-506) |
 | 1.9 | 2026-11-24 | Owner's decisions on the two other channels (M24): Gmail reads only the mails whose subject holds a word the PO sets (BRD-101); a channel never stops the product (new BRD-311) |
+| 1.10 | 2026-11-24 | Owner's decision: the assistant's past chats are listed, named at will and reopened (new BRD-133) |

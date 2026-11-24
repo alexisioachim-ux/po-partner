@@ -4,7 +4,8 @@
 // each tool call a step line; a command waits for the PO's « Oui », offered as two quick replies (HLD-132).
 // It stays mounted while closed or while the PO moves between screens, so an answer keeps streaming and the
 // conversation stays; its id is kept by the browser, so a reload reads it back. After each answer the screens
-// read again, so a change the assistant made shows at once.
+// read again, so a change the assistant made shows at once. « Historique » (M26) swaps the conversation for
+// the past chats; one picked is read back and goes on where it stopped.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation } from "react-router";
 
@@ -27,19 +28,24 @@ import {
   type Thread,
 } from "../lib/conversation";
 import { AssistantLines } from "./AssistantLines";
+import { ConversationHistory } from "./ConversationHistory";
 import { Icon } from "./Icon";
+import { useToast } from "./Toast";
 
 const CONVERSATION_KEY = "po-partner.assistant-conversation";
 const NOT_FOUND = 404;
 const REFUSED = 422;
+const UNREADABLE = "Cette conversation n'a pas pu être lue : réessayez.";
 
 export function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const screen = screenOf(useLocation().pathname);
   const item = useFeature(screen.featureId).data;
   const refresh = useRefreshAll();
+  const toast = useToast();
   const [thread, setThread] = useState<Thread>(() => emptyThread(storedConversation()));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const restored = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -60,13 +66,13 @@ export function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () 
   }, [open]);
 
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
+    if (open && !showHistory) input.current?.focus();
+  }, [open, showHistory]);
 
   useEffect(() => {
     const element = log.current;
     if (element) element.scrollTo({ top: element.scrollHeight });
-  }, [thread.lines]);
+  }, [thread.lines, showHistory]);
 
   async function send(text: string) {
     const message = text.trim();
@@ -101,7 +107,21 @@ export function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () 
   function startOver() {
     keepConversation(null);
     setThread(emptyThread());
+    setShowHistory(false);
     input.current?.focus();
+  }
+
+  /** A past chat picked in the history becomes the current one, read back whole. */
+  async function reopen(id: string) {
+    setShowHistory(false);
+    if (id === thread.conversationId) return;
+    try {
+      const conversation = await assistantApi.conversation(id);
+      keepConversation(conversation.id);
+      setThread(fromConversation(conversation));
+    } catch {
+      toast(UNREADABLE);
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -117,6 +137,16 @@ export function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () 
             <Icon name="spark" />
           </span>
           <strong style={{ flex: 1, fontSize: 15 }}>Assistant</strong>
+          <button
+            className="btn btn-sm"
+            type="button"
+            onClick={() => setShowHistory((shown) => !shown)}
+            disabled={busy}
+            aria-pressed={showHistory}
+          >
+            <Icon name="clock" small />
+            Historique
+          </button>
           <button className="btn btn-sm" type="button" onClick={startOver} disabled={busy}>
             Nouvelle conversation
           </button>
@@ -126,64 +156,74 @@ export function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () 
         </div>
         <span className="small muted">Répond à partir des données stockées. Demande avant toute modification.</span>
       </div>
-      <div className="drawer-context">
-        <span className="label">Contexte</span>
-        <span className="chip">{context}</span>
-      </div>
-      <div className="drawer-log" ref={log} role="log" aria-label="Conversation">
-        {thread.lines.length === 0 && (
-          <p className="muted small" style={{ margin: 0 }}>
-            Posez une question sur les feedbacks, le backlog, les sprints, les stories ou les coûts ; ou choisissez une suggestion
-            ci-dessous.
-          </p>
-        )}
-        <AssistantLines lines={thread.lines} busy={busy} />
-        {thread.awaiting && !busy && (
-          <div className="quick">
-            <button className="btn btn-dark" type="button" onClick={() => void send(YES)}>
-              {YES}
-            </button>
-            <button className="btn" type="button" onClick={() => void send(NO)}>
-              {NO}
-            </button>
+      {showHistory ? (
+        <ConversationHistory
+          currentId={thread.conversationId}
+          onOpen={(id) => void reopen(id)}
+          onBack={() => setShowHistory(false)}
+        />
+      ) : (
+        <>
+          <div className="drawer-context">
+            <span className="label">Contexte</span>
+            <span className="chip">{context}</span>
           </div>
-        )}
-      </div>
-      <div className="drawer-foot">
-        <div className="row" style={{ gap: 6 }}>
-          {SUGGESTIONS[screen.kind].map((suggestion) => (
-            <button key={suggestion} className="suggestion" type="button" disabled={busy} onClick={() => void send(suggestion)}>
-              {suggestion}
-            </button>
-          ))}
-        </div>
-        <form
-          className="composer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send(draft);
-          }}
-        >
-          <label className="sr-only" htmlFor="assistant-input">
-            Message à l'assistant
-          </label>
-          <input
-            id="assistant-input"
-            ref={input}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={busy ? "L'assistant répond…" : "Demandez à PO Partner…"}
-            disabled={busy}
-            autoComplete="off"
-          />
-          <button className="send" type="submit" aria-label="Envoyer" disabled={busy || !draft.trim()}>
-            <Icon name="right" />
-          </button>
-        </form>
-        <span className="small muted">
-          Chaque réponse est un appel tracé dans le Suivi IA. Les actions passent par les mêmes commandes que les écrans.
-        </span>
-      </div>
+          <div className="drawer-log" ref={log} role="log" aria-label="Conversation">
+            {thread.lines.length === 0 && (
+              <p className="muted small" style={{ margin: 0 }}>
+                Posez une question sur les feedbacks, le backlog, les sprints, les stories ou les coûts ; ou choisissez une suggestion
+                ci-dessous.
+              </p>
+            )}
+            <AssistantLines lines={thread.lines} busy={busy} />
+            {thread.awaiting && !busy && (
+              <div className="quick">
+                <button className="btn btn-dark" type="button" onClick={() => void send(YES)}>
+                  {YES}
+                </button>
+                <button className="btn" type="button" onClick={() => void send(NO)}>
+                  {NO}
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="drawer-foot">
+            <div className="row" style={{ gap: 6 }}>
+              {SUGGESTIONS[screen.kind].map((suggestion) => (
+                <button key={suggestion} className="suggestion" type="button" disabled={busy} onClick={() => void send(suggestion)}>
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+            <form
+              className="composer"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void send(draft);
+              }}
+            >
+              <label className="sr-only" htmlFor="assistant-input">
+                Message à l'assistant
+              </label>
+              <input
+                id="assistant-input"
+                ref={input}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={busy ? "L'assistant répond…" : "Demandez à PO Partner…"}
+                disabled={busy}
+                autoComplete="off"
+              />
+              <button className="send" type="submit" aria-label="Envoyer" disabled={busy || !draft.trim()}>
+                <Icon name="right" />
+              </button>
+            </form>
+            <span className="small muted">
+              Chaque réponse est un appel tracé dans le Suivi IA. Les actions passent par les mêmes commandes que les écrans.
+            </span>
+          </div>
+        </>
+      )}
     </aside>
   );
 }

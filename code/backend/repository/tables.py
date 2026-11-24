@@ -232,6 +232,7 @@ class Conversation(SQLModel, table=True):
     `transcript` is what the PO saw, one entry per turn (their message, the answer or
     why there is none, the step lines, the cost); `pending_confirmations` are the
     commands the last turn proposed, which the PO's next message may confirm (HLD-132).
+    `title` is the PO's name for a chat (M26), written by its rename.
     """
 
     __tablename__ = "conversation"
@@ -239,6 +240,10 @@ class Conversation(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     kind: ConversationKind = Field(sa_column=enum_column())
     feature_id: UUID | None = Field(default=None, foreign_key="feature.id", index=True)
+    title: str | None = Field(
+        default=None,
+        description="The PO's name for the chat; none: its first message stands for it",
+    )
     messages: list[dict[str, Any]] = Field(
         default_factory=list, sa_column=jsonb_column(nullable=False)
     )

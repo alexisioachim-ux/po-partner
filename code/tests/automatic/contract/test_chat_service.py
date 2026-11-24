@@ -3,7 +3,8 @@
 
 The turn is M21's, through the real SDK and tool runner; here, what the services
 store: the conversation, its history and transcript, the proposals awaiting the PO,
-each request's `ai_call` row linked to it, and the explanation on the item.
+each request's `ai_call` row linked to it, and the explanation on the item. M26: the
+history's list, the rename, and a turn closed before it is stored.
 """
 
 from contextlib import contextmanager
@@ -16,21 +17,27 @@ from backlog_data import add_feature, rice
 from recorded_claude import RecordedStreams, message, text, tool_use
 from sqlmodel import select
 
+from backend.agents.assistant.agent import ToolFinished
 from backend.agents.assistant.tools import NoInput, ToolContext, ToolKind, ToolSpec
 from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.domain.confirmation import ProposedCall
 from backend.domain.enumerations import AiCallOutcome, ConversationKind, FeatureStatus
 from backend.repository import read_models
+from backend.repository.conversation_read_model import conversation_summaries, conversation_view
 from backend.repository.settings import read_setting
 from backend.repository.tables import AiCall, Conversation
 from backend.services.chat import (
+    INTERRUPTED,
     MESSAGE_MAX_CHARS_KEY,
+    TITLE_MAX_CHARS_KEY,
     ChatDone,
     ChatFailed,
     ConversationNotFoundError,
     InvalidMessageError,
+    InvalidTitleError,
     Screen,
     prepare_chat,
+    rename_conversation,
     run_and_store,
 )
 from backend.services.explain import prepare_explanation, run_explanation
@@ -243,3 +250,92 @@ def test_a_failed_explanation_leaves_the_item_as_it_was(backlog_session):
     assert isinstance(events[-1], ChatFailed)
     session.refresh(feature)
     assert (feature.explanation, feature.explained_at) == (None, None)
+
+
+def answered(words: str) -> RecordedStreams:
+    return RecordedStreams(message([text(words)]))
+
+
+def test_the_history_lists_the_chats_latest_activity_first(backlog_session):
+    session = backlog_session
+    first = chat(session, answered("Première réponse."), "Première question")[-1].conversation_id
+    second = chat(session, answered("Deuxième réponse."), "Deuxième question")[-1].conversation_id
+    empty = prepare_chat(session, None, "Jamais répondue", BACKLOG).conversation_id
+    feature = add_feature(session, "Témoin d'historique", rice=rice(1000, 1, 1, 1))
+    explained = prepare_explanation(session, feature.id)
+    list(run_explanation(tool_context(session, answered("Explication.")), explained))
+    ours = {first, second, empty, explained.conversation_id}
+
+    def listed():
+        return [summary for summary in conversation_summaries(session, 500) if summary.id in ours]
+
+    assert [summary.id for summary in listed()] == [second, first]  # chats with a turn only
+    chat(session, answered("Suite."), "Et ensuite ?", first)
+    summaries = listed()
+    assert [summary.id for summary in summaries] == [first, second]  # the latest activity first
+    top = summaries[0]
+    assert (top.title, top.first_message, top.turns) == (None, "Première question", 2)
+    rows = rows_of(session, first)
+    assert top.cost_usd == sum(row.cost_usd for row in rows) > 0
+
+
+def test_a_chat_is_renamed_as_the_po_wishes_and_an_empty_name_clears_it(backlog_session):
+    session = backlog_session
+    conversation_id = chat(session, answered("Réponse."), "Question témoin")[-1].conversation_id
+
+    rename_conversation(session, conversation_id, "  Sprint 13 : arbitrages  ")
+    assert conversation_view(session, conversation_id).title == "Sprint 13 : arbitrages"
+    [summary] = [s for s in conversation_summaries(session, 500) if s.id == conversation_id]
+    assert (summary.title, summary.first_message) == ("Sprint 13 : arbitrages", "Question témoin")
+
+    rename_conversation(session, conversation_id, "   ")
+    assert conversation_view(session, conversation_id).title is None
+
+    too_long = "x" * (read_setting(session, TITLE_MAX_CHARS_KEY) + 1)
+    for refused in ("Deux\nlignes", too_long):
+        with pytest.raises(InvalidTitleError):
+            rename_conversation(session, conversation_id, refused)
+    with pytest.raises(ConversationNotFoundError):
+        rename_conversation(session, uuid4(), "Inconnue")
+    feature = add_feature(session, "Témoin non renommable", rice=rice(1000, 1, 1, 1))
+    explanation = prepare_explanation(session, feature.id)
+    with pytest.raises(ConversationNotFoundError):  # an explanation is not a chat
+        rename_conversation(session, explanation.conversation_id, "Explication")
+
+
+def test_a_turn_closed_before_it_is_stored_is_kept_as_interrupted(backlog_session):
+    session = backlog_session
+    streams = RecordedStreams(
+        message([tool_use("toolu_1", "read_backlog", {})], stop_reason="tool_use"),
+        message([text("Réponse jamais lue.")]),
+    )
+    prepared = prepare_chat(session, None, "Pourquoi A ?", BACKLOG)
+    turn = run_and_store(tool_context(session, streams), prepared)
+    for event in turn:
+        if isinstance(event, ToolFinished):
+            break
+    turn.close()  # as the stream does when the PO closes the page
+
+    conversation = session.get(Conversation, prepared.conversation_id)
+    session.refresh(conversation)
+    [entry] = conversation.transcript
+    assert (entry["message"], entry["answer"], entry["failure"]) == (
+        "Pourquoi A ?",
+        None,
+        INTERRUPTED,
+    )
+    assert entry["steps"] == [
+        {"label": "Lecture du backlog…", "ok": True, "needs_confirmation": False}
+    ]
+    assert conversation.messages == [] and conversation.pending_confirmations == []
+
+    done_then_closed = run_and_store(
+        tool_context(session, answered("Réponse lue.")),
+        prepare_chat(session, prepared.conversation_id, "Et B ?", BACKLOG),
+    )
+    for event in done_then_closed:
+        if isinstance(event, ChatDone):
+            break
+    done_then_closed.close()  # closed after the turn was stored: nothing more
+    session.refresh(conversation)
+    assert [turn["failure"] for turn in conversation.transcript] == [INTERRUPTED, None]

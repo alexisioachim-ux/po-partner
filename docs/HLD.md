@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.9, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.10, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -288,7 +288,7 @@ erDiagram
 | `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it; when the PO validated it despite the checks (HLD-131). The size is derived from the points when read (HLD-122) | write_story; « Validation PO » |
 | `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it | every service, assistant |
 | `scheduler_run` | one row per scheduler run: start, duration, counts per step, errors | scheduler |
-| `conversation` | assistant threads, a chat or one explanation: full content blocks, append-only, the commands awaiting the PO's answer (HLD-132), and what the PO saw, turn by turn: the message, the answer or why there is none, the step lines, the cost (the drawer reads it back, never the blocks) | chat, explain |
+| `conversation` | assistant threads, a chat or one explanation, a chat named as the PO wishes: full content blocks, append-only, the commands awaiting the PO's answer (HLD-132), and what the PO saw, turn by turn: the message, the answer or why there is none, the step lines, the cost (the drawer reads it back, never the blocks) | chat, explain |
 | `settings` | key-value with version: credentials (encrypted), switches, model and effort per agent, the four rulebooks | admin |
 | `source_cursor` | the last position read per source (Gmail, Jira, Airtable) | ingest |
 
@@ -296,7 +296,7 @@ Rules visible in the keys: a feedback belongs to one customer and may carry seve
 
 ### 8.3 The API, one surface
 
-Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: the chat and the deeper explanation stream over SSE; a conversation reads back without its raw blocks. Admin: settings and rulebooks. Health. Exact routes in the LLD.
+Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: the chat and the deeper explanation stream over SSE; a conversation reads back without its raw blocks; the past chats list, and a chat is renamed. Admin: settings and rulebooks. Health. Exact routes in the LLD.
 
 ## 9. Portal
 
@@ -306,7 +306,7 @@ Three workflow screens, a story page for each backlog item, an administration sc
 - **Feedbacks**: the list, new since the last visit by default, filters, the detail with its link to the source.
 - **Backlog**: the sprint card (the current and the next sprint, each a bar of points against the capacity, red when over, each opening its tab in the table below; the points delivered and the velocity; later sprints in short); then « Suggestions et arbitrages · à décider », folded open: the cards still to decide, arbitrages first, each with its why; a suggestion shows the points it takes against what the next sprint has left as the simulation stands, green or red, and « Planifier »; an arbitrage « Échanger »; the AI's narrative is not shown (owner, 2026-11-23). « Élément de roadmap » opens its form under the sprint card and hides the rest until « Ajouter » or « Annuler ». The table in tabs: « Sprint en cours » and « Prochain sprint » (carried-over items flagged), all, roadmap (by sprint, unplanned last; points), customer requests ranked with all, bugs or features in one click, the Musts not planned proposed for the next sprint, discarded, delivered; a « Sprint » choice on every item; a click anywhere on a row opens it; « Livré » asks the actual points; « Pourquoi ? » as a side panel for customer requests, the effort chosen on its scale, every edit simulated then saved together (§7.2, §7.7). A « Story » column, yes or no, on every tab; « User story » at the top right of every item's panel, beside MoSCoW and the status, opens the item's story page, kept off while edits wait since leaving the backlog drops them (HLD-130).
 - **Story page** (opened from an item's panel, no list of its own, HLD-130): the item in one line; « Prête pour le sprint ? », the verdict computed by code with its reasons (HLD-129) and one main action, « Copier en Markdown » when ready, else « Régénérer avec une consigne », with the suggested slices when the size calls for a split; on a version not ready, « Validation PO », after which the verdict reads « Validation PO » in the PO's colour with the checks that failed still listed, and « Retirer la validation PO » (HLD-131); a « Version » drop-down, latest first, an older version read-only, its instruction shown in full; the story and its criteria; the details folded, opened by themselves when an INVEST check fails; « Régénérer avec une consigne » takes the page alone, chat-like, with the PO's quick instructions, and always starts from the latest version; no story yet: « Rédiger la story ». « ← Backlog » returns to the item.
-- **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen.
+- **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen. The drawer keeps the PO's past chats: « Historique » lists them, the latest used first, each named as the PO wishes, and reopens one where it stopped; a turn cut by a closed page shows as interrupted (HLD-092).
 
 Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; in M20: the story page; the rest in the next step.
 
@@ -449,6 +449,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-086 | Source credentials entered in the admin screen, stored encrypted | §10 | BRD-142 |
 | HLD-090 | Claude usage: one runtime, structured outputs, caching, every call recorded, fallback | §11 | BRD-302, BRD-303, BRD-306, BRD-309 |
 | HLD-091 | Channels on when configured and independent of each other; a wrong credential is a failure; Gmail read through a subject word | §7.1 | BRD-101, BRD-207, BRD-306, BRD-311 |
+| HLD-092 | The drawer's history: past chats listed, renamed, reopened; a cut turn kept as interrupted | §9 | BRD-133 |
 
 ### Decisions
 

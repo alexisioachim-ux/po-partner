@@ -2,8 +2,10 @@
 // What the assistant's drawer shows (M23), built from the stream's events: the PO's messages, one step line
 // per tool call, the answer as it is written, its time and cost, or why there is none. Pure: the drawer and
 // the « Approfondir » card keep a `Thread` and pass every event through `applyEvent`. Also the screen the PO
-// writes from, read from the path, with its three suggestions, and the French words of each failure.
-import type { ChatEvent, Conversation, Usd } from "../api/types";
+// writes from, read from the path, with its three suggestions, and the French words of each failure. M26: a
+// past chat's name and line in the drawer's history.
+import type { ChatEvent, Conversation, ConversationSummary, Usd } from "../api/types";
+import { formatUsd, plural, relativeTime } from "./format";
 
 export type StepState = "running" | "ok" | "failed" | "held";
 
@@ -29,6 +31,7 @@ export const FAILURE_TEXT: Record<string, string> = {
   api_error: "Claude ne répond pas pour l'instant : réessayez dans un instant.",
   unexpected_stop: "Ma réponse s'est arrêtée avant la fin : réessayez.",
   internal: "Une erreur est survenue de notre côté : réessayez dans un instant.",
+  interrupted: "Réponse interrompue : la page a été fermée ou rechargée avant la fin.",
 };
 export const CONNECTION_LOST = "La connexion s'est interrompue avant la fin de la réponse : réessayez.";
 export const INVALID_MESSAGE = "Message vide ou trop long.";
@@ -178,4 +181,14 @@ export function screenOf(pathname: string): Screen {
     kind = featureId === null ? "backlog" : parts[2] === "story" ? "story" : "item";
   }
   return { kind, name: SCREEN_NAMES[kind], featureId };
+}
+
+/** A past chat's name in the history: the PO's title, else its first message. */
+export function conversationName(summary: ConversationSummary): string {
+  return summary.title ?? summary.first_message;
+}
+
+/** A past chat's second line in the history: when it was last used, how long it is, what it cost. */
+export function summaryLine(summary: ConversationSummary, now: Date): string {
+  return `${relativeTime(summary.updated_at, now)} · ${plural(summary.turns, "échange")} · ${formatUsd(summary.cost_usd)}`;
 }

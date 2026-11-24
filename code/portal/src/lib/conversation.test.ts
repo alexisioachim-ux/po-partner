@@ -1,12 +1,13 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 import { describe, expect, it } from "vitest";
 
-import type { ChatEvent, Conversation } from "../api/types";
+import type { ChatEvent, Conversation, ConversationSummary } from "../api/types";
 import {
   CONNECTION_LOST,
   FAILURE_TEXT,
   SUGGESTIONS,
   applyEvent,
+  conversationName,
   emptyThread,
   failTurn,
   failureText,
@@ -14,6 +15,7 @@ import {
   isThinking,
   screenOf,
   startTurn,
+  summaryLine,
   type Thread,
 } from "./conversation";
 
@@ -64,6 +66,7 @@ describe("the drawer's lines, from the stream", () => {
     expect(failed.lines[failed.lines.length - 1]).toEqual({ kind: "failure", text: FAILURE_TEXT.api_error });
     expect(failed.awaiting).toBe(false);
     expect(failureText("something new")).toBe(FAILURE_TEXT.internal);
+    expect(failureText("interrupted")).toBe(FAILURE_TEXT.interrupted); // M26: the PO left mid-turn
     expect(failTurn(emptyThread(), CONNECTION_LOST).lines).toEqual([{ kind: "failure", text: CONNECTION_LOST }]);
   });
 
@@ -83,6 +86,7 @@ describe("the drawer's lines, from the stream", () => {
       id: "c1",
       kind: "chat",
       feature_id: null,
+      title: null,
       created_at: "2026-11-24T13:00:00Z",
       turns: [
         { at: "2026-11-24T13:00:00Z", message: "Pourquoi ?", answer: "Parce que.", failure: null, steps: [{ label: "Lecture du backlog…", ok: true, needs_confirmation: false }], cost_usd: "0.07" },
@@ -112,5 +116,28 @@ describe("the screen the PO writes from", () => {
 
   it("offers three suggestions on each screen", () => {
     for (const suggestions of Object.values(SUGGESTIONS)) expect(suggestions).toHaveLength(3);
+  });
+});
+
+describe("the drawer's history (M26)", () => {
+  const now = new Date("2026-11-24T18:00:00Z");
+  const summary: ConversationSummary = {
+    id: "c1",
+    title: null,
+    first_message: "Prépare le prochain sprint",
+    turns: 3,
+    cost_usd: "0.213",
+    created_at: "2026-11-24T16:00:00Z",
+    updated_at: "2026-11-24T17:56:00Z",
+  };
+
+  it("names a past chat by the PO's title, else by its first message", () => {
+    expect(conversationName(summary)).toBe("Prépare le prochain sprint");
+    expect(conversationName({ ...summary, title: "Sprint 13" })).toBe("Sprint 13");
+  });
+
+  it("says when a past chat was last used, how long it is and what it cost", () => {
+    expect(summaryLine(summary, now)).toBe("il y a 4 min · 3 échanges · 0,21 $");
+    expect(summaryLine({ ...summary, turns: 1 }, now)).toBe("il y a 4 min · 1 échange · 0,21 $");
   });
 });

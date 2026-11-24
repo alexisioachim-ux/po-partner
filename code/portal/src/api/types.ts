@@ -324,8 +324,20 @@ export interface Conversation {
   id: string;
   kind: "chat" | "explanation";
   feature_id: string | null;
+  title: string | null; // the PO's name for a chat (M26)
   created_at: Iso;
   turns: ConversationTurn[];
+}
+
+/** `GET /conversations`: a past chat as the drawer's history lists it (M26), latest activity first. */
+export interface ConversationSummary {
+  id: string;
+  title: string | null;
+  first_message: string;
+  turns: number;
+  cost_usd: Usd;
+  created_at: Iso;
+  updated_at: Iso;
 }
 
 export interface ConversationTurn {

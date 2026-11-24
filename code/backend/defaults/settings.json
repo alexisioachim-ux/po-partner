@@ -39,6 +39,7 @@
   "agent.assistant": {"model": "claude-opus-5-5", "effort": "low", "max_tokens": 16000, "fallback_model": "claude-opus-5"},
   "assistant.max_tool_rounds": 8,
   "assistant.message_max_chars": 2000,
+  "assistant.conversation_title_max_chars": 80,
   "assistant.explanation_question": "Explique le rang de cet élément : compare-le avec ses voisins dans le backlog, dis ce qui pèse pour et contre chacun, et si les preuves sont minces.",
   "model_prices": {
     "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},
