@@ -251,7 +251,9 @@ class Story(SQLModel, table=True):
     Written by write_story (M17), from the scheduler's draft step or a command. A
     new version never replaces an older one (BRD-124); `content` is the guarded
     `StoryDraft`, its shape owned by the writer agent; `ai_call_id` is the call that
-    wrote it, for its cost and latency.
+    wrote it, for its cost and latency. `validated_by_po_at` is when the PO declared
+    this version ready despite code's checks (« Validation PO », M20), else null; a new
+    version starts without it.
     """
 
     __tablename__ = "story"
@@ -265,6 +267,9 @@ class Story(SQLModel, table=True):
     content: dict[str, Any] = Field(sa_column=jsonb_column(nullable=False))
     ai_call_id: UUID = Field(foreign_key="ai_call.id")
     created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    validated_by_po_at: datetime | None = Field(
+        default=None, sa_column=timestamp_column(nullable=True)
+    )
 
 
 class SourceCursor(SQLModel, table=True):

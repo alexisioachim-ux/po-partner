@@ -272,6 +272,8 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var
 .verdict { font-size: 15px; font-weight: 700; padding: 4px 12px; border-radius: 999px; display: inline-flex; gap: 6px; align-items: center; color: var(--on-dark); }
 .verdict.ok { background: var(--good); }
 .verdict.no { background: var(--po); }
+.story-ready.po { border-color: var(--po-line); background: var(--surface); }
+.verdict.po { background: var(--po-soft); color: var(--po); border: 1px solid var(--po-line); }
 .slices { background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .story-select { min-height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 10px; font-size: 13px; background: var(--surface); max-width: 100%; }
 .version-pick { display: flex; gap: 8px; align-items: center; flex: 1 1 320px; min-width: 0; }

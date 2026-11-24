@@ -21,12 +21,16 @@ export function StoryPanel({
   versions,
   quickInstructions,
   closed,
+  validating,
   onCompose,
+  onValidate,
 }: {
   versions: StoryVersion[]; // latest first
   quickInstructions: string[];
   closed: boolean; // discarded or delivered: read-only
+  validating: boolean; // a « Validation PO » decision is being saved
   onCompose: (initial: string) => void; // opens « Régénérer avec une consigne », empty or with a quick instruction
+  onValidate: (version: number, validated: boolean) => void; // « Validation PO » or its withdrawal
 }) {
   const toast = useToast();
   const [chosen, setChosen] = useState(versions[0].version);
@@ -48,7 +52,15 @@ export function StoryPanel({
 
   return (
     <>
-      <Readiness version={shown} closed={closed} onCopy={() => void copy()} onCompose={() => onCompose("")} />
+      <Readiness
+        version={shown}
+        closed={closed}
+        canDecide={latest && !closed}
+        validating={validating}
+        onCopy={() => void copy()}
+        onCompose={() => onCompose("")}
+        onValidate={(validated) => onValidate(shown.version, validated)}
+      />
 
       <section className="card stack" style={{ gap: 12 }}>
         <div className="spread">
@@ -177,19 +189,30 @@ export function StoryPanel({
   );
 }
 
-/** « Prête pour le sprint ? »: the API's verdict, its three checks as chips, and one main action. */
+/**
+ * « Prête pour le sprint ? »: the API's verdict, its three checks as chips, and one main action. On the latest
+ * version of an open item, the PO decides: « Validation PO » when code's checks hold it back, « Retirer la
+ * validation PO » once given; the checks that failed stay shown (BRD-201).
+ */
 function Readiness({
   version,
   closed,
+  canDecide,
+  validating,
   onCopy,
   onCompose,
+  onValidate,
 }: {
   version: StoryVersion;
   closed: boolean;
+  canDecide: boolean;
+  validating: boolean;
   onCopy: () => void;
   onCompose: () => void;
+  onValidate: (validated: boolean) => void;
 }) {
-  const { ready, reasons } = version.readiness;
+  const { ready, validated_by_po: byPo, reasons } = version.readiness;
+  const state = byPo ? "po" : ready ? "ok" : "no";
   const investFailed = reasons.filter((reason) => reason.startsWith(INVEST_FAILED_PREFIX)).length;
   const checks = [
     { label: `Taille ${version.size ?? "?"}`, passed: !reasons.includes(NEEDS_SPLIT) && !reasons.includes(SIZE_UNKNOWN) },
@@ -197,14 +220,14 @@ function Readiness({
     { label: `INVEST ${INVEST.length - investFailed} sur ${INVEST.length}`, passed: investFailed === 0 },
   ];
   return (
-    <section className={`story-ready ${ready ? "ok" : "no"}`} aria-label="Prête pour le sprint ?">
+    <section className={`story-ready ${state}`} aria-label="Prête pour le sprint ?">
       <span className="row" style={{ gap: 12 }}>
         <span className="label label-ink">
           Prête pour le sprint ?
         </span>
-        <span className={`verdict ${ready ? "ok" : "no"}`}>
+        <span className={`verdict ${state}`}>
           <Icon name={ready ? "check" : "alert"} />
-          {ready ? "Prête" : "Pas encore"}
+          {byPo ? "Validation PO" : ready ? "Prête" : "Pas encore"}
         </span>
         <span>{readinessLine(version)}</span>
       </span>
@@ -228,16 +251,35 @@ function Readiness({
       )}
       <span className="row">
         {ready ? (
-          <button className="btn btn-dark" type="button" onClick={onCopy}>
-            <Icon name="copy" />
-            Copier en Markdown
-          </button>
+          <>
+            <button className="btn btn-dark" type="button" onClick={onCopy}>
+              <Icon name="copy" />
+              Copier en Markdown
+            </button>
+            {byPo && canDecide && (
+              <button className="btn btn-sm" type="button" onClick={() => onValidate(false)} disabled={validating}>
+                Retirer la validation PO
+              </button>
+            )}
+          </>
         ) : (
           <>
             {!closed && (
               <button className="btn btn-ai" type="button" onClick={onCompose}>
                 <Icon name="spark" />
                 Régénérer avec une consigne
+              </button>
+            )}
+            {canDecide && (
+              <button
+                className="btn btn-po"
+                type="button"
+                onClick={() => onValidate(true)}
+                disabled={validating}
+                title="Vous jugez la story prête malgré les contrôles ; ils restent affichés"
+              >
+                <Icon name="check" />
+                Validation PO
               </button>
             )}
             <button className="btn" type="button" onClick={onCopy}>

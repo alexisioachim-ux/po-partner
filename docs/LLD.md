@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.4, 2026-11-23. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 1.5, 2026-11-24. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -131,7 +131,7 @@ Conventions: UUID v4 primary keys generated in Python (`id`); every timestamp `t
 | `feedback_theme` | `feedback_id`, `theme_id` uuid | PK both; FKs |
 | `feature` | `id`, `theme_id` uuid?, `kind` varchar (`feature` `bug`), `origin` varchar (`roadmap` `feedback`), `target_sprint` int? (M19: the sprint the PO planned it into; null: not planned), `actual_points` int? (M19: the points it took, once delivered), `title`, `description`?, `status` varchar (`candidate` `selected` `discarded` `delivered`; the last two close the item, `CLOSED_STATUSES`, M18), `rice` jsonb? (a roadmap item: only `effort`, the PO's points, locked, M18), `score` float?, `rank` int?, `previous_rank` int?, `rank_changed_at`?, `moscow` varchar? (`must` `should` `could` `wont`), `moscow_rationale`?, `moscow_locked` bool, `moscow_by_agent` varchar?, `risks` jsonb, `dependencies` jsonb, `prioritization_attempts` int, `story_attempts` int, `evidence_count` int, `evidence_changed_at`?, `prioritised_at`?, `created_at`, `updated_at` | PK `id`; FK `theme_id` |
 | `feature_feedback` | `feature_id`, `feedback_id` uuid, `quote` varchar?, `created_at` | PK both; FKs |
-| `story` | `id`, `feature_id` uuid, `version` int, `trigger` varchar (`automatic` `command`), `instruction` varchar?, `content` jsonb, `ai_call_id` uuid, `created_at` | PK `id`; FKs `feature_id` (indexed), `ai_call_id`; unique (`feature_id`, `version`) `story_version_unique` |
+| `story` | `id`, `feature_id` uuid, `version` int, `trigger` varchar (`automatic` `command`), `instruction` varchar?, `content` jsonb, `ai_call_id` uuid, `created_at`, `validated_by_po_at` timestamptz? (M20: « Validation PO »; added on the server by hand, `ALTER TABLE story ADD COLUMN validated_by_po_at timestamptz`, `create_all` on a fresh volume) | PK `id`; FKs `feature_id` (indexed), `ai_call_id`; unique (`feature_id`, `version`) `story_version_unique` |
 | `scheduler_run` | `id`, `started_at`, `finished_at`?, `status` varchar (`running` `ok` `failed`), `counts` jsonb, `errors` jsonb | PK `id` |
 | `ai_call` | `id`, `scheduler_run_id` uuid?, `agent`, `model`, `effort`?, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` int, `cost_usd` numeric(12,6), `latency_ms` int, `outcome` varchar (`ok` `error` `refusal` `invalid_output`), `error` varchar?, `output` jsonb?, `created_at` | PK `id`; FK `scheduler_run_id` |
 | `source_cursor` | `source` varchar, `cursor` varchar?, `updated_at` | PK `source` |
@@ -543,6 +543,7 @@ FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_c
 | `POST /features` `BacklogItem` | a roadmap feature added with the PO's optional points and sprint (§20, M18, M19), as `FeatureDetail`, `201`; `409` when a feature has its title, `422` for a blank title, points off the effort scale, a sprint that has ended, or an unknown field |
 | `GET /features/{id}/stories` | `FeatureStoriesView` (M20, §31): `versions`, the `StoryView` list, latest first, each with its `readiness`, and `quick_instructions`; `404` (a bare `StoryView` list in M17, §28) |
 | `POST /features/{id}/stories` `{instruction?}` | `StoryAnswer` (M17, §28): the outcome, the rules broken, the version stored with its size and Markdown, cost and latency; a refused story is an answer, not an error; `404` unknown, `422` closed |
+| `POST` and `DELETE /features/{id}/stories/{version}/validation` | the version's `StoryView` with the PO's decision recorded or withdrawn (M20, §31); `404` unknown item or version, `422` closed |
 | `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult}, analyse: AnalyseResult}`; `409` when an analysis runs |
 | `POST /commands/prioritise-now` | one prioritise batch: `PrioritiseResult`; `409` when a prioritisation runs |
 
@@ -685,6 +686,7 @@ The PO reaches each item's story from the backlog, with no list of stories (HLD-
 - Portal, backlog: `BacklogTable` gains an eighth column « Story », « Oui » (a green chip, its version on hover) or « Non », from `story_version`, on every tab (the grid gains 56 px). `WhyPanel`, for a customer request and for a roadmap item: « User story » at the top right, beside the MoSCoW and status choices, a link to `/backlog/:featureId/story`, disabled while edits are staged since leaving the backlog drops them.
 - Portal, `src/screens/story/`: `StoryScreen` (« ← Backlog » to the item with its panel open; the item in one line: roadmap or bug, sprint, MoSCoW, status; no story: « Rédiger la story », nothing for a closed item; it holds whether the composer is open). `StoryPanel` (the verdict, its three checks as chips read from the reasons, the slices when `needs_split`, one main action; the « Version » `select`, latest first, each line from `versionLabel` without the instruction, « v2 · consigne du PO · 23 nov. à 19:04 · dernière », an older version read-only; the instruction in full in a block that wraps; the story, the criteria, the details open when an INVEST check fails; a bottom card opens the composer, empty or with a quick instruction). `RegenerateForm`, the composer alone on the page (a `textarea` that grows up to half the window, then scrolls; a quick instruction added on its own line, `addInstruction`; Entrée sends, Maj+Entrée new line, Échap or « Annuler » back; while writing, the instruction as a sent bubble; back to the story when the answer is `ok`, else the form keeps its text).
 - Portal, shared: `lib/story.ts` (the column's word, a reason in French, the readiness line, a version's line, `addInstruction`, the toast's outcome), `labels.ts` (INVEST, the reasons, the broken story rules), `clipboard.ts` (`copyText`: the clipboard API on a secure page, else the older copy command, since the tailnet page is plain http, ARC-111; false opens the Markdown preview for the PO to select), `commands.ts` `useWriteStory` (timed, a toast of the outcome, duration and cost, every read refreshed so the column follows), `queries.ts` `useFeatureStories`, `icons.ts` `left` and `copy`. `Shell`: « User stories » leaves the navigation.
+- « Validation PO » (2026-11-24, HLD-131): `story.validated_by_po_at` (§12); `story_readiness(..., validated_by_po)` answers `ready` when the checks pass or the PO validated, `validated_by_po` when the PO's decision is what makes it ready, and the reasons always; `StoryView.validated_by_po_at`. `set_story_validation(session, feature_id, version, validated)` (`services/validate_story.py`): `FeatureNotFoundError` or `StoryVersionNotFoundError` (404), `InvalidStoryRequestError` for a closed item (422), else the time set or cleared and committed, no call; `story_version` in `story_queries.py`. Routes in §23. Portal: on the latest version of an open item, « Validation PO » (`btn-po`) when not ready; once given, the verdict « Validation PO » (`verdict po`), the line « Validée par le PO malgré : … », « Retirer la validation PO »; `useStoryValidation` with its toast.
 - Measured: the live writer test after the prompt change (TST-062), both calls `ok`, 0.113 USD.
 
 ## Traceability
@@ -704,7 +706,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-009 | Deploy loop | M0, M1, M8 | ARC-012 |
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
 | LLD-011 | Error handling conventions | M1, M4, M5, M7, M8, M11, M12, M15, M17 | HLD-030, HLD-031, HLD-032, HLD-078, HLD-090 |
-| LLD-012 | Schema | M2, M7, M8, M15, M17 | HLD-051 to HLD-061, HLD-077, HLD-108 |
+| LLD-012 | Schema | M2, M7, M8, M15, M17, M20 | HLD-051 to HLD-061, HLD-077, HLD-108 |
 | LLD-013 | Settings store | M2, M5, M6, M7, M10, M11, M15, M16, M17, M20 | ARC-011, HLD-060, HLD-075, HLD-080, HLD-082, HLD-084, HLD-110 |
 | LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3, M7 | ARC-005, HLD-010, HLD-030, HLD-106 |
 | LLD-015 | Ingest: customer key, service, queries | M4, M7, M12 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
@@ -723,7 +725,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-028 | Story service: rules and size, evidence, guardrails, Markdown, service, draft step, queries, read model, routes | M17, M20 | HLD-004, HLD-014, HLD-022, HLD-024, HLD-033, HLD-036, HLD-055, HLD-090, HLD-113, HLD-116, HLD-121, HLD-122, HLD-123 |
 | LLD-029 | The sprints: calendar, lines with carry-over, capacity per sprint, delivered points, velocity, the planning view | M18, M19 | HLD-071, HLD-077, HLD-125, HLD-127 |
 | LLD-030 | The next sprint's cards: prompt, safety net, status, read model, portal, test scenario | 2026-11-23 | HLD-077, HLD-128 |
-| LLD-031 | Stories from the backlog: readiness, the stories read model, the « Story » column, « User story », the story page and its composer | M20 | HLD-071, HLD-072, HLD-129, HLD-130 |
+| LLD-031 | Stories from the backlog: readiness, the stories read model, the « Story » column, « User story », the story page and its composer, « Validation PO » | M20, 2026-11-24 | HLD-055, HLD-071, HLD-072, HLD-129, HLD-130, HLD-131 |
 
 ### Gaps
 

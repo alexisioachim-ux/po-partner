@@ -7,9 +7,10 @@ is added the same way, estimated by the next prioritisation. "Analyse now" and
 "prioritise now" run one batch synchronously (about 20 seconds with a Claude
 call) and answer with its counts. « Rédiger la story » writes the next version of
 an item's story, with the PO's instruction, in 10 to 20 seconds (M17); a story the
-writer could not give or the rules refused is an outcome, not an error. `409` when
-the same work is already running or the item exists, `404` for an unknown item,
-`422` for a refused edit or a discarded item.
+writer could not give or the rules refused is an outcome, not an error. « Validation
+PO » records or withdraws the PO's decision on one version, without a call (M20).
+`409` when the same work is already running or the item exists, `404` for an unknown
+item or version, `422` for a refused edit or a closed item.
 """
 
 from dataclasses import asdict
@@ -28,12 +29,13 @@ from backend.domain.enumerations import FeatureStatus
 from backend.repository import backlog_read_model, read_models, story_read_model
 from backend.repository.backlog_read_model import BacklogView
 from backend.repository.read_models import FeatureDetail
-from backend.repository.story_read_model import StoryAnswer
+from backend.repository.story_read_model import StoryAnswer, StoryView
 from backend.services.analyse import analyse_pending
 from backend.services.backlog import BacklogItem, DuplicateItemError, add_roadmap_item
 from backend.services.ingest import ingest_source
 from backend.services.override import override_input, save_backlog_edits, set_status
 from backend.services.prioritise import prioritise_pending
+from backend.services.validate_story import StoryVersionNotFoundError, set_story_validation
 from backend.services.write_story import InvalidStoryRequestError, write_story
 
 router = APIRouter()
@@ -157,3 +159,28 @@ def write_story_now(
         cost_usd=result.cost_usd,
         latency_ms=result.latency_ms,
     )
+
+
+@router.post("/features/{feature_id}/stories/{version}/validation", response_model=StoryView)
+def validate_story_version(feature_id: UUID, version: int, request_session: SessionDependency):
+    """« Validation PO »: the PO declares this version ready despite code's checks (M20)."""
+    return _story_validation(request_session, feature_id, version, validated=True)
+
+
+@router.delete("/features/{feature_id}/stories/{version}/validation", response_model=StoryView)
+def withdraw_story_validation(feature_id: UUID, version: int, request_session: SessionDependency):
+    """« Retirer la validation PO »: the version is judged by code's checks again (M20)."""
+    return _story_validation(request_session, feature_id, version, validated=False)
+
+
+def _story_validation(
+    session: Session, feature_id: UUID, version: int, *, validated: bool
+) -> StoryView:
+    """The PO's decision on one version, answered with the version as the page shows it."""
+    try:
+        story_id = set_story_validation(session, feature_id, version, validated=validated)
+    except (FeatureNotFoundError, StoryVersionNotFoundError) as error:
+        raise HTTPException(status_code=404, detail="no such story version") from error
+    except InvalidStoryRequestError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return story_read_model.story_view(session, story_id)

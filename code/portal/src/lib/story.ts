@@ -23,10 +23,12 @@ export function reasonLabel(reason: string, size: string | null): string {
   return READINESS_REASON[reason] ?? reason;
 }
 
-/** The line under the verdict: what stops the story, or that nothing does. */
+/** The line under the verdict: what stops the story, that nothing does, or what the PO validated it despite. */
 export function readinessLine(version: StoryVersion): string {
-  if (version.readiness.ready) return "Rien ne bloque : copiez-la pour la squad.";
-  return version.readiness.reasons.map((reason) => reasonLabel(reason, version.size)).join(" · ");
+  const { ready, validated_by_po: byPo, reasons } = version.readiness;
+  const named = reasons.map((reason) => reasonLabel(reason, version.size)).join(" · ");
+  if (byPo) return `Validée par le PO malgré : ${named}`;
+  return ready ? "Rien ne bloque : copiez-la pour la squad." : named;
 }
 
 /**

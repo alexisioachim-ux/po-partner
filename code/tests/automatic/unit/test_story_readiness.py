@@ -52,3 +52,15 @@ def test_every_failing_check_is_named_in_check_order():
         "invest_small",
         "invest_testable",
     ]
+
+
+def test_the_pos_validation_makes_a_story_ready_and_keeps_its_reasons():
+    story = story_draft(invest=invest_failing("estimable"))
+    readiness = story_readiness(story, "M", RULES, validated_by_po=True)
+    assert (readiness.ready, readiness.validated_by_po) == (True, True)
+    assert readiness.reasons == ["invest_estimable"]
+
+
+def test_the_pos_validation_of_a_story_every_check_passes_is_not_an_override():
+    readiness = story_readiness(story_draft(), "M", RULES, validated_by_po=True)
+    assert (readiness.ready, readiness.validated_by_po, readiness.reasons) == (True, False, [])

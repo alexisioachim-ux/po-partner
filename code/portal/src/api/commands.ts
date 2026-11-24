@@ -72,3 +72,18 @@ export function useWriteStory(featureId: string) {
     onError: (error) => toast(refusal(error, "Une rédaction est déjà en cours : réessayez dans un instant.")),
   });
 }
+
+/** « Validation PO » and « Retirer la validation PO »: the PO's decision on one version, no AI call. */
+export function useStoryValidation(featureId: string) {
+  const toast = useToast();
+  const refresh = useRefreshAll();
+  return useMutation({
+    mutationFn: ({ version, validated }: { version: number; validated: boolean }) =>
+      validated ? api.validateStory(featureId, version) : api.withdrawStoryValidation(featureId, version),
+    onSuccess: (story) => {
+      toast(story.validated_by_po_at ? `Version ${story.version} validée par le PO` : `Validation PO retirée de la version ${story.version}`);
+      void refresh();
+    },
+    onError: (error) => toast(refusal(error, "La décision n'a pas pu être enregistrée : réessayez dans un instant.")),
+  });
+}

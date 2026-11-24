@@ -281,7 +281,8 @@ export interface StoryVersion {
   created_at: Iso;
   story: StoryDraft;
   size: string | null; // null when the PO's sizes no longer hold its points
-  readiness: { ready: boolean; reasons: string[] };
+  readiness: { ready: boolean; validated_by_po: boolean; reasons: string[] }; // validated_by_po: ready on the PO's word
+  validated_by_po_at: Iso | null; // « Validation PO » on this version
   markdown: string;
   cost_usd: Usd;
   latency_ms: number;

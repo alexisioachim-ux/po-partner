@@ -557,7 +557,11 @@ def test_a_story_is_written_regenerated_and_listed_with_its_versions(api, backlo
     assert (first.json()["outcome"], first.json()["story"]["version"]) == ("ok", 1)
     assert first.json()["story"]["size"] == "M"
     assert first.json()["story"]["markdown"].startswith("## Titre témoin")
-    assert first.json()["story"]["readiness"] == {"ready": True, "reasons": []}
+    assert first.json()["story"]["readiness"] == {
+        "ready": True,
+        "validated_by_po": False,
+        "reasons": [],
+    }
     second = client.post(f"/features/{feature.id}/stories", json={"instruction": "Découpe en deux"})
     assert second.json()["story"]["instruction"] == "Découpe en deux"
     page = client.get(f"/features/{feature.id}/stories").json()
@@ -577,7 +581,11 @@ def test_each_version_says_whether_it_is_ready_and_why_not(api, backlog_session)
     invest = {name: {"passed": name != "small", "note": "Trop large."} for name in INVEST}
     api(story_answer(invest=invest)).post(f"/features/{feature.id}/stories")
     [version] = api().get(f"/features/{feature.id}/stories").json()["versions"]
-    assert version["readiness"] == {"ready": False, "reasons": ["invest_small"]}
+    assert version["readiness"] == {
+        "ready": False,
+        "validated_by_po": False,
+        "reasons": ["invest_small"],
+    }
 
 
 def test_an_item_without_a_story_answers_no_versions(api, backlog_session):
@@ -586,6 +594,37 @@ def test_an_item_without_a_story_answers_no_versions(api, backlog_session):
     assert page["versions"] == []
     assert page["quick_instructions"]
     assert backlog_item(api().get("/backlog").json(), feature)["story_version"] is None
+
+
+def test_the_po_validates_a_version_despite_its_checks_and_takes_it_back(api, backlog_session):
+    feature = add_feature(backlog_session, "Élément témoin validé par le PO")
+    invest = {name: {"passed": name != "estimable", "note": "Incertain."} for name in INVEST}
+    api(story_answer(invest=invest)).post(f"/features/{feature.id}/stories")
+    client = api()
+    validated = client.post(f"/features/{feature.id}/stories/1/validation")
+    assert validated.status_code == 200
+    assert validated.json()["readiness"] == {
+        "ready": True,
+        "validated_by_po": True,
+        "reasons": ["invest_estimable"],
+    }
+    assert validated.json()["validated_by_po_at"] is not None
+    [shown] = client.get(f"/features/{feature.id}/stories").json()["versions"]
+    assert shown["readiness"]["validated_by_po"] is True
+    withdrawn = client.delete(f"/features/{feature.id}/stories/1/validation").json()
+    assert (withdrawn["readiness"]["ready"], withdrawn["validated_by_po_at"]) == (False, None)
+
+
+def test_a_validation_of_an_unknown_version_or_a_closed_item_is_refused(api, backlog_session):
+    feature = add_feature(backlog_session, "Élément témoin bientôt écarté")
+    client = api(story_answer())
+    assert client.post(f"/features/{feature.id}/stories/1/validation").status_code == 404
+    assert client.post(f"/features/{uuid4()}/stories/1/validation").status_code == 404
+    client.post(f"/features/{feature.id}/stories")
+    feature.status = "discarded"
+    backlog_session.add(feature)
+    backlog_session.flush()
+    assert client.post(f"/features/{feature.id}/stories/1/validation").status_code == 422
 
 
 def test_a_story_breaking_a_rule_is_an_outcome_not_an_error(api, backlog_session):

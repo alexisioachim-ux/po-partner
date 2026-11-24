@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.6, 2026-11-23. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 1.7, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -168,8 +168,9 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | BRD-126 | Stories are drafted on their own for Must items that have none, behind a switch the PO controls | Should | BRD-013, owner | agreed |
 | BRD-127 | The PO edits a story in place | Could | BRD-013 | dropped for this phase (owner, 2026-11-19, BRD-703): an instruction plus the kept versions cover it |
 | BRD-128 | A story's points that drift more than one size from the RICE effort are flagged | Could | C9 | dropped for this phase (owner, 2026-11-19): first Could cut, nothing depends on it |
-| BRD-171 | « Prête pour le sprint ? »: every version of a story says whether it can go to the squads, from the PO's own rules (its size needs no split, its number of criteria is within the PO's range, its six INVEST checks pass), and names every reason when it cannot. Two answers only, ready or not yet; a story whose size calls for a split stays not ready until the item is split, its suggested slices shown | Should | C7, BRD-013, owner | agreed (owner, 2026-11-23: three checks; the blocking-question and drift checks left out) |
+| BRD-171 | « Prête pour le sprint ? »: every version of a story says whether it can go to the squads, from the PO's own rules (its size needs no split, its number of criteria is within the PO's range, its six INVEST checks pass), and names every reason when it cannot. Two answers only, ready or not yet; a story whose size calls for a split stays not ready until the item is split, its suggested slices shown; the PO may still declare it ready (BRD-173) | Should | C7, BRD-013, owner | agreed (owner, 2026-11-23: three checks; the blocking-question and drift checks left out) |
 | BRD-172 | Stories are reached from the backlog: every item, on every tab, says whether it has a story, and its panel opens the item's story, or offers to write it when there is none; there is no separate list of stories | Should | BRD-013, owner | agreed (owner, 2026-11-23) |
+| BRD-173 | « Validation PO »: the PO declares a version of a story ready even when the checks of BRD-171 do not all pass; the checks that failed stay shown, the PO withdraws the decision in one action, and a new version starts without it | Should | BRD-201, owner | agreed (owner, 2026-11-24) |
 
 ### 6.4 The assistant
 
@@ -353,7 +354,7 @@ The brief is not ours and has no IDs of our own, so this register is keyed by it
 | C4 score on several criteria | BRD-110, BRD-112 | BRD-503 | AI estimates with a rationale each; score computed (BRD-204); customer requests only, the roadmap sized by the PO (BRD-162) |
 | C5 frameworks | BRD-110, BRD-111, BRD-113, BRD-163, BRD-167, BRD-169 | BRD-503 | RICE and MoSCoW together; the PO plans sprints, the AI's Musts proposed; capacity checked per sprint, the roadmap's share shown |
 | C6 explain and justify | BRD-114, BRD-115, BRD-116, BRD-130, BRD-161, BRD-165, BRD-167, BRD-170, BRD-211 | BRD-503, BRD-504, BRD-506 | two levels of "Pourquoi ?"; the next sprint's suggestions and arbitrages, each with its why; what waits for a decision; edits simulated before they are saved; the current and the next sprint's content and budget; on schedule or late |
-| C7 standard stories | BRD-120, BRD-123, BRD-124, BRD-171, BRD-172 | BRD-505 | INVEST check, split suggestion, versions; ready for a sprint or not, with its reasons; each item's story reached from the backlog |
+| C7 standard stories | BRD-120, BRD-123, BRD-124, BRD-171, BRD-172, BRD-173 | BRD-505 | INVEST check, split suggestion, versions; ready for a sprint or not, with its reasons, and the PO's word over the checks; each item's story reached from the backlog |
 | C8 acceptance criteria | BRD-121 | BRD-505 | Given / When / Then, testable one by one |
 | C9 relative complexity | BRD-122, BRD-128 | BRD-505 | T-shirt and points anchored on reference stories |
 
@@ -381,3 +382,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 1.4 | 2026-11-20 | Owner's correction: an item delivered in a sprint keeps using that sprint's capacity, at the points it actually took (BRD-113, BRD-167) |
 | 1.5 | 2026-11-23 | Owner's decisions on the sprint recommendation: trade-offs become the next sprint's cards, suggestions and arbitrages, which never change a MoSCoW label (new BRD-211; BRD-116, BRD-161, BRD-503 and the C6 register amended); the AI's narrative is kept but not shown |
 | 1.6 | 2026-11-23 | Owner's decisions on the stories (M20): « Prête pour le sprint ? » from the PO's rules, two answers, a story to split stays not ready (new BRD-171); stories reached from the backlog, no separate list (new BRD-172); three workflow screens (§5.1, BRD-308); the C7 register follows |
+| 1.7 | 2026-11-24 | Owner's decision: « Validation PO », the PO's word over the readiness checks, per version (new BRD-173; BRD-171 and the C7 register follow) |

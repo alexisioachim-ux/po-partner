@@ -37,6 +37,12 @@ def stories_of(session: Session, feature_id: UUID) -> list[Story]:
     return list(session.exec(query).all())
 
 
+def story_version(session: Session, feature_id: UUID, version: int) -> Story | None:
+    """One version of one feature's story, or None."""
+    query = select(Story).where(Story.feature_id == feature_id, Story.version == version)
+    return session.exec(query).first()
+
+
 def latest_story(session: Session, feature_id: UUID) -> Story | None:
     """The latest version of one feature's story, or None."""
     versions = stories_of(session, feature_id)

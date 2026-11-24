@@ -7,7 +7,9 @@ is in `stories.criteria_range`, and its six INVEST checks pass. Every failing ch
 named, in that order, as a code the screens translate, so the portal and the assistant
 show the same verdict and compute nothing (BRD-307). The guardrails already refuse a story
 with the wrong number of criteria when it is written (HLD-123); the count is checked again
-here because the PO may narrow the range afterwards.
+here because the PO may narrow the range afterwards. The PO may declare a version ready
+all the same (« Validation PO », BRD-201): it is then ready, its reasons kept, so the
+override stays visible.
 """
 
 from pydantic import BaseModel, ConfigDict
@@ -22,15 +24,18 @@ INVEST_FAILED_PREFIX = "invest_"  # then the name of the failed check: invest_sm
 
 
 class Readiness(BaseModel):
-    """The verdict, and every reason that stops it."""
+    """The verdict, and every reason a check gives against it."""
 
     model_config = ConfigDict(frozen=True)
 
     ready: bool
+    validated_by_po: bool  # ready on the PO's word while some check still fails
     reasons: list[str]
 
 
-def story_readiness(story: StoryDraft, size: str | None, rules: StoryRules) -> Readiness:
+def story_readiness(
+    story: StoryDraft, size: str | None, rules: StoryRules, *, validated_by_po: bool = False
+) -> Readiness:
     """Whether `story` is ready for a sprint; `size` is None when its points fit no size."""
     reasons = []
     if size is None:
@@ -44,4 +49,8 @@ def story_readiness(story: StoryDraft, size: str | None, rules: StoryRules) -> R
         for name, check in story.invest.model_dump().items()
         if not check["passed"]
     ]
-    return Readiness(ready=not reasons, reasons=reasons)
+    return Readiness(
+        ready=not reasons or validated_by_po,
+        validated_by_po=validated_by_po and bool(reasons),
+        reasons=reasons,
+    )

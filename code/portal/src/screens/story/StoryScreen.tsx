@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { useWriteStory } from "../../api/commands";
+import { useStoryValidation, useWriteStory } from "../../api/commands";
 import { useFeature, useFeatureStories } from "../../api/queries";
 import type { FeatureDetail } from "../../api/types";
 import { Icon } from "../../components/Icon";
@@ -22,6 +22,7 @@ export function StoryScreen() {
   const feature = useFeature(featureId);
   const stories = useFeatureStories(featureId);
   const write = useWriteStory(featureId);
+  const validation = useStoryValidation(featureId);
   const [composing, setComposing] = useState<string | null>(null); // the form's first text; null: the story shows
   const failed = feature.isError || stories.isError;
 
@@ -69,7 +70,9 @@ export function StoryScreen() {
               versions={stories.data.versions}
               quickInstructions={stories.data.quick_instructions}
               closed={isClosed(feature.data.status)}
+              validating={validation.isPending}
               onCompose={setComposing}
+              onValidate={(version, validated) => validation.mutate({ version, validated })}
             />
           )}
         </>

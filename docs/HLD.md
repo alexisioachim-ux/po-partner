@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.5, 2026-11-23. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.6, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -285,7 +285,7 @@ erDiagram
 | `feedback_theme` | which feedbacks carry which themes | analyse |
 | `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`), the target sprint (a number, or none: not planned), the points it actually took once delivered, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, `delivered`, shown as candidat, retenu, écarté, livré; the last two close the item). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence, with the PO's points as a locked effort; so does a roadmap item the PO adds | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
-| `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it. The size is derived from the points when read (HLD-122) | write_story |
+| `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it; when the PO validated it despite the checks (HLD-131). The size is derived from the points when read (HLD-122) | write_story; « Validation PO » |
 | `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
 | `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it | every service, assistant |
 | `scheduler_run` | one row per scheduler run: start, duration, counts per step, errors | scheduler |
@@ -297,7 +297,7 @@ Rules visible in the keys: a feedback belongs to one customer and may carry seve
 
 ### 8.3 The API, one surface
 
-Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, prioritise now, analyse now. Chat: one SSE endpoint. Admin: settings and rulebooks. Health. Exact routes in the LLD.
+Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: one SSE endpoint. Admin: settings and rulebooks. Health. Exact routes in the LLD.
 
 ## 9. Portal
 
@@ -306,7 +306,7 @@ Three workflow screens, a story page for each backlog item, an administration sc
 - **Tableau de bord**: what changed since the last visit, « À décider » with one action per card, highlights, themes with their weekly line and trend; a chosen theme opens its latest feedbacks and the items it feeds (§7.8).
 - **Feedbacks**: the list, new since the last visit by default, filters, the detail with its link to the source.
 - **Backlog**: the sprint card (the current and the next sprint, each a bar of points against the capacity, red when over, each opening its tab in the table below; the points delivered and the velocity; later sprints in short); then « Suggestions et arbitrages · à décider », folded open: the cards still to decide, arbitrages first, each with its why; a suggestion shows the points it takes against what the next sprint has left as the simulation stands, green or red, and « Planifier »; an arbitrage « Échanger »; the AI's narrative is not shown (owner, 2026-11-23). « Élément de roadmap » opens its form under the sprint card and hides the rest until « Ajouter » or « Annuler ». The table in tabs: « Sprint en cours » and « Prochain sprint » (carried-over items flagged), all, roadmap (by sprint, unplanned last; points), customer requests ranked with all, bugs or features in one click, the Musts not planned proposed for the next sprint, discarded, delivered; a « Sprint » choice on every item; a click anywhere on a row opens it; « Livré » asks the actual points; « Pourquoi ? » as a side panel for customer requests, the effort chosen on its scale, every edit simulated then saved together (§7.2, §7.7). A « Story » column, yes or no, on every tab; « User story » at the top right of every item's panel, beside MoSCoW and the status, opens the item's story page, kept off while edits wait since leaving the backlog drops them (HLD-130).
-- **Story page** (opened from an item's panel, no list of its own, HLD-130): the item in one line; « Prête pour le sprint ? », the verdict computed by code with its reasons (HLD-129) and one main action, « Copier en Markdown » when ready, else « Régénérer avec une consigne », with the suggested slices when the size calls for a split; a « Version » drop-down, latest first, an older version read-only, its instruction shown in full; the story and its criteria; the details folded, opened by themselves when an INVEST check fails; « Régénérer avec une consigne » takes the page alone, chat-like, with the PO's quick instructions, and always starts from the latest version; no story yet: « Rédiger la story ». « ← Backlog » returns to the item.
+- **Story page** (opened from an item's panel, no list of its own, HLD-130): the item in one line; « Prête pour le sprint ? », the verdict computed by code with its reasons (HLD-129) and one main action, « Copier en Markdown » when ready, else « Régénérer avec une consigne », with the suggested slices when the size calls for a split; on a version not ready, « Validation PO », after which the verdict reads « Validation PO » in the PO's colour with the checks that failed still listed, and « Retirer la validation PO » (HLD-131); a « Version » drop-down, latest first, an older version read-only, its instruction shown in full; the story and its criteria; the details folded, opened by themselves when an INVEST check fails; « Régénérer avec une consigne » takes the page alone, chat-like, with the PO's quick instructions, and always starts from the latest version; no story yet: « Rédiger la story ». « ← Backlog » returns to the item.
 - **Administration**: sources, rulebooks, agents and switches. The assistant drawer and the Suivi IA panel (cost and latency from the `ai_call` rows) on every screen.
 
 Principles: every number beside its why; the PO's hand visible (« ajusté par le PO »), and what Claude estimated told apart from what code computed; no raw text; no logic in the portal, every number comes from the API; normal is silent, abnormal is loud. Each screen polls its reads every `portal.refresh_seconds` (10 by default), no websocket; a command refreshes what it changed. Built in M15: the shell, Tableau de bord, Backlog; in M20: the story page; the rest in the next step.
@@ -377,6 +377,7 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-128 | The next sprint's cards (owner, 2026-11-23): MoSCoW labels are for the quarter and the prioritizer's cards only plan: suggestions within what the next sprint has left, arbitrages that swap a planned request out for a higher-ranked one; plan and capacity checked in code when the answer arrives, plan and ranking again on every display, so no card asks for a decision already taken or made moot; the same call as the estimates for this release (§12). Alternatives: label changes to settle a trade-off (2026-11-19 to 2026-11-23: a sprint choice moved a quarter label, and the call could propose the label it had just set), trade-offs between two unplanned requests (the owner: an arbitrage questions the PO's plan) | agreed |
 | HLD-129 | « Prête pour le sprint ? » is computed by code (owner, 2026-11-23) from three checks over a stored version, against the PO's story rules as they stand: its size is not among the sizes to split, its number of criteria is within the range, its six INVEST checks pass; every failing check is named as a reason, and the portal and the assistant show the same verdict. Alternatives: five checks, adding blocking questions marked by the writer (a schema change) and the drift from the RICE effort (BRD-128, dropped); a verdict judged by the writer itself, which would grade its own work | agreed |
 | HLD-130 | No list of stories (owner, 2026-11-23): the backlog is the one list, its « Story » column says which items have one, and each item's panel opens its story page; « User stories » leaves the navigation. Alternative: a stories screen with its own list and an « À rédiger » section (mocked on 2026-11-23), a second list to keep in step with the backlog's tabs | agreed |
+| HLD-131 | « Validation PO » (owner, 2026-11-24): the PO's decision that a version is ready despite code's checks is stored with that version, so a regenerated version starts without it, and the one readiness rule counts it: ready, the failed checks still named, so the override stays visible on the page and in the assistant; no AI call. Alternatives: a decision on the item (a new text would inherit a decision taken on another), a verdict the portal overrides on its own (two rules for one answer) | agreed |
 
 ## Traceability
 
@@ -419,7 +420,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-052 | Table `feedback` | §8.2 | BRD-101, BRD-102, BRD-207, BRD-306, BRD-404 |
 | HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
 | HLD-054 | Tables `feature` (of kind feature or bug; the starting backlog; the roadmap's points as a locked effort; status livré; target sprint, actual points), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118, BRD-162, BRD-169, BRD-170, BRD-404 |
-| HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124 |
+| HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124, BRD-173 |
 | HLD-056 | Table `explanation` | §8.2 | BRD-115 |
 | HLD-057 | Table `ai_call` | §8.2 | BRD-150, BRD-309 |
 | HLD-058 | Table `scheduler_run` | §8.2 | BRD-306, BRD-309 |
@@ -429,7 +430,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-062 | One API surface: reads, commands, chat, admin, health | §8.3 | BRD-131, BRD-307 |
 | HLD-070 | Screen Tableau de bord (formerly Boîte de réception; the list moved to HLD-076) | §9 | BRD-104, BRD-106, BRD-107, BRD-160, BRD-161, BRD-308 |
 | HLD-071 | Screen Backlog | §9 | BRD-110, BRD-112, BRD-113, BRD-114, BRD-116, BRD-117, BRD-118, BRD-162, BRD-163, BRD-165, BRD-166, BRD-167, BRD-168, BRD-169, BRD-170, BRD-172, BRD-308 |
-| HLD-072 | Story page, opened from the backlog (formerly the User stories screen) | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-171, BRD-172, BRD-308 |
+| HLD-072 | Story page, opened from the backlog (formerly the User stories screen) | §9 | BRD-120, BRD-121, BRD-122, BRD-123, BRD-124, BRD-125, BRD-171, BRD-172, BRD-173, BRD-308 |
 | HLD-073 | Screen Admin | §9, §10 | BRD-140, BRD-142, BRD-143 |
 | HLD-074 | Assistant drawer on every screen | §9 | BRD-130, BRD-308 |
 | HLD-075 | Refresh from stored data; cost and latency panel | §9 | BRD-150, BRD-303, BRD-306 |
@@ -480,6 +481,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-128 | The next sprint's cards: suggestions and arbitrages, labels untouched | BRD-116, BRD-206, BRD-211 |
 | HLD-129 | Readiness for a sprint computed in code from three checks | BRD-171, BRD-307 |
 | HLD-130 | No list of stories: the backlog is the one list | BRD-172, BRD-308 |
+| HLD-131 | « Validation PO » stored with the version, counted by the one readiness rule | BRD-173, BRD-201 |
 
 ### Gaps
 

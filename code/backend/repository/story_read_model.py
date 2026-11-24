@@ -37,6 +37,7 @@ class StoryView(BaseModel):
     story: StoryDraft
     size: str | None  # None when the PO's sizes no longer hold its points
     readiness: Readiness
+    validated_by_po_at: datetime | None  # « Validation PO » on this version (M20)
     markdown: str
     cost_usd: Decimal
     latency_ms: int
@@ -95,7 +96,10 @@ def _story_view(session: Session, story: Story, rules: StoryRules) -> StoryView:
         created_at=story.created_at,
         story=draft,
         size=size,
-        readiness=story_readiness(draft, size, rules),
+        readiness=story_readiness(
+            draft, size, rules, validated_by_po=story.validated_by_po_at is not None
+        ),
+        validated_by_po_at=story.validated_by_po_at,
         markdown=story_markdown(draft, size or "?"),
         cost_usd=call.cost_usd if call else Decimal(0),
         latency_ms=call.latency_ms if call else 0,

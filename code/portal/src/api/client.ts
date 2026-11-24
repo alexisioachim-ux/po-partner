@@ -12,6 +12,7 @@ import type {
   PrioritiseNowResult,
   RoadmapItemInput,
   StoryAnswer,
+  StoryVersion,
   Theme,
 } from "./types";
 
@@ -72,4 +73,8 @@ export const api = {
   featureStories: (id: string) => request<FeatureStories>(`/features/${id}/stories`),
   writeStory: (id: string, instruction: string | null) =>
     request<StoryAnswer>(`/features/${id}/stories`, post(instruction ? { instruction } : undefined)),
+  validateStory: (id: string, version: number) =>
+    request<StoryVersion>(`/features/${id}/stories/${version}/validation`, post()),
+  withdrawStoryValidation: (id: string, version: number) =>
+    request<StoryVersion>(`/features/${id}/stories/${version}/validation`, { method: "DELETE" }),
 };

@@ -14,7 +14,8 @@ function version(fields: Partial<StoryVersion>): StoryVersion {
     created_at: "2026-11-23T17:40:00Z",
     story: {} as StoryVersion["story"],
     size: "M",
-    readiness: { ready: true, reasons: [] },
+    readiness: { ready: true, validated_by_po: false, reasons: [] },
+    validated_by_po_at: null,
     markdown: "## Titre",
     cost_usd: "0.04",
     latency_ms: 14000,
@@ -46,9 +47,14 @@ describe("a version line", () => {
 
 describe("the readiness line", () => {
   it("names every reason the API gives, in its order", () => {
-    const big = version({ size: "L", readiness: { ready: false, reasons: ["needs_split", "invest_small"] } });
+    const big = version({ size: "L", readiness: { ready: false, validated_by_po: false, reasons: ["needs_split", "invest_small"] } });
     expect(readinessLine(big)).toBe("L, à découper · INVEST : petite");
     expect(readinessLine(version({}))).toBe("Rien ne bloque : copiez-la pour la squad.");
+  });
+
+  it("says what the PO validated the story despite", () => {
+    const validated = version({ readiness: { ready: true, validated_by_po: true, reasons: ["invest_estimable"] } });
+    expect(readinessLine(validated)).toBe("Validée par le PO malgré : INVEST : estimable");
   });
 });
 
