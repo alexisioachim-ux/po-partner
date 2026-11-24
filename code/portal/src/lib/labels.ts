@@ -4,10 +4,10 @@
 import type { InvestCheck, Moscow, RiceName, Status } from "../api/types";
 import type { IconName } from "./icons";
 
-export const CHANNEL: Record<string, { label: string; source: string; icon: IconName }> = {
-  airtable: { label: "Commentaire", source: "Airtable", icon: "comment" },
-  gmail: { label: "E-mail", source: "Gmail", icon: "email" },
-  jira: { label: "Ticket", source: "Jira", icon: "ticket" },
+export const CHANNEL: Record<string, { label: string; source: string; icon: IconName; chip: string }> = {
+  airtable: { label: "Commentaire", source: "Airtable", icon: "comment", chip: "chip-comment" },
+  gmail: { label: "E-mail", source: "Gmail", icon: "email", chip: "chip-email" },
+  jira: { label: "Ticket", source: "Jira", icon: "ticket", chip: "chip-ticket" },
 };
 
 export const REQUEST_KIND: Record<string, { label: string; chip: string }> = {

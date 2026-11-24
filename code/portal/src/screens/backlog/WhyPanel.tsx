@@ -258,7 +258,7 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 function StoryButton({ item, stagedChanges }: { item: BacklogItem; stagedChanges: number }) {
   if (stagedChanges > 0) {
     return (
-      <button className="btn" type="button" disabled title="Enregistrez ou annulez d'abord vos modifications">
+      <button className="btn btn-story" type="button" disabled title="Enregistrez ou annulez d'abord vos modifications">
         <Icon name="story" />
         User story
       </button>
@@ -266,7 +266,7 @@ function StoryButton({ item, stagedChanges }: { item: BacklogItem; stagedChanges
   }
   const title = item.story_version === null ? "Pas encore de story : la page propose de la rédiger" : `Story, version ${item.story_version}`;
   return (
-    <Link className="btn" to={`/backlog/${item.id}/story`} title={title}>
+    <Link className="btn btn-story" to={`/backlog/${item.id}/story`} title={title}>
       <Icon name="story" />
       User story
     </Link>
@@ -588,7 +588,11 @@ function Quotes({ detail }: { detail: FeatureDetail }) {
           <div className="qrow" key={`${entry.customer_label}-${index}`}>
             <p className="quote">« {entry.quote} »</p>
             <span className="muted small">
-              Client {entry.customer_label} · {entry.tier ?? "offre ?"} · {channel?.label ?? entry.source}
+              <span className={`chip ${channel?.chip ?? ""}`}>
+                {channel && <Icon name={channel.icon} small />}
+                {channel?.label ?? entry.source}
+              </span>{" "}
+              Client {entry.customer_label} · {entry.tier ?? "offre ?"}
               {entry.link && (
                 <>
                   {" · "}

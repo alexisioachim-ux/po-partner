@@ -56,6 +56,16 @@
   --bar-delivered: #6bbf8e;
   --bar-roadmap: #4a6fa5;
   --bar-requests: #b3cdee;
+  --story: #5c4300;
+  --story-bg: #fde68a;
+  --story-hover: #fcdc6a;
+  --story-line: #efc94c;
+  --ch-email: #0f6b63;
+  --ch-email-soft: #dff3f0;
+  --ch-ticket: #5b3aa8;
+  --ch-ticket-soft: #eee8fb;
+  --ch-comment: #9b2c6f;
+  --ch-comment-soft: #fbe8f2;
   --radius: 12px;
   --radius-sm: 8px;
   --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -99,6 +109,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-ai:hover { background: var(--accent-hover); color: var(--on-dark); }
 .btn-po { background: var(--po-soft); border-color: var(--po-line); color: var(--po); }
 .btn-po:hover { background: var(--po-hover); color: var(--po); }
+/* « User story », yellow (owner, 2026-11-24): the item's way to its story, apart from the PO's amber */
+.btn-story { background: var(--story-bg); border-color: var(--story-line); color: var(--story); }
+.btn-story:hover { background: var(--story-hover); color: var(--story); }
 .btn-light { background: var(--surface); color: var(--ink); border-color: var(--surface); }
 .btn-light:hover { background: var(--hover-2); }
 .btn-ghost-dark { background: transparent; color: var(--on-dark); border-color: var(--muted); }
@@ -140,6 +153,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chip-good { background: var(--good-soft); color: var(--good); }
 .chip-line { background: var(--surface); border-color: var(--line-hover); color: var(--ink); }
 .chip-dark { background: var(--brand); color: var(--on-dark); }
+/* the three channels (owner, 2026-11-24): teal, violet and plum, hues no colour code or role uses */
+.chip-email { background: var(--ch-email-soft); color: var(--ch-email); }
+.chip-ticket { background: var(--ch-ticket-soft); color: var(--ch-ticket); }
+.chip-comment { background: var(--ch-comment-soft); color: var(--ch-comment); }
 /* the colour codes (2026-11-23): red critical, yellow to decide, green done or fits, navy structure */
 .chip-must { background: var(--bad-soft); color: var(--bad); }
 .chip-should, .chip-decide { background: var(--warn-soft); color: var(--warn); }

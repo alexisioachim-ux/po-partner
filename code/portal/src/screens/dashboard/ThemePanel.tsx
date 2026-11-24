@@ -46,7 +46,7 @@ export function ThemePanel({ theme, onClose }: { theme: Theme; onClose: () => vo
       {feedbacks.isPending && <Loading blocks={1} />}
       {feedbacks.isError && <ErrorBanner error={feedbacks.error} retry={() => void feedbacks.refetch()} />}
       {feedbacks.data?.map((feedback) => {
-        const channel = CHANNEL[feedback.source] ?? { label: feedback.source, source: feedback.source, icon: "comment" as const };
+        const channel = CHANNEL[feedback.source] ?? { label: feedback.source, source: feedback.source, icon: "comment" as const, chip: "" };
         const sentiment = feedback.sentiment ? SENTIMENT[feedback.sentiment] : null;
         return (
           <div className="fbrow" key={feedback.id}>
