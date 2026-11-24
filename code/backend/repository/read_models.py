@@ -38,19 +38,13 @@ from backend.domain.sprints import (
     velocity,
 )
 from backend.domain.trends import (
-    MIN_CHANGE_SETTING,
-    WINDOW_WEEKS_SETTING,
-    TrendRule,
     recent_weeks,
     week_start,
 )
 from backend.repository.feature_queries import (
-    all_features,
-    editable,
     evidence_counts,
-    sprint_candidate,
 )
-from backend.repository.settings import read_calendar, read_setting
+from backend.repository.settings import read_calendar, read_setting, read_trend_rule
 from backend.repository.story_queries import latest_story_versions
 from backend.repository.tables import (
     AiCall,
@@ -66,6 +60,7 @@ from backend.repository.tables import (
 )
 
 CUSTOMER_LABEL_LENGTH = 4  # how much of the pseudonymous key a quote shows: enough to tell apart
+PAGE_DEFAULT, PAGE_MAX = 100, 500  # rows per list read: the API's contract, not a business rule
 
 # --- models ----------------------------------------------------------------------------
 
@@ -288,19 +283,6 @@ class RunView(BaseModel):
     cost_usd: Decimal
 
 
-class SummaryView(BaseModel):
-    """What the PO reads first."""
-
-    highlights: list[str]
-    highlights_at: datetime | None
-    recommendation: str | None
-    trade_offs: list[str]
-    recommendation_at: datetime | None
-    planning: PlanningView
-    feedbacks_by_status: dict[str, int]
-    last_run: RunView | None
-
-
 class AgentCostView(BaseModel):
     """What one agent's calls cost, in total."""
 
@@ -392,11 +374,7 @@ def list_feedbacks(
 
 def list_themes(session: Session) -> list[ThemeView]:
     """Every theme with its counts, trend, segments and items, most discussed first."""
-    rule = TrendRule(
-        window_weeks=read_setting(session, WINDOW_WEEKS_SETTING),
-        min_change=read_setting(session, MIN_CHANGE_SETTING),
-    )
-    weeks = recent_weeks(utc_now().date(), rule)
+    weeks = recent_weeks(utc_now().date(), read_trend_rule(session))
     features: dict[UUID, list[ThemeFeatureView]] = defaultdict(list)
     for feature in session.exec(
         select(Feature).where(
@@ -507,34 +485,6 @@ def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
         neighbours=_neighbours(session, feature),
         explanation=feature.explanation,
         explained_at=feature.explained_at,
-    )
-
-
-def summary(session: Session) -> SummaryView:
-    """What the PO reads first: highlights, recommendation, capacity, the inbox, the last run."""
-    analyst = _latest_output(session, "analyst")
-    prioritizer = _latest_output(session, "prioritizer")
-    planning = planning_view(
-        session,
-        [
-            sprint_candidate(feature.id, editable(feature), feature.rank)
-            for feature in all_features(session)
-        ],
-    )
-    by_status = session.exec(select(Feedback.status, func.count()).group_by(Feedback.status)).all()
-    runs = list_runs(session, 1)
-    return SummaryView(
-        highlights=analyst[0].get("highlights", []) if analyst else [],
-        highlights_at=analyst[1] if analyst else None,
-        recommendation=prioritizer[0].get("recommendation") if prioritizer else None,
-        trade_offs=[  # each trade-off's summary; its changes are the backlog's (M15)
-            trade_off["summary"]
-            for trade_off in (prioritizer[0].get("trade_offs", []) if prioritizer else [])
-        ],
-        recommendation_at=prioritizer[1] if prioritizer else None,
-        planning=planning,
-        feedbacks_by_status=dict(by_status),
-        last_run=runs[0] if runs else None,
     )
 
 
@@ -656,6 +606,12 @@ def list_runs(session: Session, limit: int) -> list[RunView]:
     ]
 
 
+def last_run(session: Session) -> RunView | None:
+    """The latest scheduler run, or none before the first."""
+    runs = list_runs(session, 1)
+    return runs[0] if runs else None
+
+
 def costs(session: Session, recent: int) -> CostsView:
     """What the AI cost, per agent and in total, and the latest calls (BRD-150)."""
     per_agent = session.exec(
@@ -697,8 +653,7 @@ def list_settings(session: Session) -> list[SettingView]:
 
 def health(session: Session) -> HealthView:
     """The database answers, and how old the last scheduler run is: the scheduler's health."""
-    runs = list_runs(session, 1)
-    last = runs[0] if runs else None
+    last = last_run(session)
     return HealthView(
         database="ok",
         last_run_started_at=last.started_at if last else None,
@@ -796,12 +751,6 @@ def _neighbours(session: Session, feature: Feature) -> list[NeighbourView]:
         NeighbourView(id=item.id, title=item.title, rank=item.rank, score=item.score)
         for item in sorted(session.exec(query).all(), key=lambda item: item.rank)
     ]
-
-
-def _latest_output(session: Session, agent: str) -> tuple[dict[str, Any], datetime] | None:
-    """The output of the agent's latest successful call, and when it was made."""
-    calls = successful_calls(session, agent, limit=1)
-    return (calls[0].output, calls[0].created_at) if calls else None
 
 
 def successful_calls(

@@ -50,7 +50,7 @@ def spec_named(name: str) -> ToolSpec:
 
 def test_names_are_unique_and_every_tool_has_a_french_step_line():
     names = [spec.name for spec in TOOL_SPECS]
-    assert len(names) == len(set(names)) == 15
+    assert len(names) == len(set(names)) == 14
     assert all(spec.label and spec.label.endswith("…") for spec in TOOL_SPECS)
 
 

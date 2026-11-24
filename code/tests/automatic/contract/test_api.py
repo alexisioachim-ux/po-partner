@@ -105,6 +105,50 @@ def api(backlog_session, engine):
     return client
 
 
+def test_the_costs_add_up_each_agent_s_calls_newest_first(api, backlog_session):
+    client = api()
+    total_before = Decimal(client.get("/costs").json()["total_usd"])
+    now = utc_now()
+    backlog_session.add_all(
+        [
+            AiCall(
+                agent="agent_témoin",
+                model="claude-opus-5-5",
+                input_tokens=100,
+                output_tokens=40,
+                cache_read_tokens=10,
+                cost_usd=Decimal("0.010000"),
+                latency_ms=1000,
+                created_at=now + timedelta(minutes=1),
+            ),
+            AiCall(
+                agent="agent_témoin",
+                model="claude-opus-5-5",
+                input_tokens=300,
+                output_tokens=60,
+                cache_read_tokens=30,
+                cost_usd=Decimal("0.030000"),
+                latency_ms=3000,
+                created_at=now + timedelta(minutes=2),
+            ),
+        ]
+    )
+    backlog_session.flush()
+
+    view = client.get("/costs", params={"recent": 2}).json()
+    [witness] = [row for row in view["by_agent"] if row["agent"] == "agent_témoin"]
+    assert Decimal(witness["cost_usd"]) == Decimal("0.04")
+    assert (
+        witness["calls"],
+        witness["input_tokens"],
+        witness["output_tokens"],
+        witness["cache_read_tokens"],
+        witness["average_latency_ms"],
+    ) == (2, 400, 100, 40, 2000)
+    assert Decimal(view["total_usd"]) - total_before == Decimal("0.04")
+    assert [call["latency_ms"] for call in view["recent"]] == [3000, 1000]  # newest first
+
+
 def test_every_read_answers(api, backlog_session):
     feature = add_feature(backlog_session, "Élément témoin de l'API", rice=rice(500, 1, 1, 1))
     client = api()
@@ -113,7 +157,6 @@ def test_every_read_answers(api, backlog_session):
         assert response.status_code == 200, path
         assert isinstance(response.json(), list), path
     assert client.get("/health").json()["database"] == "ok"
-    assert set(client.get("/summary").json()) >= {"highlights", "recommendation", "planning"}
     for path in ("/overview", "/backlog"):  # M15
         assert client.get(path).status_code == 200, path
     assert set(client.get("/costs").json()) == {"total_usd", "by_agent", "recent"}

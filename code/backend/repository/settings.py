@@ -21,6 +21,7 @@ from backend.domain.sprints import (
     REFERENCE_START_SETTING,
     SprintCalendar,
 )
+from backend.domain.trends import MIN_CHANGE_SETTING, WINDOW_WEEKS_SETTING, TrendRule
 from backend.repository.tables import Setting, utc_now
 
 RULEBOOK_PREFIX = "rulebook."
@@ -85,6 +86,14 @@ def seed_default_settings(session: Session, defaults_dir: Path) -> int:
 def read_scales(session: Session) -> RiceScales:
     """The RICE scales the PO set (M11; here since M15, for the services and the read models)."""
     return RiceScales.model_validate(read_setting(session, SCALES_SETTING))
+
+
+def read_trend_rule(session: Session) -> TrendRule:
+    """The window and the change that make a theme rising or falling, for analyse and the themes read."""
+    return TrendRule(
+        window_weeks=read_setting(session, WINDOW_WEEKS_SETTING),
+        min_change=read_setting(session, MIN_CHANGE_SETTING),
+    )
 
 
 def read_calendar(session: Session) -> SprintCalendar:

@@ -42,7 +42,6 @@ from backend.agents.writer.agent import (
     write_story_draft,
 )
 from backend.agents.writer.schema import StoryDraft
-from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.domain.enumerations import (
     CLOSED_STATUSES,
     AiCallOutcome,
@@ -54,7 +53,12 @@ from backend.domain.enumerations import (
 from backend.domain.evidence import summarise_evidence
 from backend.domain.story_guardrails import GuardedStory, guard_story
 from backend.repository.analyse_queries import has_feedback_waiting
-from backend.repository.feature_queries import evidence_rows, features_to_estimate, lock_features
+from backend.repository.feature_queries import (
+    evidence_rows,
+    feature_or_raise,
+    features_to_estimate,
+    lock_features,
+)
 from backend.repository.settings import read_rulebook, read_setting
 from backend.repository.story_queries import (
     latest_story,
@@ -128,9 +132,7 @@ def write_story(
 ) -> WriteStoryResult:
     """Write the next version of one item's story; the steps of the module docstring."""
     instruction = (instruction or "").strip() or None
-    feature = session.get(Feature, feature_id)
-    if feature is None:
-        raise FeatureNotFoundError(str(feature_id))
+    feature = feature_or_raise(session, feature_id)
     if feature.status in CLOSED_STATUSES:
         raise InvalidStoryRequestError("a discarded or delivered item gets no story")
     settings = read_story_settings(session)

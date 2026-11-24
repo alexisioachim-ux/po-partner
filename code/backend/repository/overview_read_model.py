@@ -31,7 +31,8 @@ from backend.domain.enumerations import (
 )
 from backend.repository.backlog_read_model import backlog
 from backend.repository.read_models import (
-    list_runs,
+    RunView,
+    last_run,
     list_themes,
     reference_time,
     successful_calls,
@@ -113,13 +114,14 @@ def overview(
     """The dashboard since `since` (else since Monday); `sources` are the channels read."""
     now = utc_now()
     reference = reference_time(since)
-    scheduler = _scheduler_status(session, now, interval_seconds, sources)
+    last = last_run(session)
+    scheduler = _scheduler_status(session, now, interval_seconds, sources, last)
     return OverviewView(
         since=reference,
         since_last_visit=since is not None,
         workspace=WorkspaceView(**read_setting(session, WORKSPACE_SETTING)),
         figures=_figures(session, reference),
-        to_decide=_to_decide(session, reference, scheduler),
+        to_decide=_to_decide(session, reference, scheduler, last),
         highlights=_highlights(session, reference),
         scheduler=scheduler,
         cost_today_usd=_cost_since(session, datetime.combine(now.date(), time(), tzinfo=UTC)),
@@ -142,7 +144,7 @@ def _figures(session: Session, since: datetime) -> FiguresView:
 
 
 def _to_decide(
-    session: Session, since: datetime, scheduler: SchedulerStatusView
+    session: Session, since: datetime, scheduler: SchedulerStatusView, last: RunView | None
 ) -> list[DecisionCardView]:
     """The cards of « À décider », from what is stored."""
     view = backlog(session, since)
@@ -152,11 +154,9 @@ def _to_decide(
         for trade_off in (recommendation.trade_offs if recommendation else [])
         if trade_off.status == TradeOffStatus.TO_DECIDE
     ]
-    runs = list_runs(session, 1)
-    failed_run = bool(runs) and runs[0].status == SchedulerRunStatus.FAILED
     facts = DecisionFacts(
         scheduler_stale=scheduler.stale,
-        last_run_errors=runs[0].errors if failed_run else [],
+        last_run_errors=last.errors if last and last.status == SchedulerRunStatus.FAILED else [],
         open_trade_offs=open_trade_offs,
         carried_over=sum(
             1 for line in view.planning.current.lines if line.carried_over_from is not None
@@ -207,11 +207,13 @@ def _highlights(session: Session, since: datetime) -> HighlightsView:
 
 
 def _scheduler_status(
-    session: Session, now: datetime, interval_seconds: int, sources: list[str]
+    session: Session,
+    now: datetime,
+    interval_seconds: int,
+    sources: list[str],
+    last: RunView | None,
 ) -> SchedulerStatusView:
     """The last run, and whether the scheduler missed more runs than the PO tolerates."""
-    runs = list_runs(session, 1)
-    last = runs[0] if runs else None
     tolerance = timedelta(
         seconds=interval_seconds * read_setting(session, STALE_AFTER_RUNS_SETTING)
     )

@@ -17,7 +17,9 @@ tool call without its result, which the API would refuse on the next turn. Its e
 records why, and the proposals are cleared, since the PO never saw the question. The
 conversation row is locked while a turn is stored, so two turns never lose each
 other's append. A turn whose stream is closed before it is stored (the PO closed or
-reloaded the page) is stored the same way, its reason `interrupted` (M26).
+reloaded the page) is stored the same way, its reason `interrupted` (M26), and so is
+a turn that broke on our side, its reason `internal` (M25): a command it ran is never
+offered again.
 
 The PO names a chat as they wish (`rename_conversation`, M26); the history lists it so.
 """
@@ -45,7 +47,7 @@ from backend.agents.assistant.agent import (
     run_turn,
 )
 from backend.agents.assistant.tools import TOOL_SPECS, OpenSession, ToolContext, ToolSpec
-from backend.agents.runtime import AgentSettings, load_agent_settings
+from backend.agents.runtime import AgentSettings, elapsed_ms, load_agent_settings
 from backend.domain.confirmation import ConfirmationGate, ProposedCall
 from backend.domain.enumerations import ConversationKind
 from backend.repository.conversation_read_model import StepView, TurnView
@@ -245,40 +247,41 @@ def run_and_store(
                             store_answer(session, event.final_text)
                     stored = True
                     yield ChatDone(
-                        prepared.conversation_id, event.final_text, cost, _elapsed_ms(started)
+                        prepared.conversation_id, event.final_text, cost, elapsed_ms(started)
                     )
                 case TurnFailed():
-                    entry = _entry(prepared, None, event.reason, steps, cost)
-                    with context.open_session() as session:
-                        conversation = _locked(session, prepared.conversation_id)
-                        conversation.transcript = [*conversation.transcript, entry]
-                        conversation.pending_confirmations = []
-                        conversation.updated_at = utc_now()
+                    _store_failed_turn(context.open_session, prepared, event.reason, steps, cost)
                     stored = True
                     yield ChatFailed(prepared.conversation_id, event.reason, cost)
                 case _:
                     yield event
     except GeneratorExit:  # the stream was closed: the PO left before the turn was stored
         if not stored:
-            _store_interrupted(context.open_session, prepared, steps, cost)
+            _store_failed_turn(context.open_session, prepared, INTERRUPTED, steps, cost)
         raise
-    except Exception as error:
-        log.warning(
-            "assistant turn broke",
-            extra={"conversation_id": str(prepared.conversation_id), "error": type(error).__name__},
+    except Exception:
+        log.exception(  # the traceback, never the conversation's content
+            "assistant turn broke", extra={"conversation_id": str(prepared.conversation_id)}
         )
+        if not stored:
+            _store_failed_turn(context.open_session, prepared, INTERNAL, steps, cost)
         yield ChatFailed(prepared.conversation_id, INTERNAL, cost)
 
 
-def _store_interrupted(
-    open_session: OpenSession, prepared: PreparedTurn, steps: list[StepView], cost: Decimal
+def _store_failed_turn(
+    open_session: OpenSession,
+    prepared: PreparedTurn,
+    failure: str,
+    steps: list[StepView],
+    cost: Decimal,
 ) -> None:
-    """The cut turn in the transcript with its finished steps; Claude's history as it was.
+    """The turn in the transcript with its reason and finished steps; Claude's history as it was.
 
-    Runs while the stream is being closed, so it never raises: a failure is logged.
+    The proposals are cleared: the PO never saw the question. Best effort, since it also
+    runs while the stream is being closed or after the turn broke: a failure is logged.
     """
     try:
-        entry = _entry(prepared, None, INTERRUPTED, steps, cost)
+        entry = _entry(prepared, None, failure, steps, cost)
         with open_session() as session:
             conversation = _locked(session, prepared.conversation_id)
             conversation.transcript = [*conversation.transcript, entry]
@@ -286,8 +289,12 @@ def _store_interrupted(
             conversation.updated_at = utc_now()
     except Exception as error:
         log.warning(
-            "interrupted turn not stored",
-            extra={"conversation_id": str(prepared.conversation_id), "error": type(error).__name__},
+            "failed turn not stored",
+            extra={
+                "conversation_id": str(prepared.conversation_id),
+                "failure": failure,
+                "error": type(error).__name__,
+            },
         )
 
 
@@ -325,7 +332,3 @@ def _entry(
         cost_usd=cost,
     )
     return turn.model_dump(mode="json")
-
-
-def _elapsed_ms(started: float) -> int:
-    return round((time.monotonic() - started) * 1000)

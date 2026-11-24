@@ -53,8 +53,6 @@ from backend.domain.merge import KnownFeature, plan_merge
 from backend.domain.scrub import Identity, Scrubber
 from backend.domain.text import normalise_title
 from backend.domain.trends import (
-    MIN_CHANGE_SETTING,
-    WINDOW_WEEKS_SETTING,
     TrendRule,
     counts_by_week,
     theme_trend,
@@ -67,7 +65,7 @@ from backend.repository.analyse_queries import (
 )
 from backend.repository.feature_queries import lock_features
 from backend.repository.locks import analysis_lock
-from backend.repository.settings import read_rulebook, read_setting
+from backend.repository.settings import read_rulebook, read_setting, read_trend_rule
 from backend.repository.tables import (
     Feature,
     FeatureFeedback,
@@ -246,10 +244,7 @@ def _read_settings(session: Session) -> AnalysisSettings:
             quote_max_chars=read_setting(session, QUOTE_MAX_CHARS_KEY),
             max_highlights=read_setting(session, MAX_HIGHLIGHTS_KEY),
         ),
-        trend_rule=TrendRule(
-            window_weeks=read_setting(session, WINDOW_WEEKS_SETTING),
-            min_change=read_setting(session, MIN_CHANGE_SETTING),
-        ),
+        trend_rule=read_trend_rule(session),
     )
 
 

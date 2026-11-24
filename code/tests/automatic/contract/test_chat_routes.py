@@ -61,7 +61,7 @@ def stream_events(response) -> list[tuple[str, dict]]:
 
 def test_a_message_streams_its_steps_and_answer_then_reads_back(api):
     streams = RecordedStreams(
-        message([tool_use("toolu_1", "read_summary", {})], stop_reason="tool_use"),
+        message([tool_use("toolu_1", "read_backlog", {})], stop_reason="tool_use"),
         message([text("Voici la synthèse.")]),
     )
     response = api(streams).post("/chat", json={"message": "Quoi de neuf ?", "screen": SCREEN})
@@ -72,8 +72,8 @@ def test_a_message_streams_its_steps_and_answer_then_reads_back(api):
     assert [name for name, _ in events] == ["tool_call", "tool_result", "text_delta", "done"]
     assert events[0][1] == {
         "id": "toolu_1",
-        "tool": "read_summary",
-        "label": "Lecture de la synthèse…",
+        "tool": "read_backlog",
+        "label": "Lecture du backlog…",
     }
     done = events[-1][1]
     assert done["text"] == "Voici la synthèse." and float(done["cost_usd"]) > 0
@@ -84,7 +84,7 @@ def test_a_message_streams_its_steps_and_answer_then_reads_back(api):
     assert "messages" not in body and "tool_use" not in view.text
     [turn] = body["turns"]
     assert (turn["message"], turn["answer"]) == ("Quoi de neuf ?", "Voici la synthèse.")
-    assert turn["steps"][0]["label"] == "Lecture de la synthèse…"
+    assert turn["steps"][0]["label"] == "Lecture du backlog…"
 
 
 def test_refusals_are_statuses_before_any_stream(api, backlog_session):

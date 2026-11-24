@@ -1,6 +1,8 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """The queries on features shared by the backlog, analyse, prioritise and override services.
 
+`feature_or_raise` reads the one item a story, a validation or an explanation is about.
+
 Every writer of features locks them all first, in id order (`lock_features`):
 two writers then wait for each other instead of deadlocking, and the lock is
 held only for a short write transaction, never during a Claude call.
@@ -13,7 +15,7 @@ from uuid import UUID
 from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 
-from backend.domain.backlog_edits import EditableFeature
+from backend.domain.backlog_edits import EditableFeature, FeatureNotFoundError
 from backend.domain.enumerations import CLOSED_STATUSES, FeatureOrigin, FeatureStatus, Moscow
 from backend.domain.evidence import EvidenceRow
 from backend.domain.scoring import BacklogFacts
@@ -24,6 +26,14 @@ from backend.repository.tables import Customer, Feature, FeatureFeedback, Feedba
 def all_features(session: Session) -> list[Feature]:
     """Every feature, whatever its status, oldest first."""
     return list(session.exec(select(Feature).order_by(Feature.created_at, Feature.id)).all())
+
+
+def feature_or_raise(session: Session, feature_id: UUID, *, lock: bool = False) -> Feature:
+    """The item; with `lock`, locked for update and read fresh. An unknown id is refused."""
+    feature = session.get(Feature, feature_id, with_for_update=lock, populate_existing=lock)
+    if feature is None:
+        raise FeatureNotFoundError(str(feature_id))
+    return feature
 
 
 def lock_features(session: Session) -> dict[UUID, Feature]:

@@ -15,9 +15,11 @@ Neither the prompt nor the answer is ever logged.
 
 The assistant (M21) holds a conversation instead of making one structured call,
 so it shares the pieces rather than `call_agent`: the request fields
-(`request_fields`), the row of an answered request (`price_message`) or of a failed
-one (`failed_call`), the answer's text after a fallback (`answer_text`) and the
-log line (`log_call`). One implementation of each (CLAUDE.md rule 7).
+(`request_fields`), the row of an answered request with its outcome (`price_message`)
+or of a failed one (`failed_call`), the answer's text after a fallback
+(`answer_text`), the latency (`elapsed_ms`), the description of a schema failure
+(`describe_validation_error`) and the log line (`log_call`). One implementation of
+each (CLAUDE.md rule 7).
 """
 
 import logging
@@ -111,7 +113,7 @@ def call_agent[OutputT: BaseModel](
         output, row = None, failed_call(settings, error)
     else:
         output, row = _answered_call(settings, response, output_schema)
-    row.latency_ms = round((time.monotonic() - started) * 1000)
+    row.latency_ms = elapsed_ms(started)
     log_call(row)
     return AgentResult(output=output, ai_call=row)
 
@@ -137,10 +139,14 @@ def request_fields(settings: AgentSettings, system_blocks: Sequence[str]) -> dic
 
 
 def price_message(settings: AgentSettings, response: BetaMessage) -> AiCall:
-    """The row of an answered request: the model that answered, tokens and cost of every attempt."""
+    """The row of an answered request: the model that answered, tokens and cost of every attempt.
+
+    An answer that stopped short is not ok: declined (`refusal`, after the fallback
+    model too) or cut at `max_tokens`. Every agent's rows take their outcome here.
+    """
     attempts = _attempts(settings, response)
     usage = sum((tokens for tokens, _ in attempts), TokenUsage())
-    return AiCall(
+    row = AiCall(
         agent=settings.agent,
         model=response.model,  # the model that answered: the fallback model after a refusal
         effort=settings.effort,
@@ -150,6 +156,12 @@ def price_message(settings: AgentSettings, response: BetaMessage) -> AiCall:
         cache_write_tokens=usage.cache_write_tokens,
         cost_usd=sum(cost_usd(tokens, settings.prices[model]) for tokens, model in attempts),
     )
+    if response.stop_reason == "refusal":
+        row.outcome = AiCallOutcome.REFUSAL
+    elif response.stop_reason == "max_tokens":
+        row.outcome = AiCallOutcome.INVALID_OUTPUT
+        row.error = f"answer cut at max_tokens ({settings.max_tokens})"
+    return row
 
 
 def _answered_call[OutputT: BaseModel](
@@ -157,18 +169,13 @@ def _answered_call[OutputT: BaseModel](
 ) -> tuple[OutputT | None, AiCall]:
     """Map an answer to its outcome, typed output, tokens and cost."""
     row = price_message(settings, response)
-    if response.stop_reason == "refusal":
-        row.outcome = AiCallOutcome.REFUSAL
-        return None, row
-    if response.stop_reason == "max_tokens":
-        row.outcome = AiCallOutcome.INVALID_OUTPUT
-        row.error = f"answer cut at max_tokens ({settings.max_tokens})"
+    if row.outcome != AiCallOutcome.OK:
         return None, row
     try:
         return output_schema.model_validate_json(answer_text(response)), row
     except ValidationError as error:
         row.outcome = AiCallOutcome.INVALID_OUTPUT
-        row.error = _describe_schema_failure(error)
+        row.error = describe_validation_error(error, "answer")
         return None, row
 
 
@@ -209,11 +216,16 @@ def answer_text(response: BetaMessage) -> str:
     return text
 
 
-def _describe_schema_failure(error: ValidationError) -> str:
-    """Where the answer broke the schema, without the answer's content."""
+def describe_validation_error(error: ValidationError, subject: str) -> str:
+    """Where `subject` (an answer, a tool's input) broke its schema, never its content."""
     first = error.errors(include_input=False, include_url=False)[0]
-    location = ".".join(str(part) for part in first["loc"]) or "answer"
-    return f"schema: {error.error_count()} error(s), first {first['type']} at {location}"
+    location = ".".join(str(part) for part in first["loc"]) or subject
+    return f"invalid {subject}: {error.error_count()} error(s), first {first['type']} at {location}"
+
+
+def elapsed_ms(started: float) -> int:
+    """Milliseconds since `started`, a `time.monotonic()` reading."""
+    return round((time.monotonic() - started) * 1000)
 
 
 def failed_call(settings: AgentSettings, error: anthropic.APIError) -> AiCall:

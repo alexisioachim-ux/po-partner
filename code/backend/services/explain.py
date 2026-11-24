@@ -16,10 +16,10 @@ from uuid import UUID
 from sqlmodel import Session
 
 from backend.agents.assistant.tools import TOOL_SPECS, ToolContext, ToolKind
-from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.domain.enumerations import ConversationKind
+from backend.repository.feature_queries import feature_or_raise
 from backend.repository.settings import read_setting
-from backend.repository.tables import Conversation, Feature, utc_now
+from backend.repository.tables import Conversation, utc_now
 from backend.services.chat import (
     ChatEvent,
     PreparedTurn,
@@ -36,8 +36,7 @@ READ_TOOL_SPECS = tuple(spec for spec in TOOL_SPECS if spec.kind is ToolKind.REA
 
 def prepare_explanation(session: Session, feature_id: UUID) -> PreparedTurn:
     """Open an explanation of the item in a conversation of its own; refuse an unknown item."""
-    if session.get(Feature, feature_id) is None:
-        raise FeatureNotFoundError(str(feature_id))
+    feature_or_raise(session, feature_id)
     question = read_setting(session, QUESTION_KEY)
     conversation = Conversation(kind=ConversationKind.EXPLANATION, feature_id=feature_id)
     session.add(conversation)
@@ -55,8 +54,6 @@ def run_explanation(context: ToolContext, prepared: PreparedTurn) -> Iterator[Ch
 
 def _store_explanation(feature_id: UUID, session: Session, answer: str) -> None:
     """The item's latest explanation and its date; nothing else of the item changes."""
-    feature = session.get(Feature, feature_id, with_for_update=True, populate_existing=True)
-    if feature is None:
-        raise FeatureNotFoundError(str(feature_id))
+    feature = feature_or_raise(session, feature_id, lock=True)
     feature.explanation = answer
     feature.explained_at = utc_now()

@@ -27,10 +27,10 @@ from backend.agents.assistant.agent import TextDelta, ToolCalled, ToolFinished
 from backend.agents.assistant.tools import ToolContext
 from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
-from backend.api.routes_read import PAGE_DEFAULT, PAGE_MAX
 from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.repository import conversation_read_model
 from backend.repository.conversation_read_model import ConversationSummary, ConversationView
+from backend.repository.read_models import PAGE_DEFAULT, PAGE_MAX
 from backend.services.chat import (
     ChatDone,
     ChatEvent,

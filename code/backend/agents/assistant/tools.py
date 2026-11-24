@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 from pydantic_core import to_json
 from sqlmodel import Session
 
-from backend.api.routes_read import PAGE_DEFAULT, PAGE_MAX
+from backend.agents.runtime import describe_validation_error, elapsed_ms
 from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
 from backend.domain.confirmation import ConfirmationGate, Decision
 from backend.domain.enumerations import FeedbackStatus, Source
@@ -45,6 +45,7 @@ from backend.repository import (
     read_models,
     story_read_model,
 )
+from backend.repository.read_models import PAGE_DEFAULT, PAGE_MAX
 from backend.services.backlog import BacklogItem, DuplicateItemError, add_roadmap_item
 from backend.services.override import save_backlog_edits
 from backend.services.prioritise import prioritise_pending
@@ -209,14 +210,6 @@ def _validate_story(session: Session, _: ToolContext, given: ValidationInput) ->
 
 TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
-        "read_summary",
-        ToolKind.READ,
-        "Lecture de la synthèse…",
-        "Highlights, the recommendation and its trade-offs, capacity, the inbox by status, the last run.",
-        NoInput,
-        lambda session, _, __: read_models.summary(session),
-    ),
-    ToolSpec(
         "read_overview",
         ToolKind.READ,
         "Lecture du tableau de bord…",
@@ -371,7 +364,7 @@ def _bind(
         def step(
             ok: bool, needs_confirmation: bool = False, cost_usd: Decimal = Decimal(0)
         ) -> None:
-            duration_ms = round((time.monotonic() - started) * 1000)
+            duration_ms = elapsed_ms(started)
             record(
                 ToolStep(
                     spec.name, spec.label, arguments, ok, needs_confirmation, duration_ms, cost_usd
@@ -382,7 +375,7 @@ def _bind(
             given = spec.input_model.model_validate(arguments)
         except ValidationError as error:
             step(ok=False)
-            raise ToolError(_describe_input_error(error)) from error
+            raise ToolError(describe_validation_error(error, "input")) from error
         if spec.kind is ToolKind.COMMAND:
             if gate.decide(spec.name, given.model_dump(mode="json")) is Decision.ASK:
                 step(ok=True, needs_confirmation=True)
@@ -412,10 +405,3 @@ def _bind(
     return beta_tool(
         run, name=spec.name, description=spec.description, input_schema=schema, strict=spec.strict
     )
-
-
-def _describe_input_error(error: ValidationError) -> str:
-    """Where the input broke its schema, without echoing the input."""
-    first = error.errors(include_input=False, include_url=False)[0]
-    location = ".".join(str(part) for part in first["loc"]) or "input"
-    return f"invalid input: {error.error_count()} error(s), first {first['type']} at {location}"

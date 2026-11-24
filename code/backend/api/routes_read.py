@@ -27,6 +27,8 @@ from backend.repository import (
 from backend.repository.backlog_read_model import BacklogView
 from backend.repository.overview_read_model import OverviewView
 from backend.repository.read_models import (
+    PAGE_DEFAULT,
+    PAGE_MAX,
     CostsView,
     FeatureDetail,
     FeatureView,
@@ -34,7 +36,6 @@ from backend.repository.read_models import (
     HealthView,
     RunView,
     SettingView,
-    SummaryView,
     ThemeView,
 )
 from backend.repository.story_read_model import FeatureStoriesView
@@ -42,7 +43,6 @@ from backend.repository.story_read_model import FeatureStoriesView
 router = APIRouter()
 SessionDependency = Annotated[Session, Depends(dependencies.session)]
 ResourcesDependency = Annotated[ProcessResources, Depends(dependencies.resources)]
-PAGE_DEFAULT, PAGE_MAX = 100, 500  # rows per list request: the API's contract, not a business rule
 
 
 @router.get("/health", response_model=HealthView)
@@ -124,12 +124,6 @@ def simulation(edits: list[FeatureEdit], request_session: SessionDependency):
         raise HTTPException(status_code=404, detail="no such feature") from error
     except InvalidEditError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-
-
-@router.get("/summary", response_model=SummaryView)
-def summary(request_session: SessionDependency):
-    """Highlights, recommendation and trade-offs, capacity, the inbox by status, the last run."""
-    return read_models.summary(request_session)
 
 
 @router.get("/runs", response_model=list[RunView])

@@ -31,6 +31,7 @@ from backend.agents.assistant.tools import ToolContext, ToolSpec, ToolStep, assi
 from backend.agents.runtime import (
     AgentSettings,
     answer_text,
+    elapsed_ms,
     failed_call,
     log_call,
     price_message,
@@ -165,7 +166,7 @@ def run_turn(
             started = time.monotonic()
     except anthropic.APIError as error:
         row = failed_call(settings, error)
-        row.latency_ms = _elapsed_ms(started)
+        row.latency_ms = elapsed_ms(started)
         log_call(row)
         yield RequestPriced(row)
         yield TurnFailed(TurnFailure.API_ERROR, messages)
@@ -209,9 +210,9 @@ def _run_tools(
 
 
 def _priced(settings: AgentSettings, reply: BetaMessage, started: float) -> AiCall:
-    """The request's row, priced by the shared runtime, with its latency, logged."""
+    """The request's row, priced by the shared runtime (its outcome too), with its latency, logged."""
     row = price_message(settings, reply)
-    row.latency_ms = _elapsed_ms(started)
+    row.latency_ms = elapsed_ms(started)
     log_call(row)
     return row
 
@@ -222,7 +223,3 @@ def _assistant_message(reply: BetaMessage) -> dict[str, Any]:
         "role": "assistant",
         "content": [block.model_dump(mode="json", exclude_none=True) for block in reply.content],
     }
-
-
-def _elapsed_ms(started: float) -> int:
-    return round((time.monotonic() - started) * 1000)

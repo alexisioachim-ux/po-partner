@@ -157,7 +157,7 @@ def test_a_command_waits_for_the_pos_next_message_then_runs_once(backlog_session
 
 def test_the_rounds_cap_ends_the_turn_without_an_answer(backlog_session):
     streams = RecordedStreams(
-        message([tool_use("toolu_1", "read_summary", {})], stop_reason="tool_use"),
+        message([tool_use("toolu_1", "read_backlog", {})], stop_reason="tool_use"),
     )
     events = turn(backlog_session, streams, max_rounds=1)
     [failed] = of_kind(events, TurnFailed)
@@ -175,6 +175,17 @@ def test_a_refused_answer_runs_no_tool(session):
     events = turn(session, streams)
     assert of_kind(events, ToolCalled) == []
     assert of_kind(events, TurnFailed)[0].reason is TurnFailure.REFUSAL
+    [priced] = of_kind(events, RequestPriced)  # M25: recorded as what it is, as for every agent
+    assert priced.ai_call.outcome == AiCallOutcome.REFUSAL
+
+
+def test_a_cut_answer_is_priced_as_an_invalid_output(session):
+    streams = RecordedStreams(message([text("Une réponse coupée")], stop_reason="max_tokens"))
+    events = turn(session, streams)
+    [priced] = of_kind(events, RequestPriced)
+    assert priced.ai_call.outcome == AiCallOutcome.INVALID_OUTPUT
+    assert priced.ai_call.error.startswith("answer cut at max_tokens")
+    assert of_kind(events, TurnFailed)[0].reason is TurnFailure.ANSWER_CUT
 
 
 def test_an_api_error_is_priced_as_a_failed_call_and_ends_the_turn(session):

@@ -4,7 +4,8 @@
 The turn is M21's, through the real SDK and tool runner; here, what the services
 store: the conversation, its history and transcript, the proposals awaiting the PO,
 each request's `ai_call` row linked to it, and the explanation on the item. M26: the
-history's list, the rename, and a turn closed before it is stored.
+history's list, the rename, and a turn closed before it is stored. M25: a turn broken
+on our side is stored too, its proposals cleared.
 """
 
 from contextlib import contextmanager
@@ -26,7 +27,9 @@ from backend.repository import read_models
 from backend.repository.conversation_read_model import conversation_summaries, conversation_view
 from backend.repository.settings import read_setting
 from backend.repository.tables import AiCall, Conversation
+from backend.services import chat as chat_service
 from backend.services.chat import (
+    INTERNAL,
     INTERRUPTED,
     MESSAGE_MAX_CHARS_KEY,
     TITLE_MAX_CHARS_KEY,
@@ -157,6 +160,37 @@ def test_a_failed_turn_keeps_the_history_and_clears_the_proposals(backlog_sessio
     assert outcomes.count(AiCallOutcome.ERROR) == 1
 
 
+def test_a_turn_broken_on_our_side_is_stored_and_its_proposals_cleared(
+    backlog_session, monkeypatch
+):
+    session = backlog_session
+    feature = add_feature(session, "Témoin de panne", rice=rice(1000, 1, 1, 1))
+    discard = {"edits": [{"feature_id": str(feature.id), "status": "discarded"}]}
+    asking = RecordedStreams(
+        message([tool_use("toolu_1", "save_edits", discard)], stop_reason="tool_use"),
+        message([text("D'accord ?")]),
+    )
+    conversation_id = chat(session, asking, "Écarte-le")[-1].conversation_id
+
+    def unwritable(*_):
+        raise RuntimeError("the request's row could not be written")
+
+    monkeypatch.setattr(chat_service, "_store_ai_call", unwritable)
+    failed = chat(session, answered("C'est fait."), "Oui", conversation_id)[-1]
+
+    assert isinstance(failed, ChatFailed) and failed.reason == INTERNAL
+    conversation = session.get(Conversation, conversation_id)
+    session.refresh(conversation)
+    assert len(conversation.messages) == 4  # Claude's history as it was
+    assert [(turn["message"], turn["failure"]) for turn in conversation.transcript] == [
+        ("Écarte-le", None),
+        ("Oui", INTERNAL),
+    ]
+    assert conversation.pending_confirmations == []  # the proposal can never run twice
+    session.refresh(feature)
+    assert feature.status == FeatureStatus.CANDIDATE
+
+
 @dataclass(frozen=True)
 class BilledResult:
     """A command's service result that cost a Claude call, as `write_story`'s does."""
@@ -237,7 +271,7 @@ def test_an_explanation_is_kept_on_the_item_and_never_rescores_it(backlog_sessio
     )
     body = streams.bodies()[0]
     assert "save_edits" not in {tool["name"] for tool in body["tools"]}
-    assert len(body["tools"]) == 10
+    assert len(body["tools"]) == 9  # the read tools only
     first_line = body["messages"][0]["content"].splitlines()[0]
     assert first_line == f"Écran : « Pourquoi ? » · élément ouvert : {feature.id}"
 
