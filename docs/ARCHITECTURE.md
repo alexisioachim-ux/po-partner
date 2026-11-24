@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.1, 2026-11-24. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
+Version 1.2, 2026-11-24. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -11,7 +11,7 @@ Three images, four processes, one compose file, one Linux host.
 | Image | Process | Command | Role |
 | --- | --- | --- | --- |
 | `backend` | `api` | `python -m backend.api` (uvicorn serving `create_app`) | the one public API: reads, commands, chat (SSE), admin |
-| `backend` | `scheduler` | `python -m backend.scheduler` | the timer: ingest, batch analysis, automatic follow-ups |
+| `backend` | `scheduler` | `python -m backend.scheduler` | the timer: ingest, batch analysis, automatic follow-ups, the nightly AI review (HLD-135) |
 | `portal` | `portal` | nginx, as its unprivileged user | static React build; proxies `/api` to `api` (since M15) |
 | `pgvector/pgvector:pg16` | `postgres` | postgres | the repository, database `po_partner` |
 

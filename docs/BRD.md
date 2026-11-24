@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.11, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 1.12, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -28,7 +28,7 @@ The brief's nine expected capabilities, paraphrased. All three blocks are requir
 
 ### 1.2 Our instance
 
-**Taskflow**, a fictional project-management SaaS: about 2,000 paying teams, plans Free, Pro and Enterprise. **Camille** is its only PO, for two squads, about 40 story points per two-week sprint.
+**Taskflow**, a fictional project-management SaaS: about 2,000 paying teams, plans Free, Pro and Enterprise. **Alexis** is its only PO, for two squads, about 40 story points per two-week sprint.
 
 | Channel | Volume | Shape |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ The planning unit is the sprint, and only the sprint (owner, 2026-11-20): every 
 
 | Stakeholder | Interest | Role in the PoC |
 | --- | --- | --- |
-| Product Owner (Camille) | less reading, defensible decisions, ready stories | primary and only user |
+| Product Owner (Alexis) | less reading, defensible decisions, ready stories | primary and only user |
 | Squads (developers, dev lead, designer) | stories they can start without a second round of questions | receive stories (copied out by the PO) |
 | CEO, sales lead | priorities that serve the quarter goals and key accounts | receive and challenge the PO's decisions |
 | Support team | requests acknowledged, bugs routed | author and tag the tickets |
@@ -213,6 +213,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | ID | Requirement | Priority | Traces to | Status |
 | --- | --- | --- | --- | --- |
 | BRD-150 | The cost and latency of every AI run are visible in the portal: what a Monday morning costs | Should | BRD-303 | agreed |
+| BRD-174 | The quality of the AI's work is visible: once a night, the work of the analyst, the prioritizer and the writer since the last review is scored against the PO's rules, and the Tableau de bord shows each agent's score, its change since the review before, and the work under the PO's bar with the rules it breaks | Should | BRD-003, BRD-150, owner | agreed (owner, 2026-11-24) |
 
 ## 7. Business rules
 
@@ -389,3 +390,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 1.9 | 2026-11-24 | Owner's decisions on the two other channels (M24): Gmail reads only the mails whose subject holds a word the PO sets (BRD-101); a channel never stops the product (new BRD-311) |
 | 1.10 | 2026-11-24 | Owner's decision: the assistant's past chats are listed, named at will and reopened (new BRD-133) |
 | 1.11 | 2026-11-24 | Documents pass (owner: align with the code, gather the roadmap), no decision changed: statements aligned with the built product (§3, §5.1, BRD-140, BRD-161, BRD-402, BRD-508, the glossary's MoSCoW); each exclusion's trigger and the futures of BRD-116, BRD-127, BRD-128, BRD-210 and BRD-705 now cite the new ROADMAP (§5.2) |
+| 1.12 | 2026-11-24 | Owner's decisions: the agents' work is reviewed each night and shown on the Tableau de bord (new BRD-174, measuring BRD-003 in part); the PO of the case is named Alexis (§1, §2). Built the same day: the review fixes (M25), the portal ↔ API contract (M27), the nightly review (M28) |

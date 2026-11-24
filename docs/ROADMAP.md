@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.0, 2026-11-24. Scope: what is still to build within the PoC, and what comes after it, each with the trigger that brings it and the shape it takes. Every item has an ID `RMP-nnn`: 0xx still to build in this phase, 1xx the product after the PoC, 2xx AI and agents, 3xx channels and data, 4xx users and access, 5xx hosting and operations. The other documents cite these IDs and never restate them; why an exclusion is not in this phase is the BRD's (§5.2). Nothing here is a commitment: an item enters the BRD, then the HLD, when the owner takes it. The register in Traceability, the last section, lists each item with where it came from and the items it extends.
+Version 1.1, 2026-11-24. Scope: what is still to build within the PoC, and what comes after it, each with the trigger that brings it and the shape it takes. Every item has an ID `RMP-nnn`: 0xx still to build in this phase, 1xx the product after the PoC, 2xx AI and agents, 3xx channels and data, 4xx users and access, 5xx hosting and operations. The other documents cite these IDs and never restate them; why an exclusion is not in this phase is the BRD's (§5.2). Nothing here is a commitment: an item enters the BRD, then the HLD, when the owner takes it. The register in Traceability, the last section, lists each item with where it came from and the items it extends.
 
 ## 1. Still to build in this phase
 
@@ -10,12 +10,12 @@ In the scope of BRD §5.1; the HLD and LLD registers list them as gaps.
 
 | ID | Item | Where it stands | Extends |
 | --- | --- | --- | --- |
-| RMP-001 | Feedbacks screen: filters by channel, segment, period and status, a theme opens its feedbacks, each feedback linked to its source | the next step of the portal, greyed in the navigation | BRD-109, HLD-034, HLD-076 |
-| RMP-002 | Administration screen behind a second password: sources, rulebooks, agents and switches, with the API's admin routes | not built; settings and rulebooks are seeded from files (LLD §13) | BRD-140 to BRD-143, BRD-305, HLD-062, HLD-073, HLD-085, ARC-007 |
+| RMP-001 | Feedbacks screen: filters by channel, segment, period and status, a theme opens its feedbacks, each feedback linked to its source | the next step of the portal; out of the navigation until it is built (owner, 2026-11-24) | BRD-109, HLD-034, HLD-076 |
+| RMP-002 | Administration screen behind a second password: sources, rulebooks, agents and switches, with the API's admin routes | not built: its entries show greyed in the PO's menu at the foot of the navigation (2026-11-24); settings and rulebooks are seeded from files (LLD §13) | BRD-140 to BRD-143, BRD-305, HLD-062, HLD-073, HLD-085, ARC-007 |
 | RMP-003 | Source credentials stored encrypted in `settings`, entered in the administration screen | in the server's `.env` until then (ARC §5) | BRD-142, HLD-086, ARC-008 |
 | RMP-004 | Suivi IA panel: cost and latency per agent and per call | built in part: the refresh, and today's cost in the top bar | BRD-150, HLD-075 |
 | RMP-005 | The reviewers' access: the tunnel with an identity check | proposed (ARC-104) | BRD-305, ARC-006, ARC-104 |
-| RMP-006 | Evals and objective measures: the analyst eval (TST-031), the rubric judge on stories (TST-303), request recall and theme precision (TST-304), the timed read at the rehearsal (TST-301) | pending; the analyst eval comes with the dataset part | BRD-001, BRD-003, BRD-004, BRD-406 |
+| RMP-006 | Evals and objective measures: the analyst eval (TST-031), the rubric judge on stories (TST-303), request recall and theme precision (TST-304), the timed read at the rehearsal (TST-301) | in part: the nightly AI review (M28, HLD-135) scores the agents' work each night against the PO's rules, and the writer's average is a first measure for TST-303; the owner's calibration of the review is pending; the analyst eval comes with the dataset part | BRD-001, BRD-003, BRD-004, BRD-406 |
 | RMP-007 | The acceptance scenarios on the deployed URL and the demo script (TST-201 to TST-208) | pending, some in part | BRD-501 to BRD-508 |
 
 ## 2. The product after the PoC
@@ -61,12 +61,12 @@ In the scope of BRD §5.1; the HLD and LLD registers list them as gaps.
 
 ## 6. Hosting and operations after the PoC
 
-The first version is a PoC on a single host. RMP-502 to RMP-509 are deliberately not built and are listed so nobody assumes they exist; each has a known shape (the sibling products on the same host run most of them) and comes with the second hosting phase.
+The first version is a PoC on a single host. RMP-502 to RMP-510 are deliberately not built and are listed so nobody assumes they exist; each has a known shape (the sibling products on the same host run most of them) and comes with the second hosting phase.
 
 | ID | Item | Trigger | Shape when it comes |
 | --- | --- | --- | --- |
 | RMP-501 | The next host: Railway (region Amsterdam) or an EU virtual machine | the privacy option (BRD-705) | the same compose file, only the environment file changing (ARC-102); the Mac stays a client, never a host |
-| RMP-502 | Backups and restore of the database | the second hosting phase | scheduled dumps and a tested restore; until then a manual `pg_dump` if needed before the PoC review |
+| RMP-502 | Backups and restore of the database | the second hosting phase | scheduled dumps and a tested restore; before the PoC review, a snapshot script and a one-line restore (architecture review, quick win 2; owner: not now, 2026-11-24) |
 | RMP-503 | Database housekeeping | the second hosting phase | retention of the `ai_call` and `scheduler_run` rows, archiving of old feedback, vacuum schedules |
 | RMP-504 | Secret rotation and certificates beyond what the tunnel provides | the second hosting phase | rotation of the API keys and passwords; `PSEUDONYM_SECRET` never changes once data exists (LLD §3) |
 | RMP-505 | Monitoring and alerting | the second hosting phase | uptime, disk and cost thresholds, log shipping, dashboards; OpenTelemetry spans, which the SDK emits natively |
@@ -74,6 +74,7 @@ The first version is a PoC on a single host. RMP-502 to RMP-509 are deliberately
 | RMP-507 | Scaling | the second hosting phase | replicas of `api` (never of the scheduler), load balancing, a managed Postgres |
 | RMP-508 | Disaster recovery | the second hosting phase | the home host is a single point of failure today |
 | RMP-509 | Start-up order on a reboot | the second hosting phase | today, if Docker starts before Tailscale, `portal` cannot bind and waits for a `docker compose up -d portal` (ARC §6) |
+| RMP-510 | Which code runs, one deploy at a time | before the PoC review, or a second person deploying | the deploy stamps the commit (« -dirty » when `code/` differs) into the image and `/health` returns it; a lock refuses a second deploy while one runs (architecture review, quick win 3; owner: not now, 2026-11-24) |
 
 ## Traceability
 
@@ -118,3 +119,4 @@ The register of this document: every item, where it was stated before this docum
 | RMP-507 | Scaling | ARC §1, §9 | — |
 | RMP-508 | Disaster recovery | ARC §9 | — |
 | RMP-509 | Start-up order on a reboot | ARC §6 | — |
+| RMP-510 | Version stamp and deploy lock | `plans/reviews/2026-11-24-architecture-review.md` | ARC-012, ARC-014 |
