@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
-import { ApiError, api } from "../../api/client";
+import { api } from "../../api/client";
 import { usePrioritiseNow } from "../../api/commands";
 import { keys, useBacklog, useFeature, useRefreshAll, useThemes } from "../../api/queries";
 import type { Backlog, Moscow, RiceName, Status } from "../../api/types";
@@ -25,7 +25,7 @@ import {
   stage,
   type StagedEdits,
 } from "../../lib/edits";
-import { plural } from "../../lib/format";
+import { errorText, plural } from "../../lib/format";
 import { useSince } from "../../visit";
 import { BACKLOG_LIST_ID, BacklogTable, type BacklogTab } from "./BacklogTable";
 import { RoadmapItemForm } from "./RoadmapItemForm";
@@ -102,8 +102,7 @@ export function BacklogScreen() {
   const storedView = stored.data;
   const item = featureId ? view.items.find((row) => row.id === featureId) ?? null : null;
   const storedItem = featureId ? storedView.items.find((row) => row.id === featureId) ?? null : null;
-  const plainRefusal = (error: unknown) =>
-    `Modification refusée : ${error instanceof ApiError ? error.message : String(error)}`;
+  const plainRefusal = (error: unknown) => `Modification refusée : ${errorText(error)}`;
 
   const actions: PanelActions = {
     setValue: async (id: string, name: RiceName, value: number, label: string, allowed: string) => {

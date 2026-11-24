@@ -69,7 +69,7 @@ export function DecisionList({ overview, onShowTheme }: { overview: Overview; on
       case "items_not_estimated":
         return {
           title: `${plural(card.count, "élément attend", "éléments attendent")} son estimation`,
-          text: "Sinon estimés au prochain passage, dix au plus à la fois.",
+          text: "Sinon estimés aux prochains passages du planificateur.",
           icon: "play",
           action: {
             label: "Prioriser maintenant",

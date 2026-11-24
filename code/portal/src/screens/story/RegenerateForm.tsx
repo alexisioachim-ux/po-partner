@@ -83,7 +83,7 @@ export function RegenerateForm({
           <p className="bubble">{sent}</p>
           <p className="muted small typing" role="status">
             <Icon name="spark" small />
-            Rédaction de la nouvelle version… 10 à 20 secondes
+            Rédaction de la nouvelle version…
           </p>
         </div>
       ) : (

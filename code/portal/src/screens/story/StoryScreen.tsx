@@ -128,7 +128,7 @@ function NoStory({ item, writing, onWrite }: { item: FeatureDetail; writing: boo
         <Icon name="spark" />
         {writing ? "Rédaction en cours…" : "Rédiger la story"}
       </button>
-      <span className="muted small">10 à 20 secondes ; la story est vérifiée par le code avant d'être gardée.</span>
+      <span className="muted small">La story est vérifiée par le code avant d'être gardée.</span>
     </div>
   );
 }

@@ -5,7 +5,7 @@
 import { useMutation } from "@tanstack/react-query";
 
 import { useToast } from "../components/Toast";
-import { formatSeconds, formatUsd, plural } from "../lib/format";
+import { errorText, formatSeconds, formatUsd, plural } from "../lib/format";
 import { storyOutcome } from "../lib/story";
 import { ApiError, api } from "./client";
 import { useRefreshAll } from "./queries";
@@ -20,7 +20,7 @@ async function timed<T>(run: () => Promise<T>): Promise<[T, number]> {
 
 function refusal(error: unknown, busyText: string): string {
   if (error instanceof ApiError && error.status === BUSY) return busyText;
-  return `La commande a échoué : ${error instanceof Error ? error.message : String(error)}`;
+  return `La commande a échoué : ${errorText(error)}`;
 }
 
 export function useAnalyseNow() {

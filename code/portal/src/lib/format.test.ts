@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   absoluteTime,
+  errorText,
   formatNumber,
   formatPercent,
   formatScore,
@@ -61,5 +62,9 @@ describe("dates told from now", () => {
     );
     expect(sinceLabel("2026-11-03T08:00:00Z", true, NOW, "UTC")).toBe("Depuis votre dernière visite, le 3 nov. à 08:00.");
     expect(sinceLabel("2026-11-16T00:00:00Z", false, NOW, "UTC")).toBe("Cette semaine, depuis lundi.");
+  });
+  it("says what went wrong, from an error or anything thrown", () => {
+    expect(errorText(new Error("no such feature"))).toBe("no such feature");
+    expect(errorText("timeout")).toBe("timeout");
   });
 });

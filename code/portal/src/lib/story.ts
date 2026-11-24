@@ -5,7 +5,11 @@ import type { StoryAnswer, StoryVersion } from "../api/types";
 import { absoluteTime } from "./format";
 import { BROKEN_STORY_RULE, INVEST, READINESS_REASON } from "./labels";
 
-const INVEST_FAILED_PREFIX = "invest_";
+/** The readiness reasons the API gives (backend/domain/story_readiness.py), named once for the story page. */
+export const NEEDS_SPLIT = "needs_split";
+export const SIZE_UNKNOWN = "size_unknown";
+export const CRITERIA_COUNT = "criteria_count";
+export const INVEST_FAILED_PREFIX = "invest_";
 
 /** The backlog's « Story » column: whether the item has a story, any version. */
 export function storyColumn(storyVersion: number | null): "Oui" | "Non" {
@@ -14,7 +18,7 @@ export function storyColumn(storyVersion: number | null): "Oui" | "Non" {
 
 /** One reason the API gives, in French: « L, à découper », « INVEST : petite ». */
 export function reasonLabel(reason: string, size: string | null): string {
-  if (reason === "needs_split") return `${size ?? "?"}, ${READINESS_REASON[reason]}`;
+  if (reason === NEEDS_SPLIT) return `${size ?? "?"}, ${READINESS_REASON[reason]}`;
   if (reason.startsWith(INVEST_FAILED_PREFIX)) {
     const name = reason.slice(INVEST_FAILED_PREFIX.length);
     const check = INVEST.find((entry) => entry.name === name);

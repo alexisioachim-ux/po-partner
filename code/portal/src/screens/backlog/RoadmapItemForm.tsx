@@ -8,7 +8,9 @@ import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../../api/client";
 import { useRefreshAll } from "../../api/queries";
 import type { RoadmapItemInput, Scales, SprintChoice } from "../../api/types";
+import { EffortSelect } from "../../components/EffortSelect";
 import { useToast } from "../../components/Toast";
+import { errorText } from "../../lib/format";
 import { sprintLabel, sprintName } from "../../lib/sprint";
 
 const EMPTY: RoadmapItemInput = { title: "", description: "", effort: null, target_sprint: null };
@@ -37,7 +39,7 @@ export function RoadmapItemForm({
       toast(
         error instanceof ApiError && error.status === DUPLICATE
           ? "Une fonctionnalité porte déjà ce titre."
-          : `Ajout refusé : ${error instanceof Error ? error.message : String(error)}`,
+          : `Ajout refusé : ${errorText(error)}`,
       ),
   });
   const ready = item.title.trim();
@@ -63,17 +65,13 @@ export function RoadmapItemForm({
       </label>
       <label className="field">
         Points
-        <select
-          value={item.effort ?? ""}
-          onChange={(event) => setItem({ ...item, effort: event.target.value ? Number(event.target.value) : null })}
-        >
-          <option value="">à donner plus tard</option>
-          {scales.effort.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        <EffortSelect
+          value={item.effort}
+          scale={scales.effort}
+          onChange={(effort) => setItem({ ...item, effort })}
+          emptyLabel="à donner plus tard"
+          inForm
+        />
       </label>
       <label className="field">
         Sprint

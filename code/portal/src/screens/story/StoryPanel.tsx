@@ -10,12 +10,15 @@ import { AiMark, Icon } from "../../components/Icon";
 import { useToast } from "../../components/Toast";
 import { copyText } from "../../lib/clipboard";
 import { INVEST } from "../../lib/labels";
-import { readinessLine, versionLabel } from "../../lib/story";
+import {
+  CRITERIA_COUNT,
+  INVEST_FAILED_PREFIX,
+  NEEDS_SPLIT,
+  SIZE_UNKNOWN,
+  readinessLine,
+  versionLabel,
+} from "../../lib/story";
 
-const NEEDS_SPLIT = "needs_split";
-const SIZE_UNKNOWN = "size_unknown";
-const CRITERIA_COUNT = "criteria_count";
-const INVEST_FAILED_PREFIX = "invest_";
 
 export function StoryPanel({
   versions,

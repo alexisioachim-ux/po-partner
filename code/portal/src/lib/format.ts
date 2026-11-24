@@ -4,6 +4,11 @@
 
 const LOCALE = "fr-FR";
 
+/** What went wrong, as the API or the browser said it, for the end of a toast or a banner. */
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** A number the French way, up to two decimals: 0,25 · 2 000. */
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 }).format(value);

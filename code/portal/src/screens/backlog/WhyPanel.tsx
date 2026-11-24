@@ -12,6 +12,7 @@ import { useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
 import type { Backlog, BacklogItem, FeatureDetail, FeatureEdit, Moscow, RiceName, Status, Theme } from "../../api/types";
+import { EffortSelect } from "../../components/EffortSelect";
 import { AiMark, Icon } from "../../components/Icon";
 import { Sparkline } from "../../components/Sparkline";
 import type { discard } from "../../lib/edits";
@@ -221,20 +222,14 @@ function PointsCard({
     <div className={`input-card ${staged ? "pending" : ""}`}>
       <span className="label">Points · donnés par le PO</span>
       <span className="row">
-        <select
-          className="valin"
-          style={{ width: 90, fontSize: 14, fontWeight: 600 }}
-          value={points ?? ""}
-          onChange={(event) => void actions.setValue(item.id, "effort", Number(event.target.value), "Points", allowed)}
-          aria-label="Points de l'élément de roadmap"
-        >
-          {points === null && <option value="">?</option>}
-          {scales.effort.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        <EffortSelect
+          value={points}
+          scale={scales.effort}
+          onChange={(value) => {
+            if (value !== null) void actions.setValue(item.id, "effort", value, "Points", allowed);
+          }}
+          label="Points de l'élément de roadmap"
+        />
         <span className="small">pts</span>
         {staged && (
           <button className="btn btn-sm" type="button" onClick={() => actions.discard(item.id, "effort")}>
@@ -352,22 +347,14 @@ function InputCard({
       </span>
       {field.name === "effort" ? ( // points: one of the scale's values, like a roadmap item's
         <span className="row" style={{ gap: 6 }}>
-          <select
-            className="valin"
-            style={{ width: 90, fontSize: 14, fontWeight: 600 }}
-            value={entry?.value ?? ""}
-            onChange={(event) =>
-              void actions.setValue(item.id, field.name, Number(event.target.value), field.label, scaleText(field.name, scales))
-            }
-            aria-label={`${field.label} en ${unit}`}
-          >
-            {(entry?.value === undefined || entry?.value === null) && <option value="">?</option>}
-            {scales.effort.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
+          <EffortSelect
+            value={entry?.value}
+            scale={scales.effort}
+            onChange={(value) => {
+              if (value !== null) void actions.setValue(item.id, field.name, value, field.label, scaleText(field.name, scales));
+            }}
+            label={`${field.label} en ${unit}`}
+          />
           {entry && !locked && !pending && <AiMark title="Estimé par l'IA, avec sa raison" />}
         </span>
       ) : draft !== null ? (
@@ -489,21 +476,7 @@ function StatusControl({
         <div className="input-card pending" role="dialog" aria-label="Effort réel">
           <span className="label">Livré · effort réel ?</span>
           <span className="row">
-            <select
-              className="valin"
-              style={{ width: 90, fontSize: 14, fontWeight: 600 }}
-              value={points ?? ""}
-              onChange={(event) => setPoints(event.target.value ? Number(event.target.value) : null)}
-              aria-label="Points réellement pris"
-              autoFocus
-            >
-              {points === null && <option value="">?</option>}
-              {scales.effort.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <EffortSelect value={points} scale={scales.effort} onChange={setPoints} label="Points réellement pris" autoFocus />
             <span className="small">pts{estimate !== null ? ` · estimé ${estimate}` : ""}</span>
             <button
               className="btn btn-sm btn-dark"
