@@ -7,8 +7,8 @@ process start, under a Postgres advisory lock so `api` and `scheduler` starting
 together never race on `CREATE TABLE`.
 """
 
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 from sqlalchemy import Engine, create_engine, text
@@ -35,6 +35,11 @@ def check_connection(engine: Engine) -> None:
     """Round-trip to the database with `select 1`; raise if it is unreachable."""
     with engine.connect() as connection:
         connection.execute(text("select 1"))
+
+
+OpenSession = Callable[
+    [], AbstractContextManager[Session]
+]  # a unit of work on demand: `session_scope`
 
 
 @contextmanager

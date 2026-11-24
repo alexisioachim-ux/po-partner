@@ -31,12 +31,12 @@ from email.utils import parseaddr, parsedate_to_datetime
 from typing import Any
 
 from backend.domain.enumerations import Source
-from backend.sources.source_item import FetchResult, SourceError, SourceItem
+from backend.errors import describe_error
+from backend.sources.source_item import SOURCE_TIMEOUT_SECONDS, FetchResult, SourceError, SourceItem
 
 IMAP_HOST = "imap.gmail.com"
 IMAP_PORT = 993
 MAILBOX = "INBOX"
-TIMEOUT_SECONDS = 30.0
 FETCH_ITEMS = "(UID INTERNALDATE X-GM-MSGID BODY.PEEK[])"
 LINK_PREFIX = "https://mail.google.com/mail/u/0/#all/"
 
@@ -133,7 +133,7 @@ class GmailSource:
 
 def _connect_to_gmail() -> imaplib.IMAP4:
     """A TLS connection to Gmail's IMAP server."""
-    return imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, timeout=TIMEOUT_SECONDS)
+    return imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, timeout=SOURCE_TIMEOUT_SECONDS)
 
 
 def _expect_ok(response: tuple[str, list[Any]], step: str) -> list[Any]:
@@ -195,4 +195,4 @@ def _body_text(message: EmailMessage) -> str:
 
 def _source_error(error: Exception) -> SourceError:
     """An IMAP or network failure as a `SourceError`; server messages never carry mail content."""
-    return SourceError(Source.GMAIL, None, f"{type(error).__name__}: {error}"[:200])
+    return SourceError(Source.GMAIL, None, describe_error(error))

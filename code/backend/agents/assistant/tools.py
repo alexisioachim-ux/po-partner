@@ -20,7 +20,6 @@ import json
 import logging
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -35,16 +34,18 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 from pydantic_core import to_json
 from sqlmodel import Session
 
-from backend.agents.runtime import describe_validation_error, elapsed_ms
+from backend.agents.runtime import elapsed_ms
 from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
 from backend.domain.confirmation import ConfirmationGate, Decision
 from backend.domain.enumerations import FeedbackStatus, Source
+from backend.errors import describe_error, describe_validation_error
 from backend.repository import (
     backlog_read_model,
     overview_read_model,
     read_models,
     story_read_model,
 )
+from backend.repository.database import OpenSession
 from backend.repository.read_models import PAGE_DEFAULT, PAGE_MAX
 from backend.services.backlog import BacklogItem, DuplicateItemError, add_roadmap_item
 from backend.services.override import save_backlog_edits
@@ -54,7 +55,6 @@ from backend.services.write_story import InvalidStoryRequestError, write_story
 
 log = logging.getLogger(__name__)
 
-OpenSession = Callable[[], AbstractContextManager[Session]]  # a unit of work, `session_scope`
 NEEDS_CONFIRMATION = {"status": "needs_confirmation"}
 # What the PO can be told as it is: the services' own refusals, their messages carry ids and rules only.
 KNOWN_REFUSALS = (
@@ -386,7 +386,7 @@ def _bind(
                 content = to_json(result).decode()
         except KNOWN_REFUSALS as error:
             step(ok=False)
-            raise ToolError(f"{type(error).__name__}: {error}") from error
+            raise ToolError(describe_error(error)) from error
         except Exception as error:
             log.warning(
                 "assistant tool failed", extra={"tool": spec.name, "error": type(error).__name__}

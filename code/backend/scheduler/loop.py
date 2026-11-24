@@ -19,7 +19,6 @@ a run that started finishes, within the stop grace period compose gives (ARC-014
 import logging
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import fields, is_dataclass
 from functools import partial
 from threading import Event
@@ -30,7 +29,8 @@ from sqlmodel import Session
 
 from backend.agents.runtime import create_claude_client
 from backend.config import Config
-from backend.repository.database import session_scope
+from backend.errors import describe_error
+from backend.repository.database import OpenSession, session_scope
 from backend.repository.scheduler_queries import close_interrupted_runs, finish_run, start_run
 from backend.services.analyse import analyse_pending
 from backend.services.backlog import load_starting_backlog, read_starting_backlog
@@ -42,10 +42,8 @@ from backend.sources.source_item import SourceConnector
 
 log = logging.getLogger("backend.scheduler")
 
-ERROR_MAX_CHARS = 300  # an error description, not a document
 
 Step = Callable[[Session, UUID], object]  # one step: the session and the run id in, a result out
-OpenSession = Callable[[], AbstractContextManager[Session]]  # a unit of work, `session_scope`
 
 
 def run_loop(engine: Engine, config: Config, stop: Event) -> None:
@@ -113,7 +111,7 @@ def run_once(open_session: OpenSession, steps: list[tuple[str, Step]]) -> None:
                 result = step(session, run_id)
         except Exception as error:  # recorded on the run; the next steps still run
             log.exception("step failed", extra={"step": name, "run_id": str(run_id)})
-            errors.append(f"{name}: {type(error).__name__}: {error}"[:ERROR_MAX_CHARS])
+            errors.append(f"{name}: {describe_error(error)}")
             continue
         counts.update(_counts(name, result))
     try:

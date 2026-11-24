@@ -34,7 +34,14 @@ from typing import Any
 import httpx
 
 from backend.domain.enumerations import Source
-from backend.sources.source_item import FetchResult, SourceError, SourceItem, written_at_from
+from backend.errors import ERROR_MAX_CHARS, describe_error
+from backend.sources.source_item import (
+    SOURCE_TIMEOUT_SECONDS,
+    FetchResult,
+    SourceError,
+    SourceItem,
+    written_at_from,
+)
 
 SEARCH_PATH = "/rest/api/3/search/jql"
 ISSUE_PATH = "/rest/api/3/issue/{key}"
@@ -42,7 +49,6 @@ FIELDS = "summary,description,created,reporter"
 WRITTEN_ON_PROPERTY = "written_on"
 PAGE_SIZE = 100
 OVERLAP = timedelta(days=1)
-TIMEOUT_SECONDS = 30.0
 LOGIN_REASON_HEADER = "X-Seraph-LoginReason"
 
 PROJECT_KEY = re.compile(r"[A-Z][A-Z0-9_]+")
@@ -66,7 +72,7 @@ class JiraSource:
         self._base_url = base_url.rstrip("/")
         self._auth = httpx.BasicAuth(account_email, api_token)
         self._project_key = project_key
-        self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self._client = client or httpx.Client(timeout=SOURCE_TIMEOUT_SECONDS)
 
     def fetch_since(self, cursor: str | None) -> FetchResult:
         """Issues created from the day before `cursor` (a `created` time from a previous call) on."""
@@ -116,7 +122,7 @@ class JiraSource:
         try:
             response = self._client.get(self._base_url + path, params=params, auth=self._auth)
         except httpx.HTTPError as error:
-            raise SourceError(Source.JIRA, None, f"{type(error).__name__}: {error}") from error
+            raise SourceError(Source.JIRA, None, describe_error(error)) from error
         login = response.headers.get(LOGIN_REASON_HEADER)
         if login is not None and login != "OK":
             raise SourceError(Source.JIRA, 401, f"authentication failed ({login})")
@@ -167,6 +173,7 @@ def _error_message(response: httpx.Response) -> str:
     try:
         body = response.json()
     except ValueError:
-        return response.text[:200]
+        return response.text[:ERROR_MAX_CHARS]
     messages = list(body.get("errorMessages", [])) + list(body.get("errors", {}).values())
-    return "; ".join(str(message) for message in messages)[:200] or response.reason_phrase
+    joined = "; ".join(str(message) for message in messages)
+    return joined[:ERROR_MAX_CHARS] or response.reason_phrase

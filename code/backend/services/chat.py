@@ -46,11 +46,12 @@ from backend.agents.assistant.agent import (
     assistant_system_blocks,
     run_turn,
 )
-from backend.agents.assistant.tools import TOOL_SPECS, OpenSession, ToolContext, ToolSpec
+from backend.agents.assistant.tools import TOOL_SPECS, ToolContext, ToolSpec
 from backend.agents.runtime import AgentSettings, elapsed_ms, load_agent_settings
 from backend.domain.confirmation import ConfirmationGate, ProposedCall
 from backend.domain.enumerations import ConversationKind
 from backend.repository.conversation_read_model import StepView, TurnView
+from backend.repository.database import OpenSession
 from backend.repository.settings import read_rulebook, read_setting
 from backend.repository.tables import AiCall, Conversation, utc_now
 

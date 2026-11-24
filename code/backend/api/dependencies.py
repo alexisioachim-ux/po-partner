@@ -5,8 +5,7 @@ A streamed route gets a factory of short units of work instead (`open_session`, 
 the request's own session would stay open across Claude's requests.
 """
 
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import anthropic
@@ -14,7 +13,7 @@ from fastapi import Request
 from sqlalchemy import Engine
 from sqlmodel import Session
 
-from backend.repository.database import session_scope
+from backend.repository.database import OpenSession, session_scope
 from backend.sources.source_item import SourceConnector
 
 
@@ -40,7 +39,7 @@ def session(request: Request) -> Iterator[Session]:
         yield unit_of_work
 
 
-def open_session(request: Request) -> Callable[[], AbstractContextManager[Session]]:
+def open_session(request: Request) -> OpenSession:
     """Short units of work on demand, for a stream: none stays open while Claude answers."""
     engine = resources(request).engine
     return lambda: session_scope(engine)

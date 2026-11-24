@@ -21,12 +21,18 @@ from typing import Any
 import httpx
 
 from backend.domain.enumerations import Source
-from backend.sources.source_item import FetchResult, SourceError, SourceItem, written_at_from
+from backend.errors import ERROR_MAX_CHARS, describe_error
+from backend.sources.source_item import (
+    SOURCE_TIMEOUT_SECONDS,
+    FetchResult,
+    SourceError,
+    SourceItem,
+    written_at_from,
+)
 
 API_URL = "https://api.airtable.com/v0"
 PAGE_SIZE = 100
 REFS_PER_QUERY = 50  # keeps the OR(...) formula well under Airtable's URL limit
-TIMEOUT_SECONDS = 30.0
 
 # Field names of the table (source contract, see scripts/airtable_bootstrap.py).
 FIELD_AUTHOR = "author_name"
@@ -52,7 +58,7 @@ class AirtableSource:
         self._records_url = f"{API_URL}/{base_id}/{table_id}"
         self._link_prefix = f"https://airtable.com/{base_id}/{table_id}"
         self._headers = {"Authorization": f"Bearer {token}"}
-        self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self._client = client or httpx.Client(timeout=SOURCE_TIMEOUT_SECONDS)
 
     def fetch_since(self, cursor: str | None) -> FetchResult:
         """Records created at or after `cursor` (an ISO time from a previous call), oldest first."""
@@ -96,7 +102,7 @@ class AirtableSource:
         try:
             response = self._client.get(self._records_url, params=params, headers=self._headers)
         except httpx.HTTPError as error:
-            raise SourceError(Source.AIRTABLE, None, f"{type(error).__name__}: {error}") from error
+            raise SourceError(Source.AIRTABLE, None, describe_error(error)) from error
         if response.status_code != 200:
             raise SourceError(Source.AIRTABLE, response.status_code, _error_message(response))
         return response.json()
@@ -132,7 +138,7 @@ def _error_message(response: httpx.Response) -> str:
     try:
         error = response.json().get("error", {})
     except ValueError:
-        return response.text[:200]
+        return response.text[:ERROR_MAX_CHARS]
     if isinstance(error, dict):
-        return f"{error.get('type', '?')}: {error.get('message', '')}"[:200]
-    return str(error)[:200]
+        return f"{error.get('type', '?')}: {error.get('message', '')}"[:ERROR_MAX_CHARS]
+    return str(error)[:ERROR_MAX_CHARS]

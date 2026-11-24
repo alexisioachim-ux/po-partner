@@ -13,12 +13,11 @@ Claude's raw blocks; the drawer words each `error` reason in French (M23).
 The drawer's history (M26): the past chats, latest activity first, and their rename.
 """
 
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager
+from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 from sqlmodel import Session
@@ -27,17 +26,15 @@ from backend.agents.assistant.agent import TextDelta, ToolCalled, ToolFinished
 from backend.agents.assistant.tools import ToolContext
 from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
-from backend.domain.backlog_edits import FeatureNotFoundError
 from backend.repository import conversation_read_model
 from backend.repository.conversation_read_model import ConversationSummary, ConversationView
+from backend.repository.database import OpenSession
 from backend.repository.read_models import PAGE_DEFAULT, PAGE_MAX
 from backend.services.chat import (
     ChatDone,
     ChatEvent,
     ChatFailed,
     ConversationNotFoundError,
-    InvalidMessageError,
-    InvalidTitleError,
     PreparedTurn,
     Screen,
     prepare_chat,
@@ -49,9 +46,7 @@ from backend.services.explain import prepare_explanation, run_explanation
 router = APIRouter()
 SessionDependency = Annotated[Session, Depends(dependencies.session)]
 ResourcesDependency = Annotated[ProcessResources, Depends(dependencies.resources)]
-OpenSessionDependency = Annotated[
-    Callable[[], AbstractContextManager[Session]], Depends(dependencies.open_session)
-]
+OpenSessionDependency = Annotated[OpenSession, Depends(dependencies.open_session)]
 SCREEN_NAME_MAX_CHARS = 60  # a screen's name, not a message: the API's contract
 
 
@@ -91,22 +86,14 @@ ToolContextDependency = Annotated[ToolContext, Depends(tool_context)]
 def prepared_chat(body: ChatRequest, open_session: OpenSessionDependency) -> PreparedTurn:
     """The chat turn, checked and opened before the stream; refusals as statuses."""
     screen = Screen(body.screen.name, body.screen.feature_id)
-    try:
-        with open_session() as session:
-            return prepare_chat(session, body.conversation_id, body.message, screen)
-    except ConversationNotFoundError as error:
-        raise HTTPException(status_code=404, detail="no such conversation") from error
-    except InvalidMessageError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    with open_session() as session:
+        return prepare_chat(session, body.conversation_id, body.message, screen)
 
 
 def prepared_explanation(feature_id: UUID, open_session: OpenSessionDependency) -> PreparedTurn:
     """The explanation turn, opened before the stream; an unknown item is a 404."""
-    try:
-        with open_session() as session:
-            return prepare_explanation(session, feature_id)
-    except FeatureNotFoundError as error:
-        raise HTTPException(status_code=404, detail="no such feature") from error
+    with open_session() as session:
+        return prepare_explanation(session, feature_id)
 
 
 @router.post("/chat", response_class=EventSourceResponse)
@@ -140,12 +127,7 @@ def conversations(
 @router.patch("/conversations/{conversation_id}", status_code=204)
 def rename(conversation_id: UUID, body: RenameRequest, request_session: SessionDependency) -> None:
     """Name a chat as the PO wishes (M26); an empty name gives its first message the place back."""
-    try:
-        rename_conversation(request_session, conversation_id, body.title)
-    except ConversationNotFoundError as error:
-        raise HTTPException(status_code=404, detail="no such conversation") from error
-    except InvalidTitleError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    rename_conversation(request_session, conversation_id, body.title)
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationView)
@@ -153,7 +135,7 @@ def conversation(conversation_id: UUID, request_session: SessionDependency):
     """A conversation turn by turn, as the drawer shows it; never Claude's raw blocks."""
     view = conversation_read_model.conversation_view(request_session, conversation_id)
     if view is None:
-        raise HTTPException(status_code=404, detail="no such conversation")
+        raise ConversationNotFoundError(str(conversation_id))
     return view
 
 

@@ -9,14 +9,14 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
 from backend.api import dependencies
 from backend.api.dependencies import ProcessResources
-from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError, InvalidEditError
+from backend.domain.backlog_edits import FeatureEdit, FeatureNotFoundError
 from backend.domain.enumerations import FeedbackStatus, Source
 from backend.repository import (
     backlog_read_model,
@@ -85,7 +85,7 @@ def feature(feature_id: UUID, request_session: SessionDependency):
     """One item and its "Pourquoi ?" level a (BRD-114)."""
     detail = read_models.feature_detail(request_session, feature_id)
     if detail is None:
-        raise HTTPException(status_code=404, detail="no such feature")
+        raise FeatureNotFoundError(str(feature_id))
     return detail
 
 
@@ -94,7 +94,7 @@ def feature_stories(feature_id: UUID, request_session: SessionDependency):
     """Every version of the item's story, latest first, with its readiness (M20); quick instructions."""
     stories = story_read_model.feature_stories(request_session, feature_id)
     if stories is None:
-        raise HTTPException(status_code=404, detail="no such feature")
+        raise FeatureNotFoundError(str(feature_id))
     return stories
 
 
@@ -118,12 +118,7 @@ def backlog(request_session: SessionDependency, since: datetime | None = None):
 @router.post("/backlog/simulation", response_model=BacklogView)
 def simulation(edits: list[FeatureEdit], request_session: SessionDependency):
     """The backlog with the staged edits applied, nothing written; `422` for a refused edit."""
-    try:
-        return backlog_read_model.simulate_backlog(request_session, edits)
-    except FeatureNotFoundError as error:
-        raise HTTPException(status_code=404, detail="no such feature") from error
-    except InvalidEditError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    return backlog_read_model.simulate_backlog(request_session, edits)
 
 
 @router.get("/runs", response_model=list[RunView])

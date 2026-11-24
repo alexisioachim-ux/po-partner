@@ -74,6 +74,9 @@ def written_at_from(value: str | None) -> datetime | None:
     return written if written.tzinfo else written.replace(tzinfo=UTC)
 
 
+SOURCE_TIMEOUT_SECONDS = 30.0  # one request to a channel; the scheduler's next run is the retry
+
+
 class SourceError(Exception):
     """A source could not be read: HTTP status, timeout or network error.
 

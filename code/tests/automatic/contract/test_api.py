@@ -683,8 +683,10 @@ def test_the_po_validates_a_version_despite_its_checks_and_takes_it_back(api, ba
 def test_a_validation_of_an_unknown_version_or_a_closed_item_is_refused(api, backlog_session):
     feature = add_feature(backlog_session, "Élément témoin bientôt écarté")
     client = api(story_answer())
-    assert client.post(f"/features/{feature.id}/stories/1/validation").status_code == 404
-    assert client.post(f"/features/{uuid4()}/stories/1/validation").status_code == 404
+    no_version = client.post(f"/features/{feature.id}/stories/1/validation")
+    assert (no_version.status_code, no_version.json()) == (404, {"detail": "no such story version"})
+    no_item = client.post(f"/features/{uuid4()}/stories/1/validation")  # M25: the app's refusals
+    assert (no_item.status_code, no_item.json()) == (404, {"detail": "no such feature"})
     client.post(f"/features/{feature.id}/stories")
     feature.status = "discarded"
     backlog_session.add(feature)

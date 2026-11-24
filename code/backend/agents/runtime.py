@@ -17,9 +17,8 @@ The assistant (M21) holds a conversation instead of making one structured call,
 so it shares the pieces rather than `call_agent`: the request fields
 (`request_fields`), the row of an answered request with its outcome (`price_message`)
 or of a failed one (`failed_call`), the answer's text after a fallback
-(`answer_text`), the latency (`elapsed_ms`), the description of a schema failure
-(`describe_validation_error`) and the log line (`log_call`). One implementation of
-each (CLAUDE.md rule 7).
+(`answer_text`), the latency (`elapsed_ms`) and the log line (`log_call`); a schema
+failure is told by `backend.errors`. One implementation of each (CLAUDE.md rule 7).
 """
 
 import logging
@@ -36,6 +35,7 @@ from sqlmodel import Session
 from backend.config import Config
 from backend.domain.cost import ModelPrice, TokenUsage, cost_usd
 from backend.domain.enumerations import AiCallOutcome, Effort
+from backend.errors import ERROR_MAX_CHARS, describe_validation_error
 from backend.repository.settings import read_setting
 from backend.repository.tables import AiCall
 
@@ -44,7 +44,6 @@ log = logging.getLogger(__name__)
 AGENT_SETTINGS_PREFIX = "agent."
 MODEL_PRICES_KEY = "model_prices"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"  # the API version of the fallback feature
-ERROR_MAX_CHARS = 300  # an error description, not a document
 
 
 class AgentSettings(BaseModel):
@@ -214,13 +213,6 @@ def answer_text(response: BetaMessage) -> str:
         elif block.type == "text":
             text += block.text
     return text
-
-
-def describe_validation_error(error: ValidationError, subject: str) -> str:
-    """Where `subject` (an answer, a tool's input) broke its schema, never its content."""
-    first = error.errors(include_input=False, include_url=False)[0]
-    location = ".".join(str(part) for part in first["loc"]) or subject
-    return f"invalid {subject}: {error.error_count()} error(s), first {first['type']} at {location}"
 
 
 def elapsed_ms(started: float) -> int:
