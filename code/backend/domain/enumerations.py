@@ -135,3 +135,10 @@ class StoryTrigger(StrEnum):
 
     AUTOMATIC = "automatic"
     COMMAND = "command"
+
+
+class ConversationKind(StrEnum):
+    """An assistant thread: the chat, or one deeper « Pourquoi ? » on an item (HLD-133)."""
+
+    CHAT = "chat"
+    EXPLANATION = "explanation"

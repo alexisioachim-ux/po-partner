@@ -19,6 +19,7 @@ EXPECTED_TABLES = {
     "feature",
     "feature_feedback",
     "ai_call",
+    "conversation",
     "scheduler_run",
     "source_cursor",
     "settings",

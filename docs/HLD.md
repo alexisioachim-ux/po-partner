@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.7, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.8, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -286,7 +286,7 @@ erDiagram
 | `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it; when the PO validated it despite the checks (HLD-131). The size is derived from the points when read (HLD-122) | write_story; « Validation PO » |
 | `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it | every service, assistant |
 | `scheduler_run` | one row per scheduler run: start, duration, counts per step, errors | scheduler |
-| `conversation` | assistant threads, a chat or one explanation: full content blocks, append-only, and the commands awaiting the PO's answer (HLD-132) | chat, explain |
+| `conversation` | assistant threads, a chat or one explanation: full content blocks, append-only, the commands awaiting the PO's answer (HLD-132), and what the PO saw, turn by turn: the message, the answer or why there is none, the step lines, the cost (the drawer reads it back, never the blocks) | chat, explain |
 | `settings` | key-value with version: credentials (encrypted), switches, model and effort per agent, the four rulebooks | admin |
 | `source_cursor` | the last position read per source (Gmail, Jira, Airtable) | ingest |
 

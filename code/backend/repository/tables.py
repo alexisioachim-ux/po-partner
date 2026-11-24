@@ -23,6 +23,7 @@ from sqlmodel import Field, SQLModel
 
 from backend.domain.enumerations import (
     AiCallOutcome,
+    ConversationKind,
     FeatureKind,
     FeatureOrigin,
     FeatureStatus,
@@ -139,8 +140,9 @@ class Feature(SQLModel, table=True):
     starting backlog (M9) and the PO's roadmap items (M15: origin `roadmap`),
     by prioritise (M11: `rice`, `score`, `rank`, `moscow`, `risks`, `dependencies`,
     `prioritization_attempts`; M15: `moscow_by_agent`, rank movement), by
-    write_story (M17: `story_attempts`) and by the PO's edits (M11, M15: locks,
-    MoSCoW, status; M19: `target_sprint`, `actual_points`). `rice` holds one entry per input (reach, impact,
+    write_story (M17: `story_attempts`), by the PO's edits (M11, M15: locks,
+    MoSCoW, status; M19: `target_sprint`, `actual_points`) and by explain (M22:
+    `explanation`, `explained_at`, HLD-133). `rice` holds one entry per input (reach, impact,
     confidence, effort) with `value`, `rationale`, `locked`, and `agent_value` once
     the PO locked it; its schema is owned by the domain.
     """
@@ -182,6 +184,10 @@ class Feature(SQLModel, table=True):
         default=None, sa_column=timestamp_column(nullable=True)
     )
     prioritised_at: datetime | None = Field(default=None, sa_column=timestamp_column(nullable=True))
+    explanation: str | None = Field(
+        default=None, description="The latest deeper « Pourquoi ? », as the assistant gave it"
+    )
+    explained_at: datetime | None = Field(default=None, sa_column=timestamp_column(nullable=True))
     created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
     updated_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
 
@@ -218,18 +224,47 @@ class SchedulerRun(SQLModel, table=True):
     errors: list[str] = Field(default_factory=list, sa_column=jsonb_column(nullable=False))
 
 
+class Conversation(SQLModel, table=True):
+    """An assistant thread: a chat, or one deeper « Pourquoi ? » on an item (HLD-133).
+
+    Written by the chat and explain services (M22). `messages` is Claude's history,
+    every block as the API returned it, append-only, sent back whole at each turn;
+    `transcript` is what the PO saw, one entry per turn (their message, the answer or
+    why there is none, the step lines, the cost); `pending_confirmations` are the
+    commands the last turn proposed, which the PO's next message may confirm (HLD-132).
+    """
+
+    __tablename__ = "conversation"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    kind: ConversationKind = Field(sa_column=enum_column())
+    feature_id: UUID | None = Field(default=None, foreign_key="feature.id", index=True)
+    messages: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=jsonb_column(nullable=False)
+    )
+    transcript: list[dict[str, Any]] = Field(
+        default_factory=list, sa_column=jsonb_column(nullable=False)
+    )
+    pending_confirmations: list[dict[str, str]] = Field(
+        default_factory=list, sa_column=jsonb_column(nullable=False)
+    )
+    created_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+    updated_at: datetime = Field(default_factory=utc_now, sa_column=timestamp_column())
+
+
 class AiCall(SQLModel, table=True):
     """One row per Claude call: usage, cost, latency, outcome and the typed output.
 
     Built by the agent runtime (M5), written by the service that made the call,
     which sets `output` to what it keeps after its guardrails and links the run
-    (HLD-013). Never the prompt. A conversation foreign key comes with the chat part.
+    (HLD-013), or the conversation for the assistant's requests (M22). Never the prompt.
     """
 
     __tablename__ = "ai_call"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     scheduler_run_id: UUID | None = Field(default=None, foreign_key="scheduler_run.id", index=True)
+    conversation_id: UUID | None = Field(default=None, foreign_key="conversation.id", index=True)
     agent: str
     model: str = Field(description="The model that answered: the fallback model after a refusal")
     effort: str | None = None

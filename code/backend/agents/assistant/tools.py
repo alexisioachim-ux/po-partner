@@ -6,7 +6,8 @@ confirmation gate (HLD-132), opens its own unit of work as a route does, calls t
 read model or the service, and returns the result as JSON. Reads return what the
 route returns; a command returns its service's own result, or a short status when
 the service returns nothing. Every call is recorded as a `ToolStep`, so the caller
-can show the step line and its duration.
+can show the step line and its duration, and count the cost of a command whose
+service called Claude (the writer, the prioritizer: their results carry `cost_usd`).
 
 Inputs are checked here with the Pydantic models, the routes' own where they have
 one (`FeatureEdit`, `BacklogItem`), and the routes' page bounds. Strict tool use
@@ -22,6 +23,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -82,7 +84,10 @@ class ToolContext:
 
 @dataclass(frozen=True)
 class ToolStep:
-    """One tool call as the drawer shows it: its step line, how it ended and how long it took."""
+    """One tool call as the drawer shows it: its step line, how it ended and how long it took.
+
+    `cost_usd`: what the Claude call made by a command's service cost, if it made one.
+    """
 
     tool: str
     label: str
@@ -90,6 +95,7 @@ class ToolStep:
     ok: bool
     needs_confirmation: bool
     duration_ms: int
+    cost_usd: Decimal = Decimal(0)
 
 
 ToolHandler = Callable[[Session, ToolContext, Any], object]
@@ -362,9 +368,15 @@ def _bind(
     def run(**arguments: Any) -> str:
         started = time.monotonic()
 
-        def step(ok: bool, needs_confirmation: bool = False) -> None:
+        def step(
+            ok: bool, needs_confirmation: bool = False, cost_usd: Decimal = Decimal(0)
+        ) -> None:
             duration_ms = round((time.monotonic() - started) * 1000)
-            record(ToolStep(spec.name, spec.label, arguments, ok, needs_confirmation, duration_ms))
+            record(
+                ToolStep(
+                    spec.name, spec.label, arguments, ok, needs_confirmation, duration_ms, cost_usd
+                )
+            )
 
         try:
             given = spec.input_model.model_validate(arguments)
@@ -377,7 +389,8 @@ def _bind(
                 return json.dumps(NEEDS_CONFIRMATION)
         try:
             with context.open_session() as session:
-                content = to_json(spec.handler(session, context, given)).decode()
+                result = spec.handler(session, context, given)
+                content = to_json(result).decode()
         except KNOWN_REFUSALS as error:
             step(ok=False)
             raise ToolError(f"{type(error).__name__}: {error}") from error
@@ -387,7 +400,8 @@ def _bind(
             )
             step(ok=False)
             raise ToolError(type(error).__name__) from error
-        step(ok=True)
+        command_cost = getattr(result, "cost_usd", None) if spec.kind is ToolKind.COMMAND else None
+        step(ok=True, cost_usd=command_cost or Decimal(0))
         return content
 
     schema = (

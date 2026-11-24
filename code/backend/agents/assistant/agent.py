@@ -19,6 +19,7 @@ and after `max_rounds` requests, and never runs the tools of a cut or refused an
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -80,13 +81,17 @@ class ToolCalled:
 
 @dataclass(frozen=True)
 class ToolFinished:
-    """A tool call ended; `needs_confirmation`: a command held until the PO agrees (HLD-132)."""
+    """A tool call ended; `needs_confirmation`: a command held until the PO agrees (HLD-132).
+
+    `cost_usd`: the Claude call its service made (writer, prioritizer), else zero.
+    """
 
     id: str
     tool: str
     ok: bool
     needs_confirmation: bool
     duration_ms: int
+    cost_usd: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -194,7 +199,12 @@ def _run_tools(
             yield ToolFinished(call.id, call.name, False, False, 0)
         else:
             yield ToolFinished(
-                call.id, call.name, step.ok, step.needs_confirmation, step.duration_ms
+                call.id,
+                call.name,
+                step.ok,
+                step.needs_confirmation,
+                step.duration_ms,
+                step.cost_usd,
             )
 
 

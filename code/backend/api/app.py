@@ -1,5 +1,5 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
-"""The FastAPI application: the database prepared at start, the shared clients, the two routers."""
+"""The FastAPI application: the database prepared at start, the shared clients, the three routers."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from backend.agents.runtime import create_claude_client
-from backend.api import routes_command, routes_read
+from backend.api import routes_chat, routes_command, routes_read
 from backend.api.dependencies import ProcessResources
 from backend.config import Config
 from backend.defaults import DEFAULTS_DIR
@@ -35,4 +35,5 @@ def create_app(config: Config) -> FastAPI:
     app.state.resources = process
     app.include_router(routes_read.router)
     app.include_router(routes_command.router)
+    app.include_router(routes_chat.router)
     return app

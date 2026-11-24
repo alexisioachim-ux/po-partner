@@ -189,7 +189,7 @@ class NeighbourView(BaseModel):
 
 
 class FeatureDetail(FeatureView):
-    """One item with its "Pourquoi ?" level a (BRD-114)."""
+    """One item with its "Pourquoi ?" level a (BRD-114), and the latest level b with its date (HLD-133)."""
 
     description: str | None
     by_segment: dict[str, int]
@@ -197,6 +197,8 @@ class FeatureDetail(FeatureView):
     evidence: list[EvidenceView]
     theme_counts_by_week: dict[str, int]
     neighbours: list[NeighbourView]
+    explanation: str | None
+    explained_at: datetime | None
 
 
 class CapacityView(BaseModel):
@@ -503,6 +505,8 @@ def feature_detail(session: Session, feature_id: UUID) -> FeatureDetail | None:
         evidence=evidence,
         theme_counts_by_week=theme.counts_by_week if theme else {},
         neighbours=_neighbours(session, feature),
+        explanation=feature.explanation,
+        explained_at=feature.explained_at,
     )
 
 
