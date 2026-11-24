@@ -38,7 +38,7 @@ from backend.repository.tables import (
     utc_now,
 )
 from backend.services.analyse import AnalyseResult, analyse_pending
-from backend.sources.source_item import SourceItem
+from backend.sources.source_item import SourceError, SourceItem
 
 THEME = "Thème témoin du service"
 FEATURE_TITLE = "Fonction témoin du service"
@@ -53,16 +53,21 @@ TEXTS = {
 # --- data ------------------------------------------------------------------------------
 
 
-def add_feedbacks(session: Session, *numbers: int, attempts: dict[int, int] | None = None):
-    """Ingested feedbacks `rec-analyse-<n>`, written in the order of their numbers."""
-    customer = Customer(key=f"analyse-test-{numbers}")
+def add_feedbacks(
+    session: Session,
+    *numbers: int,
+    attempts: dict[int, int] | None = None,
+    source: Source = Source.AIRTABLE,
+):
+    """Ingested feedbacks `rec-analyse-<n>` of `source`, written in the order of their numbers."""
+    customer = Customer(key=f"analyse-test-{source}-{numbers}")
     session.add(customer)
     rows = {}
     for number in numbers:
         written_at = utc_now() - timedelta(minutes=10 * (10 - number))
         rows[number] = Feedback(
             customer_id=customer.id,
-            source=Source.AIRTABLE,
+            source=source,
             source_ref=f"rec-analyse-{number}",
             received_at=written_at,
             written_at=written_at,
@@ -98,6 +103,19 @@ class FakeSource:
     def fetch_by_refs(self, refs: list[str]) -> list[SourceItem]:
         self.transaction_open_during_read = self.session.in_transaction()
         return [self.items[ref] for ref in refs if ref in self.items]
+
+
+class DownSource:
+    """A channel that cannot be read: every re-read fails, as Jira does when it is unreachable."""
+
+    source = Source.JIRA
+
+    def __init__(self):
+        self.reads = 0
+
+    def fetch_by_refs(self, refs: list[str]) -> list[SourceItem]:
+        self.reads += 1
+        raise SourceError(Source.JIRA, 503, "Service Unavailable")
 
 
 class WatchedClaude(FakeClaude):
@@ -394,6 +412,51 @@ def test_a_record_gone_or_blank_in_its_source_becomes_failed(analyse_session):
     assert len(sent_feedbacks(claude)) == 1
     assert session.get(Feedback, ids[2]).status == FeedbackStatus.FAILED
     assert session.get(Feedback, ids[3]).status == FeedbackStatus.FAILED
+
+
+# --- a channel down never blocks the others (M24) ---------------------------------------
+
+
+def test_a_channel_down_keeps_its_feedbacks_waiting_and_the_others_are_analysed(analyse_session):
+    session = analyse_session
+    waiting = add_feedbacks(session, 1, source=Source.JIRA)  # the oldest: first in the batch
+    ids = add_feedbacks(session, 2)
+    claude = FakeClaude(answer([analysis("F01")]))
+    down = DownSource()
+
+    result = analyse_pending(
+        session, claude.client(), [FakeSource(session, [source_item(2)]), down]
+    )
+
+    assert (result.unreachable_channels, result.batch, result.analysed) == (1, 1, 1)
+    assert down.reads == 1
+    assert session.get(Feedback, ids[2]).status == FeedbackStatus.ANALYSED
+    jira_feedback = session.get(Feedback, waiting[1])
+    assert (jira_feedback.status, jira_feedback.analysis_attempts) == (FeedbackStatus.INGESTED, 0)
+
+
+def test_a_retry_of_a_channel_down_does_not_hold_back_the_others(analyse_session):
+    session = analyse_session
+    waiting = add_feedbacks(session, 1, attempts={1: 1}, source=Source.JIRA)  # would go alone
+    ids = add_feedbacks(session, 2)
+    claude = FakeClaude(answer([analysis("F01")]))
+
+    result = analyse_pending(
+        session, claude.client(), [FakeSource(session, [source_item(2)]), DownSource()]
+    )
+
+    assert (result.unreachable_channels, result.analysed) == (1, 1)
+    assert session.get(Feedback, ids[2]).status == FeedbackStatus.ANALYSED
+    assert session.get(Feedback, waiting[1]).analysis_attempts == 1  # no attempt counted
+
+
+def test_only_channels_down_make_no_call(analyse_session):
+    session = analyse_session
+    add_feedbacks(session, 1, source=Source.JIRA)
+    claude = FakeClaude(TWO_ANALYSED)
+    result = analyse_pending(session, claude.client(), [DownSource()])
+    assert (result.unreachable_channels, result.batch, result.outcome) == (1, 0, None)
+    assert claude.requests == []
 
 
 # --- transactions, the lock, privacy ----------------------------------------------------

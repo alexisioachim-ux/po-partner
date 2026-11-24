@@ -15,7 +15,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 
 from backend.repository.database import session_scope
-from backend.sources.airtable import AirtableSource
+from backend.sources.source_item import SourceConnector
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class ProcessResources:
 
     engine: Engine
     claude: anthropic.Anthropic
-    connectors: list[AirtableSource]
+    connectors: list[SourceConnector]
     pseudonym_secret: str
     scheduler_interval_seconds: int  # for the top bar's « prochain passage » (M15)
 

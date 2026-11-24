@@ -9,7 +9,9 @@ configures at run time (HLD-060, HLD-085).
 
 Each module adds the keys it uses when it arrives: M1 the database URL and the
 log level, M3 the Airtable source, M4 the pseudonym secret, M5 the Claude API
-key, M8 the scheduler interval, M12 the API address. Source credentials
+key, M8 the scheduler interval, M12 the API address, M24 the Gmail and Jira
+sources. A channel's keys are optional: a channel without them is off, and the
+product runs with the others (`backend.sources.connectors`). Source credentials
 move to the encrypted `settings` table in the admin part (HLD-086).
 """
 
@@ -22,7 +24,10 @@ LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 
 class Config(BaseSettings):
-    """Values read from the environment at process start; a missing value fails loudly."""
+    """Values read from the environment at process start; a missing value fails loudly.
+
+    Except a channel's keys: empty, they turn that channel off.
+    """
 
     model_config = SettingsConfigDict(extra="ignore")
 
@@ -31,11 +36,27 @@ class Config(BaseSettings):
         "POSTGRES_PASSWORD: postgresql+psycopg://po_partner:...@postgres:5432/po_partner",
     )
     log_level: LogLevel = Field(default="INFO", description="Lowest level written to stdout")
-    airtable_token: SecretStr = Field(description="Personal access token; a SecretStr never prints")
-    airtable_base_id: str = Field(description="Base id, app...")
-    airtable_table_id: str = Field(
-        description="Table id, tbl...; in the API path and in record links"
+    airtable_token: SecretStr = Field(
+        default=SecretStr(""), description="Personal access token; a SecretStr never prints"
     )
+    airtable_base_id: str = Field(default="", description="Base id, app...")
+    airtable_table_id: str = Field(
+        default="", description="Table id, tbl...; in the API path and in record links"
+    )
+    gmail_address: str = Field(default="", description="The mailbox read over IMAP")
+    gmail_app_password: SecretStr = Field(
+        default=SecretStr(""), description="Google app password of that mailbox; never prints"
+    )
+    gmail_subject_filter: str = Field(
+        default="",
+        description="Only mails whose subject holds this word are read; empty keeps Gmail off",
+    )
+    jira_base_url: str = Field(default="", description="The site, https://<site>.atlassian.net")
+    jira_email: str = Field(default="", description="Email of the account the API token belongs to")
+    jira_api_token: SecretStr = Field(
+        default=SecretStr(""), description="Classic Atlassian API token; never prints"
+    )
+    jira_project_key: str = Field(default="", description="Key of the service space, e.g. SUP")
     pseudonym_secret: SecretStr = Field(
         min_length=32,
         description="Key of the customer HMAC (HLD-119); changing it gives every customer a new key",

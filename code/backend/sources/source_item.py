@@ -1,14 +1,16 @@
 # Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 """What every source returns: one item per customer message, held in memory only.
 
-`SourceItem` is the contract between the sources (Airtable, later Gmail and
-Jira) and the rest of flow A. Customer content and identity (`author`, `email`,
-`text`) are excluded from `repr` and `str`, so a log line or an exception that
-prints an item never shows them (HLD-050). Nothing here is ever stored as is:
-ingest keeps the references and a pseudonymous key (M4).
+`SourceItem` is the contract between the sources (Airtable, Gmail, Jira) and the
+rest of flow A; `SourceConnector` is what ingest and analysis call on each of
+them (M24). Customer content and identity (`author`, `email`, `text`) are
+excluded from `repr` and `str`, so a log line or an exception that prints an item
+never shows them (HLD-050). Nothing here is ever stored as is: ingest keeps the
+references and a pseudonymous key (M4).
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -48,6 +50,28 @@ class FetchResult(BaseModel):
 
     items: list[SourceItem]
     next_cursor: str | None
+
+
+class SourceConnector(Protocol):
+    """One channel's read access: new items after a cursor, and items again by reference."""
+
+    source: Source
+
+    def fetch_since(self, cursor: str | None) -> FetchResult:
+        """The items after `cursor` (the source's own format) and the cursor to use next time."""
+        ...
+
+    def fetch_by_refs(self, refs: list[str]) -> list[SourceItem]:
+        """The given items read again, in memory; one gone from its source is left out."""
+        ...
+
+
+def written_at_from(value: str | None) -> datetime | None:
+    """A source's « written on » value (`2026-10-05`) as midnight UTC that day; a time is kept."""
+    if not value:
+        return None
+    written = datetime.fromisoformat(value)
+    return written if written.tzinfo else written.replace(tzinfo=UTC)
 
 
 class SourceError(Exception):

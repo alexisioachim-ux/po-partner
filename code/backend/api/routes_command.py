@@ -37,6 +37,7 @@ from backend.services.override import override_input, save_backlog_edits, set_st
 from backend.services.prioritise import prioritise_pending
 from backend.services.validate_story import StoryVersionNotFoundError, set_story_validation
 from backend.services.write_story import InvalidStoryRequestError, write_story
+from backend.sources.source_item import SourceError
 
 router = APIRouter()
 SessionDependency = Annotated[Session, Depends(dependencies.session)]
@@ -112,13 +113,19 @@ def status(feature_id: UUID, body: StatusRequest, request_session: SessionDepend
 
 @router.post("/commands/analyse-now")
 def analyse_now(request_session: SessionDependency, process: ResourcesDependency):
-    """Ingest every source, then analyse one batch: what one scheduler run does first."""
-    ingested = {
-        connector.source.value: asdict(
-            ingest_source(request_session, connector, process.pseudonym_secret)
-        )
-        for connector in process.connectors
-    }
+    """Ingest every source, then analyse one batch: what one scheduler run does first.
+
+    A channel that cannot be read answers its error under its name; the others
+    are ingested and analysed all the same (M24).
+    """
+    ingested: dict[str, dict] = {}
+    for connector in process.connectors:
+        try:
+            result = ingest_source(request_session, connector, process.pseudonym_secret)
+        except SourceError as error:
+            ingested[connector.source.value] = {"error": str(error)}
+            continue
+        ingested[connector.source.value] = asdict(result)
     analysed = analyse_pending(request_session, process.claude, process.connectors)
     if analysed.busy:
         raise HTTPException(status_code=409, detail="an analysis is already running")

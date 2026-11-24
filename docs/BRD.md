@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.8, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 1.9, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -130,7 +130,7 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 
 | ID | Requirement | Priority | Traces to | Status |
 | --- | --- | --- | --- | --- |
-| BRD-101 | Feedback from the three channels reaches the product on its own, without the PO copying anything. PoC: a Gmail mailbox, Jira Service Management, an Airtable form | Must | C1 | agreed |
+| BRD-101 | Feedback from the three channels reaches the product on its own, without the PO copying anything. PoC: a Gmail mailbox, of which only the mails whose subject holds a word the PO sets are read (so a personal mailbox can serve), Jira Service Management, an Airtable form | Must | C1 | agreed (the subject word: owner, 2026-11-24) |
 | BRD-102 | Each feedback gets a one-line summary, a sentiment, an urgency, and the requests it carries, each classed feature, improvement, bug, question, praise or other, and backed by a short customer quote | Must | C1, C3 | agreed |
 | BRD-103 | One message with several requests yields several requests; praise and questions are recognised as such and not counted as requests | Must | C3 | agreed |
 | BRD-104 | Recurring themes, with counts, the segments that raise them, and a weekly trend: new, rising, stable, declining. Existing theme names are reused before a new one is created | Must | C2 | agreed |
@@ -243,6 +243,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | BRD-308 | Usability: a PO uses it without training; three screens follow the weekly workflow, the dashboard first, each opening on what needs a decision, and every backlog item opens its story; actions are one click, the assistant is on every screen | agreed (four screens: owner's change, 2026-11-19; three screens and the story from the backlog: owner, 2026-11-23) |
 | BRD-309 | Accountability: every AI call is recorded with what triggered it, its cost and its outcome | agreed |
 | BRD-310 | Language: French for everything the PO sees, AI outputs included | agreed |
+| BRD-311 | Channel independence: a channel that is down, refuses its credentials or is not configured never stops the product; the other channels are read and analysed, its feedbacks wait without being lost or counted as failed, and the failure is shown in what waits for the PO (BRD-161) | agreed (owner, 2026-11-24: « if a channel doesn't work at demo time, don't block my product ») |
 
 ## 9. Demonstration data
 
@@ -384,3 +385,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 1.6 | 2026-11-23 | Owner's decisions on the stories (M20): « Prête pour le sprint ? » from the PO's rules, two answers, a story to split stays not ready (new BRD-171); stories reached from the backlog, no separate list (new BRD-172); three workflow screens (§5.1, BRD-308); the C7 register follows |
 | 1.7 | 2026-11-24 | Owner's decision: « Validation PO », the PO's word over the readiness checks, per version (new BRD-173; BRD-171 and the C7 register follow) |
 | 1.8 | 2026-11-24 | Owner's decisions on the assistant: it runs the screens' actions, analysis aside (BRD-131, BRD-307); « Prépare le prochain sprint » works within the capacity the PO set, not a figure typed in the chat (BRD-132, BRD-506) |
+| 1.9 | 2026-11-24 | Owner's decisions on the two other channels (M24): Gmail reads only the mails whose subject holds a word the PO sets (BRD-101); a channel never stops the product (new BRD-311) |

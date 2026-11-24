@@ -28,8 +28,7 @@ from backend.repository.ingest_queries import (
 )
 from backend.repository.locks import ingest_lock
 from backend.repository.tables import Customer, Feedback
-from backend.sources.airtable import AirtableSource
-from backend.sources.source_item import SourceItem
+from backend.sources.source_item import SourceConnector, SourceItem
 
 log = logging.getLogger("backend.services.ingest")
 
@@ -46,7 +45,7 @@ class IngestResult:
 
 
 def ingest_source(
-    session: Session, connector: AirtableSource, pseudonym_secret: str
+    session: Session, connector: SourceConnector, pseudonym_secret: str
 ) -> IngestResult:
     """Store the new items of one source and move its cursor; return the counts."""
     with ingest_lock(session.get_bind().engine) as acquired:
@@ -55,7 +54,7 @@ def ingest_source(
         return _ingest(session, connector, pseudonym_secret)
 
 
-def _ingest(session: Session, connector: AirtableSource, pseudonym_secret: str) -> IngestResult:
+def _ingest(session: Session, connector: SourceConnector, pseudonym_secret: str) -> IngestResult:
     """The ingest itself, with the lock held."""
     source = connector.source
     cursor = read_cursor(session, source)

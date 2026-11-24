@@ -37,8 +37,8 @@ from backend.services.backlog import load_starting_backlog, read_starting_backlo
 from backend.services.ingest import ingest_source
 from backend.services.prioritise import prioritise_pending
 from backend.services.write_story import draft_stories
-from backend.sources.airtable import AirtableSource
 from backend.sources.connectors import connectors_from
+from backend.sources.source_item import SourceConnector
 
 log = logging.getLogger("backend.scheduler")
 
@@ -125,7 +125,7 @@ def run_once(open_session: OpenSession, steps: list[tuple[str, Step]]) -> None:
     log.info("run done", extra={"run_id": str(run_id), "counts": counts, "errors": len(errors)})
 
 
-def _ingest_step(connector: AirtableSource, secret: str) -> Step:
+def _ingest_step(connector: SourceConnector, secret: str) -> Step:
     """The ingest of one source, as a step."""
     return lambda session, run_id: ingest_source(session, connector, secret)
 

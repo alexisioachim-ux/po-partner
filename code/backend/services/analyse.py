@@ -5,10 +5,13 @@ One call analyses one batch, under the analysis lock, so a scheduler run and an
 "analyse now" command never analyse at the same time:
 1. choose the batch: a feedback that already failed an analysis goes alone, so one
    problem item never holds back the others; else the oldest ingested ones;
-2. read what the analyst is shown (its settings, rulebooks, themes, feature
-   titles), then commit: no transaction stays open during the source reads and the call;
-3. re-read the texts from their sources, in memory; a record gone from its source,
-   or left blank, has nothing left to analyse and becomes `failed`;
+2. re-read the texts from their sources, in memory, with no transaction open; a
+   record gone from its source, or left blank, has nothing left to analyse and
+   becomes `failed`; a channel that cannot be read is left out and the batch chosen
+   again without it, so its feedbacks wait, no attempt counted, while the other
+   channels' are analysed (M24: a channel never blocks the product);
+3. read what the analyst is shown (its settings, rulebooks, themes, feature
+   titles), then commit: no transaction stays open during the call;
 4. call the analyst;
 5. check the answer in code (guardrails), write the `ai_call` row with what was
    kept, commit: the trace survives whatever follows;
@@ -73,8 +76,7 @@ from backend.repository.tables import (
     Theme,
     utc_now,
 )
-from backend.sources.airtable import AirtableSource
-from backend.sources.source_item import SourceItem
+from backend.sources.source_item import SourceConnector, SourceError, SourceItem
 
 log = logging.getLogger("backend.services.analyse")
 
@@ -105,10 +107,12 @@ class AnalyseResult:
     without analysis by the answer (absent from it, or the answer unusable), one
     more failed attempt each. `failed`: became `failed` in this call. `corrections`:
     how many guardrail corrections the answer needed. `outcome`: None when no call
-    was made.
+    was made. `unreachable_channels`: channels that could not be read again, whose
+    feedbacks wait for a later run.
     """
 
     busy: bool = False
+    unreachable_channels: int = 0
     batch: int = 0
     analysed: int = 0
     missing: int = 0
@@ -149,7 +153,7 @@ class _AnalystContext:
 def analyse_pending(
     session: Session,
     client: anthropic.Anthropic,
-    connectors: Sequence[AirtableSource],
+    connectors: Sequence[SourceConnector],
     scheduler_run_id: UUID | None = None,
 ) -> AnalyseResult:
     """Analyse the next batch of ingested feedbacks, unless another analysis holds the lock."""
@@ -166,25 +170,23 @@ def analyse_pending(
 def _analyse_next_batch(
     session: Session,
     client: anthropic.Anthropic,
-    connectors: Mapping[Source, AirtableSource],
+    connectors: Mapping[Source, SourceConnector],
     scheduler_run_id: UUID | None,
 ) -> AnalyseResult:
     """The steps of the module docstring, with the lock held."""
     settings = _read_settings(session)
-    batch = _choose_batch(session, connectors.keys(), settings.batch_size)
+    batch, items, unreachable = _readable_batch(session, connectors, settings.batch_size)
     if not batch:
-        session.commit()
-        return AnalyseResult()
+        return AnalyseResult(unreachable_channels=len(unreachable))
     context = _read_context(session)
-    session.commit()  # no transaction stays open during the source reads and the call
+    session.commit()  # no transaction stays open during the call
 
-    items = _reread(batch, connectors)
     gone = [pending.id for pending in batch if pending.id not in items]
     present = [pending for pending in batch if pending.id in items]
     if not present:
         failed = _mark_failed(session, gone)
         session.commit()
-        return AnalyseResult(batch=len(batch), failed=failed)
+        return AnalyseResult(unreachable_channels=len(unreachable), batch=len(batch), failed=failed)
 
     analyst_items = [_analyst_item(pending, items[pending.id]) for pending in present]
     run = analyse_batch(
@@ -199,7 +201,12 @@ def _analyse_next_batch(
     row = run.result.ai_call
     row.scheduler_run_id = scheduler_run_id
     row.output = guarded.report.model_dump(mode="json") if guarded else None
-    result = AnalyseResult(batch=len(batch), outcome=row.outcome, cost_usd=row.cost_usd)
+    result = AnalyseResult(
+        unreachable_channels=len(unreachable),
+        batch=len(batch),
+        outcome=row.outcome,
+        cost_usd=row.cost_usd,
+    )
     session.add(row)
     failed = _mark_failed(session, gone)
     session.commit()  # the trace first: it survives whatever follows
@@ -273,20 +280,49 @@ def _read_context(session: Session) -> _AnalystContext:
     )
 
 
+def _readable_batch(
+    session: Session, connectors: Mapping[Source, SourceConnector], batch_size: int
+) -> tuple[list[_Pending], dict[UUID, SourceItem], set[Source]]:
+    """The next batch of the channels that answer, with its items read again; and the others.
+
+    A channel that fails is left out and the batch chosen again without it, so a
+    feedback of that channel waiting alone for its retry never holds back the others.
+    """
+    readable = dict(connectors)
+    unreachable: set[Source] = set()
+    while True:
+        batch = _choose_batch(session, readable.keys(), batch_size)
+        session.commit()  # no transaction stays open during the source reads
+        items, failed_now = _reread(batch, readable)
+        if not failed_now:
+            return batch, items, unreachable
+        unreachable |= failed_now
+        readable = {
+            source: connector for source, connector in readable.items() if source not in failed_now
+        }
+
+
 def _reread(
-    batch: Sequence[_Pending], connectors: Mapping[Source, AirtableSource]
-) -> dict[UUID, SourceItem]:
-    """The batch's items read again from their sources, in memory; gone or blank ones left out."""
+    batch: Sequence[_Pending], connectors: Mapping[Source, SourceConnector]
+) -> tuple[dict[UUID, SourceItem], set[Source]]:
+    """The batch's items read again, in memory, gone or blank ones left out; and channels that failed."""
     found: dict[UUID, SourceItem] = {}
+    unreachable: set[Source] = set()
     for source in dict.fromkeys(pending.source for pending in batch):
         pendings = [pending for pending in batch if pending.source == source]
-        fetched = connectors[source].fetch_by_refs([pending.source_ref for pending in pendings])
+        refs = [pending.source_ref for pending in pendings]
+        try:
+            fetched = connectors[source].fetch_by_refs(refs)
+        except SourceError as error:
+            log.warning("channel unreachable", extra={"source": source.value, "error": str(error)})
+            unreachable.add(source)
+            continue
         by_ref = {item.source_ref: item for item in fetched}
         for pending in pendings:
             item = by_ref.get(pending.source_ref)
             if item is not None and item.text.strip():
                 found[pending.id] = item
-    return found
+    return found, unreachable
 
 
 def _analyst_item(pending: _Pending, item: SourceItem) -> AnalystItem:

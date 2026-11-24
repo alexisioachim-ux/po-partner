@@ -34,7 +34,7 @@ from backend.repository.tables import (
     Theme,
     utc_now,
 )
-from backend.sources.source_item import FetchResult, SourceItem
+from backend.sources.source_item import FetchResult, SourceError, SourceItem
 
 SECRET = "api-contract-test-secret-of-at-least-32-characters"
 ITEM = SourceItem(
@@ -92,11 +92,11 @@ def api(backlog_session, engine):
     app = create_app(load_config())
     app.dependency_overrides[dependencies.session] = lambda: backlog_session
 
-    def client(answer=None, items=()):
+    def client(answer=None, items=(), other_connectors=()):
         app.state.resources = ProcessResources(
             engine=engine,
             claude=FakeClaude(answer).client(),
-            connectors=[FakeSource(items)],
+            connectors=[FakeSource(items), *other_connectors],
             pseudonym_secret=SECRET,
             scheduler_interval_seconds=60,
         )
@@ -168,6 +168,28 @@ def test_analyse_now_ingests_then_analyses(api):
     response = api(ANALYST_ANSWER, items=[ITEM]).post("/commands/analyse-now")
     assert response.status_code == 200
     body = response.json()
+    assert body["ingest"]["airtable"]["stored"] == 1
+    assert (body["analyse"]["analysed"], body["analyse"]["outcome"]) == (1, "ok")
+
+
+class DownSource:
+    """A channel that cannot be read at all."""
+
+    source = Source.JIRA
+
+    def fetch_since(self, cursor):
+        raise SourceError(Source.JIRA, 401, "Not authorised")
+
+    def fetch_by_refs(self, refs):
+        raise SourceError(Source.JIRA, 401, "Not authorised")
+
+
+def test_analyse_now_answers_a_channel_down_under_its_name_and_analyses_the_others(api):
+    client = api(ANALYST_ANSWER, items=[ITEM], other_connectors=[DownSource()])
+    response = client.post("/commands/analyse-now")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ingest"]["jira"] == {"error": "jira: 401: Not authorised"}
     assert body["ingest"]["airtable"]["stored"] == 1
     assert (body["analyse"]["analysed"], body["analyse"]["outcome"]) == (1, "ok")
 

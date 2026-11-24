@@ -1,0 +1,75 @@
+{
+  "issues": [
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10006",
+      "self": "https://example.atlassian.net/rest/api/3/issue/10006",
+      "key": "SUP-1",
+      "properties": {},
+      "fields": {
+        "summary": "Export Excel de la vue Liste en erreur",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Bonjour, depuis la mise à jour de lundi, l’export Excel de la vue Liste échoue avec le message « Erreur inconnue ». Nous l’utilisons chaque vendredi pour le reporting à nos clients, c’est bloquant pour notre équipe de 12 personnes. Merci de regarder rapidement."
+                }
+              ]
+            }
+          ]
+        },
+        "reporter": {
+          "self": "https://example.atlassian.net/rest/api/3/user?accountId=000000%3A00000000-0000-0000-0000-000000000001",
+          "accountId": "000000:00000000-0000-0000-0000-000000000001",
+          "emailAddress": "camille.client@example.com",
+          "displayName": "Camille Client",
+          "active": true,
+          "timeZone": "Europe/Paris",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-24T14:29:45.256+0100"
+      }
+    },
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10007",
+      "self": "https://example.atlassian.net/rest/api/3/issue/10007",
+      "key": "SUP-2",
+      "properties": {},
+      "fields": {
+        "summary": "Pouvoir dupliquer un projet avec ses tâches",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chaque mois nous créons le même type de projet pour l’onboarding d’un nouveau client. Ce serait un vrai gain de temps de pouvoir dupliquer un projet existant avec ses tâches et sous-tâches, sans reprendre les dates ni les personnes assignées."
+                }
+              ]
+            }
+          ]
+        },
+        "reporter": {
+          "self": "https://example.atlassian.net/rest/api/3/user?accountId=000000%3A00000000-0000-0000-0000-000000000001",
+          "accountId": "000000:00000000-0000-0000-0000-000000000001",
+          "emailAddress": "camille.client@example.com",
+          "displayName": "Camille Client",
+          "active": true,
+          "timeZone": "Europe/Paris",
+          "accountType": "atlassian"
+        },
+        "created": "2026-11-24T14:30:06.937+0100"
+      }
+    }
+  ],
+  "isLast": true
+}

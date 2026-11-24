@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.8, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.9, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -187,6 +187,8 @@ Léa, PM at an agency on the Pro plan, writes to support@ asking for a Gantt vie
 Mailbox to analysed: about 90 seconds. Cost for this mail: a few cents. The scheduler interval, the batch size and the portal refresh are settings; the numbers in this document are their defaults.
 
 When an analysis fails: the `ai_call` row is written first and kept whatever follows. An unreachable API counts nothing, and the next run retries. A feedback left out of the answer, or every feedback of an answer refused, cut or outside the schema, counts one failed attempt. A feedback that failed once is retried alone, so it cannot hold back the others. At the third failed attempt it is `failed`, shown in the inbox as not analysed with its link. A record gone from its source is `failed` at once (BRD-306).
+
+When a channel fails (HLD-091, BRD-311): each channel is on only when its credentials are configured, and the product runs with any number of them. Each is read in its own step of the run, so one that is down or refuses its credentials leaves an error on the run, shown in « À décider », and the others are read. In the analysis, a channel that cannot be read again is set aside for that run: its feedbacks wait, with no failed attempt, and the batch is taken from the other channels. « Analyser maintenant » reports each channel's result or error. A wrong credential is a failure, never an empty channel: Jira answers a wrong token as if to a visitor, which the product treats as refused. Gmail is read only through a word in the subject that the PO sets (BRD-101): the rest of the mailbox is never fetched, and the channel stays off without that word.
 
 Stability: estimates of a feature are re-run only when its evidence changes, so the ranking moves only where new evidence arrived. The backlog does not jiggle on every mail.
 
@@ -446,6 +448,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-085 | Switches: story auto-generation, batch size, model and effort per agent | §10 | BRD-126, BRD-143 |
 | HLD-086 | Source credentials entered in the admin screen, stored encrypted | §10 | BRD-142 |
 | HLD-090 | Claude usage: one runtime, structured outputs, caching, every call recorded, fallback | §11 | BRD-302, BRD-303, BRD-306, BRD-309 |
+| HLD-091 | Channels on when configured and independent of each other; a wrong credential is a failure; Gmail read through a subject word | §7.1 | BRD-101, BRD-207, BRD-306, BRD-311 |
 
 ### Decisions
 

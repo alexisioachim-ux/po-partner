@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.7, 2026-11-24. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
+Version 1.8, 2026-11-24. Scope: modules, functions, schemas, configuration, error handling, runtime details. Grows with the build, one section per module; what exists is marked with the module that built it. Every section is an item: `LLD-0nn` is §n (sections are only ever appended, above Traceability, so the two never drift). The register in Traceability, the last section, lists each item with the HLD and ARC items it builds; the TEST_BOOK items trace to these. Product design is HLD, infrastructure ARCHITECTURE, requirements BRD.
 
 ## 1. Project
 
@@ -47,15 +47,18 @@ Each layer's `__init__.py` states what the layer owns and what it never does (HL
 | --- | --- | --- | --- | --- |
 | `DATABASE_URL` | `PostgresDsn` | required | both processes | derived in `compose.yaml` from `POSTGRES_PASSWORD` |
 | `LOG_LEVEL` | `DEBUG` `INFO` `WARNING` `ERROR` | `INFO` | both processes | `.env` |
-| `AIRTABLE_TOKEN` | `SecretStr` | required | both processes (ingest, analyse; the api through « analyse now ») | `.env`, until the encrypted `settings` table (admin part) |
-| `AIRTABLE_BASE_ID` | str | required | scheduler | `.env` |
-| `AIRTABLE_TABLE_ID` | str (`tbl...`) | required | scheduler | `.env`; the table id, not the name: it serves the API path and the record links |
+| `AIRTABLE_TOKEN` | `SecretStr` | empty: Airtable off (M24) | both processes (ingest, analyse; the api through « analyse now ») | `.env`, until the encrypted `settings` table (admin part) |
+| `AIRTABLE_BASE_ID` | str | empty: Airtable off | both processes | `.env` |
+| `AIRTABLE_TABLE_ID` | str (`tbl...`) | empty: Airtable off | both processes | `.env`; the table id, not the name: it serves the API path and the record links |
+| `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | str, `SecretStr` | empty: Gmail off | both processes (M24) | `.env`; a Google app password (2-step verification on), 16 letters |
+| `GMAIL_SUBJECT_FILTER` | str, plain ASCII words | empty: Gmail off, so a whole mailbox is never read | both processes (M24) | `.env`; `TASKFLOW` |
+| `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY` | str, str, `SecretStr`, str (`SUP`) | empty: Jira off | both processes (M24) | `.env`; a classic API token (not « with scopes »), its expiry after the demo |
 | `PSEUDONYM_SECRET` | `SecretStr`, at least 32 characters | required | scheduler (ingest) | `.env`; `openssl rand -hex 32`, never changed once data exists: every customer would get a new key |
 | `ANTHROPIC_API_KEY` | `SecretStr` | required | both processes (agent calls) | `.env`; a Console key. Passed to the SDK by `create_claude_client`, so `Config` stays the one reader of the environment |
 | `SCHEDULER_INTERVAL_SECONDS` | positive int | 60 | scheduler (M8) | `compose.yaml` passes `.env`'s value or 60; 15 for the PoC review (ARC-016) |
 | `API_HOST`, `API_PORT` | str, positive int | `0.0.0.0`, 8000 | api (M12) | defaults; the port is inside the network only |
 
-A missing or invalid value raises pydantic's `ValidationError` at start; the process exits non-zero with the traceback. Deliberate: a misconfigured container must fail loudly, not run with defaults.
+A missing or invalid value raises pydantic's `ValidationError` at start; the process exits non-zero with the traceback. Deliberate: a misconfigured container must fail loudly, not run with defaults. The channel keys are the exception (M24, HLD-091): empty, they turn their channel off (§35).
 
 ## 4. Logging (`backend/logging_config.py`)
 
@@ -110,7 +113,7 @@ Two families. `tests/automatic/` is the build's, grown with each module: `unit/`
 - Ingest (M4) catches nothing: a `SourceError` is raised before any write, any other error leaves the transaction to the caller's `session_scope`, which rolls back. Rows and cursor stay as they were and the next run retries.
 - Claude calls (M5) never raise for what the API answers: a refusal, a truncated answer, an answer outside the schema or an `anthropic.APIError` after the SDK's retries becomes an outcome on the returned `ai_call` row (§16), and the calling service decides. Wrong agent settings raise `ValidationError` before any request; any other exception is a bug and propagates.
 - Guardrails (M7) never raise on an answer: whatever breaks a rule is dropped or emptied, and counted (§18).
-- Analyse (M7): an `error` outcome counts no attempt; a refused, cut or invalid answer counts one for each feedback of the batch; a feedback left out of a usable answer counts one; at `analysis.max_attempts` the feedback is `failed`. A `SourceError` while re-reading raises before any write. Any exception after the `ai_call` commit propagates, and the caller's `session_scope` rolls the merge back.
+- Analyse (M7): an `error` outcome counts no attempt; a refused, cut or invalid answer counts one for each feedback of the batch; a feedback left out of a usable answer counts one; at `analysis.max_attempts` the feedback is `failed`. A `SourceError` while re-reading sets that channel aside for the run, its feedbacks untouched (M24, §35); before M24 it raised before any write. Any exception after the `ai_call` commit propagates, and the caller's `session_scope` rolls the merge back.
 - Scheduler loop (M8): a step that raises is logged with its traceback and recorded on the run as `<step>: <class>: <message>` (300 characters at most); the next steps still run and the run ends `failed`. A run that cannot start or finish (database unreachable) is logged and skipped; the loop never stops on an error.
 - Prioritise (M11): the same rule as analyse. An `error` outcome counts nothing; a refused, cut or invalid answer counts one attempt for each item of the batch; an item whose estimate the guardrails refuse counts one; at `prioritization.max_attempts` the item is left out until new evidence arrives.
 - Override (M11): `InvalidOverrideError` (a `ValueError`) for an unknown input or a value off its scale, `FeatureNotFoundError` (a `LookupError`) for an unknown item; nothing is written.
@@ -196,7 +199,7 @@ Each module adds the keys it consumes, with their defaults, in the module that i
 
 ## 14. Sources (`backend/sources/`, M3)
 
-`source_item.py` is the contract between a source and flow A.
+`source_item.py` is the contract between a source and flow A. Gmail, Jira, the `SourceConnector` protocol and the channels on and off: §35 (M24).
 
 - `SourceItem` (frozen): `source`, `source_ref`, `received_at` (timezone-aware, validated), `written_at` (the date its author wrote it, when the source carries one; timezone-aware, validated, M7), `link`, `plan`, `role`, `area`, `nps_score`, and `author`, `email`, `text` excluded from `repr` and `str`, so a log line or an exception never shows identity or content.
 - `FetchResult(items, next_cursor)`.
@@ -380,9 +383,9 @@ Enumerations need no check: the schema enforces them. An empty value is stored a
 
 `analyse_pending(session, client, connectors, scheduler_run_id=None) -> AnalyseResult`. It takes the analysis lock on its own connection and returns `busy` when the lock is taken. With the lock:
 
-1. Read `AnalysisSettings` (batch size, attempts, free mail domains, `GuardrailLimits`, `TrendRule`). Choose the batch: the oldest `ingested` feedback with an attempt, alone; else up to `analysis.batch_size` of the oldest `ingested` ones by `written_at`, then `ingested_at`, then `id`. Only sources that have a connector count. An empty batch commits and returns.
+1. Read `AnalysisSettings` (batch size, attempts, free mail domains, `GuardrailLimits`, `TrendRule`). Choose the batch: the oldest `ingested` feedback with an attempt, alone; else up to `analysis.batch_size` of the oldest `ingested` ones by `written_at`, then `ingested_at`, then `id`. Only sources that have a connector count. Commit, then `fetch_by_refs` per source (`_readable_batch`, M24): a source raising `SourceError` is set aside and the batch chosen again without it (§35). A record absent from its source, or with a blank text, is gone. An empty batch returns.
 2. Read the analyst's settings and rulebooks, every theme (name, description, id by normalised name) and the open features; snapshot what is needed; commit.
-3. `fetch_by_refs` per source. A record absent from its source, or with a blank text, is gone.
+3. (Before M24, the re-read came here; it now comes with the batch, step 1.)
 4. Every record gone: mark the feedbacks `failed`, commit, return. Otherwise build the `AnalystItem`s (row: id, channel, `written_at`; source: plan, role, area, NPS, text) and call `analyse_batch`.
 5. On a typed answer, run `guard_report`, with a `Scrubber` built from the authors and emails of the re-read items, and log the corrections by rule when there are any. Set the row's `scheduler_run_id` and its `output` (the guarded report as JSON, highlights included; null otherwise). Add the row, mark the gone feedbacks `failed`, commit.
 6. Depending on the outcome:
@@ -551,7 +554,7 @@ FastAPI, served by uvicorn (`python -m backend.api`, `API_HOST:API_PORT`, `log_c
 | `GET /features/{id}/stories` | `FeatureStoriesView` (M20, §31): `versions`, the `StoryView` list, latest first, each with its `readiness`, and `quick_instructions`; `404` (a bare `StoryView` list in M17, §28) |
 | `POST /features/{id}/stories` `{instruction?}` | `StoryAnswer` (M17, §28): the outcome, the rules broken, the version stored with its size and Markdown, cost and latency; a refused story is an answer, not an error; `404` unknown, `422` closed |
 | `POST` and `DELETE /features/{id}/stories/{version}/validation` | the version's `StoryView` with the PO's decision recorded or withdrawn (M20, §31); `404` unknown item or version, `422` closed |
-| `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult}, analyse: AnalyseResult}`; `409` when an analysis runs |
+| `POST /commands/analyse-now` | ingest from every source, then one analysis batch: `{ingest: {source: IngestResult or {error}}, analyse: AnalyseResult}`; a channel that fails answers `{"error": "<source>: <status>: <message>"}` under its name and the others go on (M24); `409` when an analysis runs |
 | `POST /commands/prioritise-now` | one prioritise batch: `PrioritiseResult`; `409` when a prioritisation runs |
 | `POST /chat` `{conversation_id?, message, screen: {name, feature_id?}}` | the turn as server-sent events (M22, §33): `tool_call`, `tool_result`, `text_delta`, then `done` or `error`; `404` unknown conversation, `422` empty or too long message, before the stream |
 | `POST /features/{id}/explanation` | « Approfondir »: the explanation as server-sent events, then kept on the item (M22, §33); `404` |
@@ -724,6 +727,19 @@ The assistant's turns stored and streamed (HLD-039, HLD-038). The turn is §32's
 - **Known limit**: a PO who closes the stream mid-turn stops it at its next event; the rows already written stay, the turn's history may not be stored.
 - **Verified**: TST-084, TST-094, TST-095, TST-063, TST-122.
 
+## 35. Gmail and Jira sources; a channel never blocks the product (`backend/sources/gmail.py`, `jira.py`, `connectors.py`, M24)
+
+§34 is kept for M23, built in parallel; it goes above this one. Read access to the two other channels (HLD-106), and channels that are independent of each other (HLD-091). No schema change, no new dependency (`imaplib` and `email` are the standard library's, `httpx` was there).
+
+- **Contract** (`source_item.py`, §14): `SourceConnector`, a `Protocol` with `source`, `fetch_since(cursor) -> FetchResult` and `fetch_by_refs(refs) -> list[SourceItem]` (a gone item left out); ingest, analyse, the scheduler loop and `ProcessResources.connectors` name it instead of `AirtableSource`. `written_at_from(value)`: a source's « written on » date (`2026-10-05`) as midnight UTC, a time kept; shared by Airtable and Jira.
+- **Channels on and off** (`connectors.py`): `connectors_from(config)` builds a channel only when all its keys are set (§3); Gmail also needs `GMAIL_SUBJECT_FILTER`. One log line at start, `channels` with `on` and `off`. Building a connector opens no connection. Compose passes the channel keys as `${KEY:-}` (§8).
+- **Gmail** (`GmailSource(address, app_password, subject_filter, connect=None)`; `connect` injectable for the offline tests). IMAP over TLS on `imap.gmail.com:993`, timeout 30 s, one connection per call: login, `INBOX` selected read-only, `UID SEARCH UID <cursor+1>:* SUBJECT "<word>"`, `UID FETCH <uids> (UID INTERNALDATE X-GM-MSGID BODY.PEEK[])`, logout. Cursor: the last UID; UIDs at or below the cursor are dropped, since `n:*` answers the newest mail even below `n` (RFC 3501). Mapping: UID → `source_ref`; `INTERNALDATE` → `received_at`; the `Date` header → `written_at` (no zone: UTC; missing or unreadable: none, and ingest takes the arrival); `From` → `author`, `email`; the subject, a blank line, then the plain-text part, else the HTML part without tags, styles or scripts → `text`; `X-GM-MSGID` in hexadecimal → `link` `https://mail.google.com/mail/u/0/#all/<hex>`, so no sender domain is stored. `fetch_by_refs` fetches the UIDs; a mail no longer in the inbox is left out; no ref opens no connection. Errors: an `imaplib` error, a refused step or a network error → `SourceError(gmail, None, ...)`; a filter that is not plain ASCII words (letters, digits, spaces, `.:-_`) → `SourceError` before any search.
+- **Jira** (`JiraSource(base_url, account_email, api_token, project_key, client=None)`): basic auth, timeout 30 s. `fetch_since`: `GET /rest/api/3/search/jql` with `fields=summary,description,created,reporter`, `properties=written_on`, `maxResults=100` and the JQL `project = "<key>" [AND created >= "<the cursor's day minus one>"] ORDER BY created ASC, key ASC`, pages followed by `nextPageToken` until `isLast`; the cursor is the last issue's `created`. Why a date and a one-day overlap: on the site, `key > "SUP-0"` and `id > <an issue of another space>` answer nothing, so a key or id cursor freezes once its issue is gone; JQL dates are minute-precise in the account's zone; the index lags a few seconds. Ingest drops the overlap on `(source, source_ref)`. `fetch_by_refs`: `GET /rest/api/3/issue/<key>` with the same fields, a 404 left out. Mapping: key → `source_ref`; `created` → `received_at`; the issue property `written_on` → `written_at`; reporter `displayName`, `emailAddress` → `author`, `email`; the summary, a blank line, then the description's text (Atlassian Document Format: one line per block, `hardBreak` a new line, empty lines dropped) → `text`; `<site>/browse/<key>` → `link`. Errors: an `httpx` error → `SourceError(jira, None)`; a response whose `X-Seraph-LoginReason` is not `OK` → `SourceError(jira, 401, "authentication failed (...)")`, because Jira answers a wrong token as a visitor (an empty search, a 404 per issue: found on the server); any other non-200 → `SourceError` with Jira's `errorMessages`; a project key not shaped like `SUP` → `SourceError` before any request.
+- **A channel down** (HLD-091). Ingest: one scheduler step per channel, unchanged (§19); the error is on the run and in « À décider » (§24). Analysis (§18): `_readable_batch` chooses the batch and re-reads it; a channel raising `SourceError` is set aside and the batch chosen again without it, so its feedbacks stay `ingested`, no attempt counted, and a retry of that channel waiting alone never holds back the others; `AnalyseResult.unreachable_channels`; a WARNING `channel unreachable` with the source and the error. `POST /commands/analyse-now` (§23): a channel's `SourceError` answers `{"error": "<source>: <status>: <message>"}` under its name; the others are ingested and analysed.
+- **Known limits**: a TASKFLOW mail archived or deleted before its analysis ends `failed` (UIDs are per folder); while a channel is down with feedbacks waiting, the automatic story drafts wait too (`draft_stories` waits for an empty analysis queue, §28), the « User story » button still works; Jira's 404 on a deleted issue and on an issue the account cannot see are the same answer.
+- **Measured** (2026-11-24): first run on the server, `SUP-1` and `SUP-2` stored, then analysed in one call (0.053 USD): a bug and a feature, links to Jira; Gmail read 0 mails (21 890 in the inbox, none with the word in its subject).
+- **Verified**: TST-085, TST-096, TST-097, TST-098, TST-099, TST-064, TST-065, TST-124.
+
 ## Traceability
 
 The register of this document: every section, the HLD and ARC items it builds, and the module that built it. The TEST_BOOK names the tests that verify each item (TEST_BOOK Traceability).
@@ -732,27 +748,27 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | --- | --- | --- | --- |
 | LLD-001 | Project: package, dependencies, quality tooling | M1 | CLAUDE.md rules 7 and 11 |
 | LLD-002 | Backend module layout | M1, M5 to M12, M15, M17, M20 | HLD-013 |
-| LLD-003 | Configuration | M1, M3, M4, M5, M8, M12 | ARC-010, ARC-016 |
+| LLD-003 | Configuration | M1, M3, M4, M5, M8, M12, M24 | ARC-010, ARC-016, HLD-091 |
 | LLD-004 | Logging, the SDK logger guard | M1, M5 | ARC-015, HLD-004, HLD-113 |
 | LLD-005 | Database access and lifecycle | M1, M2 | ARC-013, ARC-110, HLD-014 |
 | LLD-006 | Scheduler entry point | M1, M8 | ARC-001, ARC-101, HLD-012, HLD-107 |
 | LLD-007 | Image | M1 | ARC-001, ARC-009 |
-| LLD-008 | Compose services | M0, M1, M8, M12 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
+| LLD-008 | Compose services | M0, M1, M8, M12, M24 | ARC-001, ARC-003, ARC-004, ARC-014, ARC-101, ARC-103, ARC-105, ARC-107 |
 | LLD-009 | Deploy loop | M0, M1, M8 | ARC-012 |
 | LLD-010 | Tests layout | M1 | ARC-012, ARC-109 |
 | LLD-011 | Error handling conventions | M1, M4, M5, M7, M8, M11, M12, M15, M17 | HLD-030, HLD-031, HLD-032, HLD-078, HLD-090 |
 | LLD-012 | Schema | M2, M7, M8, M15, M17, M20 | HLD-051 to HLD-061, HLD-077, HLD-108 |
 | LLD-013 | Settings store | M2, M5, M6, M7, M10, M11, M15, M16, M17, M20 | ARC-011, HLD-060, HLD-075, HLD-080, HLD-082, HLD-084, HLD-110 |
-| LLD-014 | Sources: Airtable (Gmail and Jira to come) | M3, M7 | ARC-005, HLD-010, HLD-030, HLD-106 |
+| LLD-014 | Sources: the item contract and Airtable (Gmail and Jira in LLD-035) | M3, M7, M24 | ARC-005, HLD-010, HLD-030, HLD-106 |
 | LLD-015 | Ingest: customer key, service, queries | M4, M7, M12 | HLD-004, HLD-030, HLD-050, HLD-052, HLD-119 |
 | LLD-016 | Agent runtime; the request fields, pricing and log shared with the assistant | M5, M21 | ARC-005, ARC-017, HLD-057, HLD-090, HLD-101, HLD-103, HLD-110, HLD-120 |
 | LLD-017 | Analyst agent: input, schema, defaults | M6, M7 | HLD-004, HLD-020, HLD-080, HLD-082, HLD-102, HLD-103, HLD-111, HLD-113, HLD-114 |
-| LLD-018 | Analyse: text comparison, scrub, guardrails, merge, trends, service, queries | M7, M15 | HLD-003, HLD-004, HLD-014, HLD-024, HLD-031, HLD-040, HLD-050, HLD-052, HLD-053, HLD-054, HLD-113 |
+| LLD-018 | Analyse: text comparison, scrub, guardrails, merge, trends, service, queries | M7, M15, M24 | HLD-003, HLD-004, HLD-014, HLD-024, HLD-031, HLD-040, HLD-050, HLD-052, HLD-053, HLD-054, HLD-113 |
 | LLD-019 | Scheduler loop: runs, steps, start and stop | M8, M17 | ARC-014, ARC-016, ARC-017, HLD-012, HLD-058, HLD-107 |
 | LLD-020 | Starting backlog and the PO's roadmap items | M9, M15, M18 | HLD-054, HLD-077, HLD-125 |
 | LLD-021 | Prioritizer agent: input, schema, defaults | M10, M15, M17, M18, M19, 2026-11-23 | HLD-003, HLD-021, HLD-077, HLD-081, HLD-102, HLD-103, HLD-111, HLD-114, HLD-125 |
 | LLD-022 | Scoring, estimate guardrails, ranking, prioritise, the PO's edits, locks | M11, M15, M18, 2026-11-23 | HLD-001, HLD-002, HLD-014, HLD-024, HLD-032, HLD-035, HLD-077, HLD-078, HLD-104, HLD-126 |
-| LLD-023 | API: routes, read models, commands | M12, M15, M17, M20 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
+| LLD-023 | API: routes, read models, commands | M12, M15, M17, M20, M24 | HLD-011, HLD-015, HLD-037, HLD-062, HLD-075, HLD-105, ARC-001, ARC-003, ARC-014 |
 | LLD-024 | Overview: reference time, figures, highlights, scheduler state, « À décider » | M15 | HLD-070, HLD-075, HLD-079 |
 | LLD-025 | Backlog: edits, the backlog read model and its simulation | M15, M18, 2026-11-23 | HLD-037, HLD-071, HLD-077, HLD-078, HLD-125 |
 | LLD-026 | Portal: project, client, screens, image, nginx | M15, M18, M19, 2026-11-23, M20 | HLD-070, HLD-071, HLD-109, ARC-004, ARC-009, ARC-018 |
@@ -763,6 +779,7 @@ The register of this document: every section, the HLD and ARC items it builds, a
 | LLD-031 | Stories from the backlog: readiness, the stories read model, the « Story » column, « User story », the story page and its composer, « Validation PO » | M20, 2026-11-24 | HLD-055, HLD-071, HLD-072, HLD-129, HLD-130, HLD-131 |
 | LLD-032 | Assistant agent: prompt, tools bound to the existing reads and services, the confirmation gate, one streamed turn on the tool runner | M21 | HLD-003, HLD-023, HLD-101, HLD-102, HLD-111, HLD-132, HLD-134 |
 | LLD-033 | Chat and explanation: the conversation, the services that store a turn, the streamed routes, the read-back | M22 | HLD-023, HLD-038, HLD-039, HLD-062, HLD-115, HLD-132, HLD-133 |
+| LLD-035 | Gmail and Jira sources, the `SourceConnector` contract, channels on and off, a channel down set aside in analysis and in « analyse now » | M24 | ARC-005, ARC-010, HLD-010, HLD-030, HLD-034, HLD-050, HLD-091, HLD-106 |
 
 ### Gaps
 

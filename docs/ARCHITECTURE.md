@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 0.9, 2026-11-19. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
+Version 1.0, 2026-11-24. Scope: infrastructure. Images, processes, host, networking, access control, configuration, operations, infrastructure decisions. Every item has an ID `ARC-nnn`: 0xx infrastructure items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD and HLD items it serves; the LLD items trace to these. Product design is HLD, module internals LLD.
 
 ## 1. Shape
 
@@ -48,7 +48,7 @@ flowchart LR
 - One private Docker network, `po_partner`. All four processes on it; nothing else joins it.
 - Exposed: `portal` only, on `127.0.0.1:8300` (free at inventory time; a sibling product already uses the same loopback pattern) and, since 2026-11-19, on the server's Tailscale address (`PORTAL_TAILNET_ADDRESS` in `.env`, port 8300), so the owner's devices on the tailnet open it without an SSH forward (ARC-111). Never on the LAN address. `api` and `postgres` have no published ports.
 - Inside: `portal` → `api:8000`; `api` and `scheduler` → `postgres:5432`.
-- Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler` → Gmail IMAP (993), Jira and Airtable over HTTPS. Nothing inbound from the internet; no port opened on the home router.
+- Outbound: `api` and `scheduler` → Claude API over HTTPS; `scheduler`, and `api` for « Analyser maintenant », → Gmail IMAP over TLS (`imap.gmail.com:993`), Jira (`<site>.atlassian.net`) and Airtable over HTTPS (M24). Nothing inbound from the internet; no port opened on the home router.
 - PoC reviewer access through an outbound-only tunnel container on the same network, pointing at `portal` only. The server's Tailscale carries the owner's own access (ARC-111); its configuration is not modified.
 
 ## 4. Access control
@@ -65,7 +65,7 @@ No user accounts in this phase. The tunnel is switched off after the PoC review.
 
 ## 5. Configuration and secrets
 
-- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `SETTINGS_MASTER_KEY`, `PSEUDONYM_SECRET`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`, `PORTAL_TAILNET_ADDRESS` (not a secret: the address the portal is also published on), plus the source credentials until the encrypted `settings` table takes them.
+- `.env` at `/opt/po-partner/.env`, mode 600, copied once by hand from `private/.env` on the Mac and never by the deploy script: `ANTHROPIC_API_KEY`, `POSTGRES_PASSWORD` (compose derives `DATABASE_URL` from it for the backend processes), `SETTINGS_MASTER_KEY`, `PSEUDONYM_SECRET`, `ADMIN_PASSWORD`, `SCHEDULER_INTERVAL_SECONDS`, `PORTAL_TAILNET_ADDRESS` (not a secret: the address the portal is also published on), plus the source credentials until the encrypted `settings` table takes them. The source credentials are optional (M24): compose passes them as `${KEY:-}`, and a channel without them is off while the product runs (HLD-091); the other keys fail loudly when missing. Gmail and Jira keys added to the server's `.env` by appending them on 2026-11-24.
 - Everything the PO may change lives in the `settings` table and is read by both processes at each scheduler run or request: source credentials (encrypted), model and effort per agent, batch size, story auto-generation, the four rulebooks. No restart to apply a change.
 - No literal model names, intervals, thresholds or credentials in code or prompts.
 

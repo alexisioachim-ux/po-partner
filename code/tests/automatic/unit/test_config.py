@@ -56,11 +56,10 @@ def test_airtable_token_is_a_secret_that_never_prints(monkeypatch):
     assert config.airtable_table_id == "tblTEST"
 
 
-def test_missing_airtable_token_fails(monkeypatch):
+def test_a_missing_channel_key_does_not_fail_it_turns_the_channel_off(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.delenv("AIRTABLE_TOKEN")
-    with pytest.raises(ValidationError):
-        load_config()
+    assert load_config().airtable_token.get_secret_value() == ""  # M24: see test_connectors
 
 
 def test_pseudonym_secret_is_a_secret_that_never_prints(monkeypatch):

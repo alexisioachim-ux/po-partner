@@ -1,0 +1,8 @@
+From: Hugo <hugo@example.org>
+To: support@example.com
+Subject: Taskflow : TASKFLOW tableau de bord lent
+Message-ID: <html-1@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><head><style>p { color: red; }</style></head><body><p>Bonjour,</p><p>Le tableau de bord met <b>30 secondes</b> &agrave; s&#39;afficher.</p></body></html>
