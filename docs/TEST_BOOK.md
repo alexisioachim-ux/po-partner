@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.5, 2026-11-24. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals, then 08x unit and 09x contract (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
+Version 1.6, 2026-11-24. Scope: how tests run, unit, contract and live tests, evals, the acceptance checks, and what was verified by hand. Grows with the build, one entry per module. Every test and check has an ID `TST-nnn`: 00x unit, 01x contract, 02x live, 03x evals, and once those are full 04x unit, 05x contract, 06x live, 07x evals, then 08x unit and 09x contract (CLAUDE.md rule 9), 1nn the hand checks of module Mn, 2xx acceptance checks, 3xx objective measures. The register in Traceability, the last section, lists each with the LLD items it verifies, or the BRD acceptance scenario or objective it checks; the bottom of the trace chain.
 
 ## 1. How tests run
 
@@ -36,6 +36,8 @@ Current count: 358 automatic tests by default, about 8 s; 7 live tests on demand
 | TST-048 | `test_writer_schema.py` (M16) | the SDK's transform accepts the writer's schema and closes every object; a sample story validates; the six INVEST checks are all required; points are whole numbers |
 | TST-049 | `test_evidence.py`, `test_story_rules.py`, `test_story_guardrails.py`, `test_story_markdown.py` (M17) | the evidence counted by segment, plan, urgency and sentiment, `unknown` for a missing value, the first quotes kept; a size is the smallest whose bound holds the points, sizes read in any order put smallest first, points beyond every size refused; whole points accepted, fractions refused; rules that do not fit together refused (two sizes on one bound, points without a size, an unknown split size, a minimum above the maximum); a story keeping every rule accepted, each rule alone refusing the whole story (points beyond every size refused, never a crash), every broken rule named in check order, a big story with its split and a small one with a split asked accepted, a failed INVEST check with its note accepted; the Markdown writes every section in French with numbered criteria and slices, and no heading for an empty section |
 | TST-081 | `test_story_readiness.py` (M20) | a story whose size needs no split, with its criteria in range and its six INVEST checks passed, is ready; a size to split is `needs_split`; points beyond every size are `size_unknown`; criteria outside a range narrowed after writing are `criteria_count`; each failed INVEST check is named `invest_<check>`; every failing check named, in check order; « Validation PO » makes a story ready and keeps its reasons, and on a story every check passes it is no override (2026-11-24) |
+| TST-082 | `test_confirmation.py` (M21) | the gate (HLD-132): a call never proposed asks and is kept; the same call in the next turn runs; twice in the proposing turn it still asks, kept once; a confirmed call runs once per turn; a changed input or another tool asks; a proposal not repeated is dropped after one turn (« Non »); key order does not change the call |
+| TST-083 | `test_assistant_tools.py` (M21) | fifteen unique tools, each with a French step line; the commands are exactly the five screen actions, none analyses; schemas strict with `additionalProperties: false` but the two edit tools, none streams its input; each command not confirmed answers `needs_confirmation`, records its step and opens no unit of work; a read runs without the gate and returns JSON; an invalid input or an unknown field is refused without echoing the input |
 
 The unit tens 04x are full with TST-049 and the contract tens 05x with TST-059; the next ones are 08x unit and 09x contract (owner, 2026-11-23).
 
@@ -45,7 +47,7 @@ Known limits of the scrub (LLD-018), which no test checks because code cannot me
 
 `tests/automatic/conftest.py`, shared with the live tests: the engine (which runs `prepare_database` first, since the suite runs before the scheduler on a fresh volume), a `session` fixture inside a transaction rolled back at the end, so the product database never keeps a test row, `ingest_session`, which also removes the Airtable cursor inside that transaction, `analyse_session` (M7), which also sets aside the feedbacks already waiting for analysis in the product database, and `backlog_session` (M13), which also sets the product's own features aside from estimation and, from M17, from the automatic drafts; they stay ranked, so the tests compare their own items' ranks. `contract/backlog_data.py` (M13) builds features, their evidence and recorded prioritizer answers for TST-053 to TST-056.
 
-`contract/recorded_claude.py` (M6): the recorded Claude responses and the fake HTTP transport for the real SDK, shared by TST-016 and TST-018.
+`contract/recorded_claude.py` (M6): the recorded Claude responses and the fake HTTP transport for the real SDK, shared by TST-016 and TST-018; since M21 also streamed answers as the API's server-sent events (`RecordedStreams`), so the SDK's stream parser and tool runner run on them (TST-093).
 
 | ID | File | Talks to | Checks |
 | --- | --- | --- | --- |
@@ -77,6 +79,7 @@ Known limits of the scrub (LLD-018), which no test checks because code cannot me
 | TST-050 | `test_api.py`, the writer's routes (M17) | as TST-056 | a story is written, regenerated with an instruction and listed latest first, each version with its size, Markdown, cost and latency; `/features` and `/backlog` carry the latest story version; a story breaking a rule is an answer with its outcome and broken rules, not an error; an unknown item is 404, a discarded one 422 |
 | TST-091 | `test_api.py`, the story page (M20) | as TST-056 | a version written says whether it is ready and why not (`invest_small` for a failed check); `GET /features/{id}/stories` answers the versions, latest first, and the seeded quick instructions; an item without a story answers no versions and `story_version` null in `/backlog` |
 | TST-092 | `test_api.py`, « Validation PO » (2026-11-24) | as TST-056 | a version held back by a failed INVEST check, validated by the PO: ready, `validated_by_po`, the reason kept, the time stored, the same in the stories read; withdrawn: not ready, no time; an unknown version or item 404, a closed item 422 |
+| TST-093 | `test_assistant_agent.py` (M21) | recorded event streams (`RecordedStreams`, `event_stream` in `recorded_claude.py`) through the real SDK and its tool runner; the real tools on the rolled-back session | a text answer streams, is priced once (`assistant`, `ok`, a cost) and ends the turn with two messages; the request carries the fifteen tools, the prompt and both rulebooks, the cache marker on the last system block and on the messages, effort `low`, the fallback and its beta flag, `stream`, no `thread`; a read round (`read_backlog`) names its step line, ends ok, sends the backlog read model back as JSON, then answers (two requests priced, four messages); `save_edits` in a first turn answers `needs_confirmation` and changes nothing, the same call in the next turn (history sent back) discards the item; the rounds cap ends the turn `rounds_cap` after one request with the tool result kept; a refused reply runs no tool (`refusal`); an HTTP 500 is priced as an `error` row and ends the turn `api_error` |
 
 Not tested, stated: two writers of the backlog wait for each other instead of deadlocking. It holds by design, since each locks every feature in id order first (LLD-022), and a test would need two committed transactions on the product database.
 
@@ -183,6 +186,7 @@ TST-031, moved to the dataset part (owner's decision, 2026-11-19): analyst and a
 | TST-120 | M20 | owner: a real send from the composer; « Rédiger la story » on an item without one, then « Oui » in the column; « Copier en Markdown » over plain http; « ← Backlog » back to the item | pending |
 | TST-120 | M20, 2026-11-24 | « Validation PO »: on the server, `ALTER TABLE story ADD COLUMN validated_by_po_at timestamptz` (owner's choice over a volume recreation), the 5 stories kept; deploy `358 passed`, portal `33 passed` | ok |
 | TST-120 | M20, 2026-11-24 | the deployed portal, by Claude Code in the built-in browser: « Vue Gantt avec dépendances » (XL, INVEST estimable and small failed) « Pas encore »; « Validation PO » gave the badge « Validation PO », « Validée par le PO malgré : XL, à découper · INVEST : estimable · INVEST : petite », the three checks still shown, « Copier en Markdown » and « Retirer la validation PO », and the toast; withdrawn at once: « Pas encore », no time stored | ok |
+| TST-121 | M21 | deploy `382 passed` (24 new); four services up. On the server, scheduler stopped then restarted, `test_assistant_agent.py` by name: a text answer, a read round, a command held then confirmed on the next turn and run once, the rounds cap, a refusal, an API error: `6 passed` | ok |
 | TST-113 | M13 | `deploy.sh`: `226 passed` on the first run; ruff clean. Live prioritizer on the real backlog, rolled back: 10 estimated, 0 refused, 0 corrections, 5,730 output tokens (573 per item), 0.147124 USD (0.0147 per item), 50.8 s; the backlog unchanged afterwards | ok |
 
 ## Traceability
@@ -212,6 +216,8 @@ The register of this document: every test and check, where it is described, and 
 | TST-048 | `unit/test_writer_schema.py` | §2 | LLD-027 |
 | TST-049 | `unit/test_evidence.py`, `test_story_rules.py`, `test_story_guardrails.py`, `test_story_markdown.py` | §2 | LLD-028 |
 | TST-081 | `unit/test_story_readiness.py` | §2 | LLD-031 |
+| TST-082 | `unit/test_confirmation.py` | §2 | LLD-032 |
+| TST-083 | `unit/test_assistant_tools.py` | §2 | LLD-032 |
 | TST-011 | `contract/test_postgres.py` | §3 | LLD-005 |
 | TST-012 | `contract/test_scheduler_main.py` | §3 | LLD-006, LLD-011 |
 | TST-013 | `contract/test_schema.py` | §3 | LLD-005, LLD-012 |
@@ -240,6 +246,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-050 | `contract/test_api.py`, the writer's routes | §3 | LLD-011, LLD-023, LLD-028 |
 | TST-091 | `contract/test_api.py`, the story page | §3 | LLD-013, LLD-023, LLD-031 |
 | TST-092 | `contract/test_api.py`, « Validation PO » | §3 | LLD-012, LLD-023, LLD-031 |
+| TST-093 | `contract/test_assistant_agent.py` | §3 | LLD-016, LLD-032 |
 | TST-031 | analyst eval (pending, dataset part) | §4 | BRD-004, LLD-017, LLD-018 |
 | TST-100 | hand checks of M0 | §6 | LLD-008, LLD-009, ARC-002 |
 | TST-101 | hand checks of M1 | §6 | LLD-001, LLD-002, LLD-004, LLD-006, LLD-007, LLD-009, LLD-010 |
@@ -262,6 +269,7 @@ The register of this document: every test and check, where it is described, and 
 | TST-118 | hand checks of M18 | §6 | LLD-009, LLD-020, LLD-021, LLD-022, LLD-025, LLD-026, LLD-029 |
 | TST-119 | hand checks of M19 and its 2026-11-23 amendments | §6 | LLD-009, LLD-012, LLD-020, LLD-021, LLD-022, LLD-024, LLD-025, LLD-026, LLD-029, LLD-030 |
 | TST-120 | hand checks of M20 | §6 | LLD-009, LLD-026, LLD-027, LLD-031 |
+| TST-121 | hand checks of M21 | §6 | LLD-032 |
 
 ### Acceptance checks and objective measures
 

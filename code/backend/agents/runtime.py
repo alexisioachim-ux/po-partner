@@ -12,6 +12,12 @@ fills the row's `output` with what it keeps once its guardrails ran, links the
 run, and writes the row. A request declined by Claude's safety classifiers is
 rerun once by the API on the agent's fallback model (server-side fallback).
 Neither the prompt nor the answer is ever logged.
+
+The assistant (M21) holds a conversation instead of making one structured call,
+so it shares the pieces rather than `call_agent`: the request fields
+(`request_fields`), the row of an answered request (`price_message`) or of a failed
+one (`failed_call`), the answer's text after a fallback (`answer_text`) and the
+log line (`log_call`). One implementation of each (CLAUDE.md rule 7).
 """
 
 import logging
@@ -92,26 +98,30 @@ def call_agent[OutputT: BaseModel](
     marker sits on the last one, so the next call reads them from the cache. What
     changes from one call to the next belongs in `user_content`.
     """
-    request = _request(settings, system_blocks, user_content, output_schema)
+    request = request_fields(settings, system_blocks)
+    request["messages"] = [{"role": "user", "content": user_content}]
+    request["output_config"]["format"] = {
+        "type": "json_schema",
+        "schema": anthropic.transform_schema(output_schema),
+    }
     started = time.monotonic()
     try:
         response = client.beta.messages.create(**request)
     except anthropic.APIError as error:
-        output, row = None, _failed_call(settings, error)
+        output, row = None, failed_call(settings, error)
     else:
         output, row = _answered_call(settings, response, output_schema)
     row.latency_ms = round((time.monotonic() - started) * 1000)
-    _log(row)
+    log_call(row)
     return AgentResult(output=output, ai_call=row)
 
 
-def _request(
-    settings: AgentSettings,
-    system_blocks: Sequence[str],
-    user_content: str,
-    output_schema: type[BaseModel],
-) -> dict[str, Any]:
-    """The request body. No thinking parameter: Opus 5.5 always thinks, effort is the control."""
+def request_fields(settings: AgentSettings, system_blocks: Sequence[str]) -> dict[str, Any]:
+    """What every request of an agent carries, before its messages and any output format.
+
+    The cache marker sits on the last system block. No thinking parameter: Opus 5.5
+    always thinks, effort is the control.
+    """
     if not system_blocks:
         raise ValueError("an agent call needs at least one system block")
     system: list[dict[str, Any]] = [{"type": "text", "text": text} for text in system_blocks]
@@ -120,23 +130,17 @@ def _request(
         "model": settings.model,
         "max_tokens": settings.max_tokens,
         "system": system,
-        "messages": [{"role": "user", "content": user_content}],
-        "output_config": {
-            "effort": settings.effort.value,
-            "format": {"type": "json_schema", "schema": anthropic.transform_schema(output_schema)},
-        },
+        "output_config": {"effort": settings.effort.value},
         "fallbacks": [{"model": settings.fallback_model}],
         "betas": [FALLBACK_BETA],
     }
 
 
-def _answered_call[OutputT: BaseModel](
-    settings: AgentSettings, response: BetaMessage, output_schema: type[OutputT]
-) -> tuple[OutputT | None, AiCall]:
-    """Map an answer to its outcome, typed output, tokens and cost."""
+def price_message(settings: AgentSettings, response: BetaMessage) -> AiCall:
+    """The row of an answered request: the model that answered, tokens and cost of every attempt."""
     attempts = _attempts(settings, response)
     usage = sum((tokens for tokens, _ in attempts), TokenUsage())
-    row = AiCall(
+    return AiCall(
         agent=settings.agent,
         model=response.model,  # the model that answered: the fallback model after a refusal
         effort=settings.effort,
@@ -146,6 +150,13 @@ def _answered_call[OutputT: BaseModel](
         cache_write_tokens=usage.cache_write_tokens,
         cost_usd=sum(cost_usd(tokens, settings.prices[model]) for tokens, model in attempts),
     )
+
+
+def _answered_call[OutputT: BaseModel](
+    settings: AgentSettings, response: BetaMessage, output_schema: type[OutputT]
+) -> tuple[OutputT | None, AiCall]:
+    """Map an answer to its outcome, typed output, tokens and cost."""
+    row = price_message(settings, response)
     if response.stop_reason == "refusal":
         row.outcome = AiCallOutcome.REFUSAL
         return None, row
@@ -154,7 +165,7 @@ def _answered_call[OutputT: BaseModel](
         row.error = f"answer cut at max_tokens ({settings.max_tokens})"
         return None, row
     try:
-        return output_schema.model_validate_json(_answer_text(response)), row
+        return output_schema.model_validate_json(answer_text(response)), row
     except ValidationError as error:
         row.outcome = AiCallOutcome.INVALID_OUTPUT
         row.error = _describe_schema_failure(error)
@@ -187,7 +198,7 @@ def _tokens(usage: Any) -> TokenUsage:
     )
 
 
-def _answer_text(response: BetaMessage) -> str:
+def answer_text(response: BetaMessage) -> str:
     """The text of the attempt that answered; text before a fallback came from the declined one."""
     text = ""
     for block in response.content:
@@ -205,7 +216,7 @@ def _describe_schema_failure(error: ValidationError) -> str:
     return f"schema: {error.error_count()} error(s), first {first['type']} at {location}"
 
 
-def _failed_call(settings: AgentSettings, error: anthropic.APIError) -> AiCall:
+def failed_call(settings: AgentSettings, error: anthropic.APIError) -> AiCall:
     """The row of a call that got no answer: nothing billed, the error described."""
     parts = [type(error).__name__]
     if isinstance(error, anthropic.APIStatusError):
@@ -220,7 +231,7 @@ def _failed_call(settings: AgentSettings, error: anthropic.APIError) -> AiCall:
     )
 
 
-def _log(row: AiCall) -> None:
+def log_call(row: AiCall) -> None:
     """One line per call: identifiers, counts and money, never content."""
     level = logging.INFO if row.outcome == AiCallOutcome.OK else logging.WARNING
     log.log(

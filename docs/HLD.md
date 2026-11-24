@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.6, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
+Version 1.7, 2026-11-24. Scope: the product design, from context to agents, then the business flows, the data, the administration, and the design decisions. Every item has an ID `HLD-nnn`: 0xx design items, 1xx decisions. The register in Traceability, the last section, lists each item with where it is described and the BRD items it serves; the LLD items trace to these. The PO's problem, requirements, rules and acceptance are the BRD, cited by ID (`BRD-117`); infrastructure is ARCHITECTURE; module internals LLD.
 
 ## 1. The product in one paragraph
 
@@ -156,7 +156,7 @@ flowchart LR
   AS -->|tool loop| CL
 ```
 
-**API routes** are the single door between the portal and the backend. They dispatch three ways and hold no logic of their own: reads go to the repository and the database; commands (override, write story, prioritise now, analyse now) go to the flow A services; chat goes to the assistant and streams back over SSE. The assistant's tools use the same reads and commands, so chat and portal cannot diverge.
+**API routes** are the single door between the portal and the backend. They dispatch three ways and hold no logic of their own: reads go to the repository and the database; commands (override, write story, prioritise now, analyse now) go to the flow A services; chat goes to the assistant and streams back over SSE. The assistant's tools use the same reads and commands, analysis aside, so chat and portal cannot diverge (HLD-134).
 
 | Agent | Flow | Input | Output | Does not |
 | --- | --- | --- | --- | --- |
@@ -201,11 +201,11 @@ PO edits effort on a feature in « Pourquoi ? » → the portal stages it and as
 ### 7.4 "Pourquoi ?", two levels
 
 - Level a, instant: stored rationales per RICE input, MoSCoW rationale, evidence by segment, scrubbed quotes, theme trend, the two neighbours in the ranking. No Claude call.
-- Level b, on demand: the assistant with the feature, its neighbours and the judgement rules pre-loaded; explains, compares, contests when evidence is thin; streamed into the panel. It never re-scores. The assistant produces the explanation; the `explain` service stores it on the feature, like any other command, so the single-writer rule holds.
+- Level b, on demand: the assistant with the feature, its neighbours and the judgement rules pre-loaded; explains, compares, contests when evidence is thin; streamed into the panel. It never re-scores. The assistant produces the explanation; the `explain` service stores the latest one and its date on the feature row (HLD-133), like any other command, so the single-writer rule holds.
 
 ### 7.5 A question in the chat
 
-"Pourquoi la vue Gantt passe devant Slack ?" → assistant → read tools on both features and the themes → answer from stored rationales naming the trade-off. "Écris la story pour les permissions" → assistant confirms, then sends the `write_story` command.
+"Pourquoi la vue Gantt passe devant Slack ?" → assistant → read tools on both features and the themes → answer from stored rationales naming the trade-off. "Écris la story pour les permissions" → assistant says what will change and asks; the `write_story` command runs only on the PO's next message, a rule held by code (HLD-132). "Prépare le prochain sprint" → the next sprint's cards as stored, explained, then applied by `save edits` once the PO accepts (BRD-132).
 
 ### 7.6 Themes and trends
 
@@ -258,7 +258,6 @@ erDiagram
   feedback ||--o{ feature_feedback : "evidence"
   feature ||--o{ feature_feedback : "evidence"
   feature ||--o{ story : "versions"
-  feature ||--o{ explanation : "notes"
   scheduler_run ||--o{ ai_call : "contains"
   conversation ||--o{ ai_call : "contains"
 
@@ -269,7 +268,6 @@ erDiagram
   feature { uuid id PK  uuid theme_id FK }
   feature_feedback { uuid feature_id FK  uuid feedback_id FK }
   story { uuid id PK  uuid feature_id FK }
-  explanation { uuid id PK  uuid feature_id FK }
   ai_call { uuid id PK  uuid scheduler_run_id FK  uuid conversation_id FK }
   scheduler_run { uuid id PK }
   conversation { uuid id PK }
@@ -283,21 +281,20 @@ erDiagram
 | `feedback` | one row per source item: source, `source_ref`, link, the date its author wrote it (the arrival time when the source has none) and received_at, status (`ingested`, `analysed`, `failed`), failed attempts, the analysis (summary, sentiment, urgency, requests with scrubbed quotes); never the raw text | ingest, analyse |
 | `theme` | the vocabulary: name, description, trend, counts per period | analyse |
 | `feedback_theme` | which feedbacks carry which themes | analyse |
-| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`), the target sprint (a number, or none: not planned), the points it actually took once delivered, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, `delivered`, shown as candidat, retenu, écarté, livré; the last two close the item). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence, with the PO's points as a locked effort; so does a roadmap item the PO adds | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits |
+| `feature` | a candidate or backlog item, of kind feature or bug (bugs grouped apart, BRD-106): title, description, theme, origin (`roadmap` or `feedback`), the target sprint (a number, or none: not planned), the points it actually took once delivered, RICE inputs with rationales, locks and the agent's value, score, rank with the previous rank and when it moved, MoSCoW with its rationale, the PO's lock and the agent's label, risks, dependencies, status (`candidate`, `selected`, `discarded`, `delivered`, shown as candidat, retenu, écarté, livré; the last two close the item). The starting backlog, the plan the PO had before (BRD-404), enters as roadmap items, retenu, without theme or evidence, with the PO's points as a locked effort; so does a roadmap item the PO adds. The latest « Pourquoi ? » level b and its date (HLD-133) | analyse (merge), the starting backlog and the PO's roadmap items, prioritise, the PO's edits, explain |
 | `feature_feedback` | the evidence: which feedbacks support which feature | analyse (merge) |
 | `story` | one row per version of a feature's story: narrative, criteria, points and their rationale, assumptions, questions, INVEST, split suggestion; what triggered it, the PO's instruction, the call that wrote it; when the PO validated it despite the checks (HLD-131). The size is derived from the points when read (HLD-122) | write_story; « Validation PO » |
-| `explanation` | "Pourquoi ?" level b notes on a feature, with the question asked | explain |
 | `ai_call` | one row per Claude call: agent, model, effort, tokens, cache reads, cost, latency, outcome, typed output; linked to the scheduler run or the conversation that caused it | every service, assistant |
 | `scheduler_run` | one row per scheduler run: start, duration, counts per step, errors | scheduler |
-| `conversation` | assistant threads with full content blocks | chat |
+| `conversation` | assistant threads, a chat or one explanation: full content blocks, append-only, and the commands awaiting the PO's answer (HLD-132) | chat, explain |
 | `settings` | key-value with version: credentials (encrypted), switches, model and effort per agent, the four rulebooks | admin |
 | `source_cursor` | the last position read per source (Gmail, Jira, Airtable) | ingest |
 
-Rules visible in the keys: a feedback belongs to one customer and may carry several themes; a feature sits under one theme and is backed by many feedbacks; stories and explanations hang off a feature; every AI call is traced to what triggered it.
+Rules visible in the keys: a feedback belongs to one customer and may carry several themes; a feature sits under one theme and is backed by many feedbacks; stories hang off a feature, its latest explanation sits on it; every AI call is traced to what triggered it.
 
 ### 8.3 The API, one surface
 
-Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: one SSE endpoint. Admin: settings and rulebooks. Health. Exact routes in the LLD.
+Reads: the overview (since a reference time), feedbacks, themes, the backlog and its simulation of staged edits, features, stories, runs, settings. Commands: save edits (and the single override), add a roadmap item, write story, the PO's validation of a story version, prioritise now, analyse now. Chat: the chat and the deeper explanation stream over SSE; a conversation reads back without its raw blocks. Admin: settings and rulebooks. Health. Exact routes in the LLD.
 
 ## 9. Portal
 
@@ -378,6 +375,9 @@ Technical items deferred, with the shape they take when they come. Business scop
 | HLD-129 | « Prête pour le sprint ? » is computed by code (owner, 2026-11-23) from three checks over a stored version, against the PO's story rules as they stand: its size is not among the sizes to split, its number of criteria is within the range, its six INVEST checks pass; every failing check is named as a reason, and the portal and the assistant show the same verdict. Alternatives: five checks, adding blocking questions marked by the writer (a schema change) and the drift from the RICE effort (BRD-128, dropped); a verdict judged by the writer itself, which would grade its own work | agreed |
 | HLD-130 | No list of stories (owner, 2026-11-23): the backlog is the one list, its « Story » column says which items have one, and each item's panel opens its story page; « User stories » leaves the navigation. Alternative: a stories screen with its own list and an « À rédiger » section (mocked on 2026-11-23), a second list to keep in step with the backlog's tabs | agreed |
 | HLD-131 | « Validation PO » (owner, 2026-11-24): the PO's decision that a version is ready despite code's checks is stored with that version, so a regenerated version starts without it, and the one readiness rule counts it: ready, the failed checks still named, so the override stays visible on the page and in the assistant; no AI call. Alternatives: a decision on the item (a new text would inherit a decision taken on another), a verdict the portal overrides on its own (two rules for one answer) | agreed |
+| HLD-132 | The assistant asks before any change, held by code (owner, 2026-11-24): a command runs only when the assistant proposed that exact call in its previous turn and the PO has written since; otherwise the tool answers that a confirmation is needed and the assistant asks. A quoted feedback cannot trigger a write on its own. Alternative: the prompt alone, which a phrasing or a quote could talk out of it | agreed |
+| HLD-133 | The deeper « Pourquoi ? » is kept on the feature row (owner, 2026-11-24): the latest explanation and its date, written by the explain service, as the analysis sits on the feedback row; replaces the `explanation` table (HLD-056, dropped). Alternatives: a table of explanations (a history nobody asked for), the conversation (the text buried in content blocks) | agreed |
+| HLD-134 | The assistant reuses, never duplicates (owner, 2026-11-24): each tool calls a function a route already calls, and the only AI calls a tool starts are the existing prioritizer and writer; analysis is not an assistant action (the scheduler runs it, the screen keeps « Analyser maintenant »); the next sprint is the prioritizer's stored cards against the capacity setting. The SDK's tool runner stays the loop (§11) | agreed |
 
 ## Traceability
 
@@ -421,7 +421,7 @@ The register of this document: every design item and decision, where it is descr
 | HLD-053 | Tables `theme`, `feedback_theme` | §8.2 | BRD-104 |
 | HLD-054 | Tables `feature` (of kind feature or bug; the starting backlog; the roadmap's points as a locked effort; status livré; target sprint, actual points), `feature_feedback` | §8.2 | BRD-105, BRD-106, BRD-110, BRD-111, BRD-112, BRD-117, BRD-118, BRD-162, BRD-169, BRD-170, BRD-404 |
 | HLD-055 | Table `story` | §8.2 | BRD-120, BRD-124, BRD-173 |
-| HLD-056 | Table `explanation` | §8.2 | BRD-115 |
+| HLD-056 | Table `explanation`: dropped 2026-11-24, replaced by HLD-133 | §8.2 | BRD-115 |
 | HLD-057 | Table `ai_call` | §8.2 | BRD-150, BRD-309 |
 | HLD-058 | Table `scheduler_run` | §8.2 | BRD-306, BRD-309 |
 | HLD-059 | Table `conversation` | §8.2 | BRD-130 |
@@ -482,6 +482,9 @@ The register of this document: every design item and decision, where it is descr
 | HLD-129 | Readiness for a sprint computed in code from three checks | BRD-171, BRD-307 |
 | HLD-130 | No list of stories: the backlog is the one list | BRD-172, BRD-308 |
 | HLD-131 | « Validation PO » stored with the version, counted by the one readiness rule | BRD-173, BRD-201 |
+| HLD-132 | The assistant's commands wait for the PO's next message, held by code | BRD-131, BRD-201 |
+| HLD-133 | The deeper « Pourquoi ? » on the feature row | BRD-115 |
+| HLD-134 | The assistant reuses the screens' reads and commands, analysis aside | BRD-131, BRD-132, BRD-307 |
 
 ### Gaps
 

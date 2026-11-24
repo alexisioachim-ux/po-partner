@@ -2,7 +2,7 @@
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
-Version 1.7, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
+Version 1.8, 2026-11-24. Scope: the business only. The problem, the people, the objectives, the scope, what the PO must be able to do, the business rules, the quality expected at business level, the demonstration data and the acceptance of the PoC. Top of the trace chain (CLAUDE.md rule 9): its items trace to the client's brief (Traceability); the items of HLD and ARCHITECTURE trace to them, the LLD's to those, the TEST_BOOK's to the LLD's and to the acceptance and objectives here.
 
 Maintained from 2026-11-19: updated in the same turn as any change of scope, capability, rule, target or acceptance. Every item has an ID `BRD-nnn` whose hundreds digit gives its kind: 0xx objectives (00x) and jobs (01x), 1xx functional requirements, 2xx business rules, 3xx quality requirements, 4xx demonstration data, 5xx acceptance scenarios, 6xx hypotheses, 7xx open questions, 8xx constraints (80x) and assumptions (81x). Other documents cite the ID (`BRD-117`), never restate the item. Every item is `agreed` (decided with the owner) or `proposed` (waiting for the owner). IDs are never reused or renumbered; an item given up is marked `dropped`, not deleted.
 
@@ -177,8 +177,8 @@ Priority is MoSCoW for this phase. Traces to: a capability of the brief (C1–C9
 | ID | Requirement | Priority | Traces to | Status |
 | --- | --- | --- | --- | --- |
 | BRD-130 | A chat on every screen, in French, that answers from stored data: what is rising this week, why A is above B (naming the trade-off from the stored rationales) | Must | C6, BRD-011, BRD-012 | agreed |
-| BRD-131 | The assistant runs the same actions as the screens (analyse now, prioritise, write a story, override), asks before any change, and shows each step it takes | Should | BRD-012, BRD-013 | agreed |
-| BRD-132 | Asked to prepare a sprint of N points, the assistant proposes a set within capacity | Should | BRD-012 | agreed |
+| BRD-131 | The assistant runs the screens' actions (prioritise now, edit the backlog, add a roadmap item, write or validate a story), asks before any change, and shows each step it takes. Analysing new feedback is not one of them: the scheduler does it, and the screen's « Analyser maintenant » (owner, 2026-11-24) | Should | BRD-012, BRD-013 | agreed |
+| BRD-132 | Asked to prepare the next sprint, the assistant explains the next sprint's suggestions and arbitrages (BRD-211) within the capacity the PO set (BRD-140), and applies those the PO accepts; a capacity typed in the chat is not used (owner, 2026-11-24) | Should | BRD-012 | agreed |
 
 ### 6.5 Administration — the PO owns the criteria
 
@@ -239,7 +239,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | BRD-304 | Privacy (GDPR): BRD-207 holds in the database, the logs and the AI records; outside its source, feedback text goes only to the AI provider, inside a call, and PO Partner never stores it | agreed |
 | BRD-305 | Access: only invited people (the PO, the PoC reviewers) reach the portal; the administration screen needs a second secret; access closes after the PoC review | agreed |
 | BRD-306 | Resilience: every screen renders from stored results when the AI is unreachable; a failed analysis is retried at the next run, one problem feedback never holds back the others, and a feedback that still cannot be analysed after a few attempts is shown as not analysed, with its link to the original: no feedback is lost | agreed (retry rule decided by the owner, 2026-11-19) |
-| BRD-307 | Consistency: the screens and the assistant show the same data and run the same actions | agreed |
+| BRD-307 | Consistency: the screens and the assistant show the same data; the assistant runs the screens' actions, analysis aside (BRD-131) | agreed |
 | BRD-308 | Usability: a PO uses it without training; three screens follow the weekly workflow, the dashboard first, each opening on what needs a decision, and every backlog item opens its story; actions are one click, the assistant is on every screen | agreed (four screens: owner's change, 2026-11-19; three screens and the story from the backlog: owner, 2026-11-23) |
 | BRD-309 | Accountability: every AI call is recorded with what triggered it, its cost and its outcome | agreed |
 | BRD-310 | Language: French for everything the PO sees, AI outputs included | agreed |
@@ -266,7 +266,7 @@ The owner's changes of 2026-11-19 to the portal, confirmed when the first screen
 | BRD-503 | Backlog: the changed candidates are re-prioritised; "Pourquoi ?" on the top item; the next sprint's cards say why, with figures, where broad demand meets a strategic account | BRD-110 to BRD-116, BRD-206, BRD-211 | agreed |
 | BRD-504 | The PO disagrees: effort changed, the ranking updates at once, "ajusté par le PO"; a later run keeps the value | BRD-117, BRD-201, BRD-302 | agreed |
 | BRD-505 | Story for the top item: criteria, complexity, open questions; regenerated with "découpe en deux", two split items, both versions kept; copied as Markdown | BRD-120 to BRD-125 | agreed |
-| BRD-506 | Assistant: "Pourquoi A passe devant B ?" answered from the stored rationales naming the trade-off; "Prépare le sprint avec 40 points" proposes a set within capacity and asks before any change | BRD-130 to BRD-132 | agreed |
+| BRD-506 | Assistant: "Pourquoi A passe devant B ?" answered from the stored rationales naming the trade-off; "Prépare le prochain sprint" explains the next sprint's suggestions and arbitrages within capacity and asks before any change | BRD-130 to BRD-132 | agreed |
 | BRD-507 | Privacy shown: a stored feedback holds no name, email or raw text, and opens its original in the source | BRD-207, BRD-108 | proposed |
 | BRD-508 | Administration: a rulebook edited (capacity, for instance); the backlog is flagged for re-prioritisation | BRD-140, BRD-141 | proposed |
 
@@ -383,3 +383,4 @@ Where each BRD item is designed, built and verified: the Traceability registers 
 | 1.5 | 2026-11-23 | Owner's decisions on the sprint recommendation: trade-offs become the next sprint's cards, suggestions and arbitrages, which never change a MoSCoW label (new BRD-211; BRD-116, BRD-161, BRD-503 and the C6 register amended); the AI's narrative is kept but not shown |
 | 1.6 | 2026-11-23 | Owner's decisions on the stories (M20): « Prête pour le sprint ? » from the PO's rules, two answers, a story to split stays not ready (new BRD-171); stories reached from the backlog, no separate list (new BRD-172); three workflow screens (§5.1, BRD-308); the C7 register follows |
 | 1.7 | 2026-11-24 | Owner's decision: « Validation PO », the PO's word over the readiness checks, per version (new BRD-173; BRD-171 and the C7 register follow) |
+| 1.8 | 2026-11-24 | Owner's decisions on the assistant: it runs the screens' actions, analysis aside (BRD-131, BRD-307); « Prépare le prochain sprint » works within the capacity the PO set, not a figure typed in the chat (BRD-132, BRD-506) |
