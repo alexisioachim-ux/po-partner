@@ -36,7 +36,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function errorMessage(response: Response): Promise<string> {
+/** The API's `detail` of a refused request, else its status text; shared with the stream client (M23). */
+export async function errorMessage(response: Response): Promise<string> {
   try {
     const body = await response.json();
     if (typeof body.detail === "string") return body.detail;

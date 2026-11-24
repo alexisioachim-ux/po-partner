@@ -7,6 +7,7 @@
 // asks the points the item actually took, prefilled with its effort (BRD-118). A roadmap item gets its own
 // panel: outside the AI (HLD-125), it has a status, a sprint and the PO's points, nothing to explain.
 // Both panels open the item's story page from « User story », beside MoSCoW and the status (M20).
+// Below the folded details, the assistant's deeper « Pourquoi ? » and « Approfondir » (M23, ExplanationCard).
 import { useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
@@ -17,6 +18,7 @@ import type { discard } from "../../lib/edits";
 import { formatNumber, formatScore, plural } from "../../lib/format";
 import { CHANNEL, MOSCOW, MOSCOW_ORDER, RICE, STATUS, STATUS_ORDER, TREND, isClosed } from "../../lib/labels";
 import { sprintLabel } from "../../lib/sprint";
+import { ExplanationCard } from "./ExplanationCard";
 import { draftOf, formulaOf, readTyped, scaleText, showValue, unitOf } from "./riceDisplay";
 
 const QUOTES_SHOWN = 3;
@@ -152,6 +154,8 @@ export function WhyPanel({
           </div>
         </div>
       </details>
+
+      <ExplanationCard key={item.id} featureId={item.id} detail={detail} />
     </aside>
   );
 }

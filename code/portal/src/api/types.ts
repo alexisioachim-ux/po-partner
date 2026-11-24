@@ -150,6 +150,8 @@ export interface FeatureDetail extends FeatureView {
   by_plan: Record<string, number>;
   evidence: Evidence[];
   theme_counts_by_week: Record<string, number>;
+  explanation: string | null; // the latest deeper « Pourquoi ? » (M22, HLD-133)
+  explained_at: Iso | null;
 }
 
 /** Everything the PO staged for one item: what `POST /backlog/simulation` and `/backlog/edits` take. */
@@ -302,3 +304,36 @@ export interface StoryAnswer {
   cost_usd: Usd;
   latency_ms: number;
 }
+
+/** Where the PO writes to the assistant from: the screen, and the item open on it (M23, LLD §33). */
+export interface ChatScreen {
+  name: string;
+  feature_id: string | null;
+}
+
+/** One event of an assistant turn, as `POST /chat` and `/features/{id}/explanation` stream them (LLD §33). */
+export type ChatEvent =
+  | { event: "tool_call"; data: { id: string; tool: string; label: string } }
+  | { event: "tool_result"; data: { id: string; ok: boolean; needs_confirmation: boolean; duration_ms: number } }
+  | { event: "text_delta"; data: { text: string } }
+  | { event: "done"; data: { conversation_id: string; text: string; cost_usd: Usd; duration_ms: number } }
+  | { event: "error"; data: { conversation_id: string; reason: string } };
+
+/** `GET /conversations/{id}`: the turns as the PO saw them, never Claude's raw blocks. */
+export interface Conversation {
+  id: string;
+  kind: "chat" | "explanation";
+  feature_id: string | null;
+  created_at: Iso;
+  turns: ConversationTurn[];
+}
+
+export interface ConversationTurn {
+  at: Iso;
+  message: string;
+  answer: string | null;
+  failure: string | null; // why there is no answer: rounds_cap, answer_cut, refusal, api_error, internal
+  steps: { label: string; ok: boolean; needs_confirmation: boolean }[];
+  cost_usd: Usd;
+}
+
