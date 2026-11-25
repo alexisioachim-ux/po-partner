@@ -2,7 +2,7 @@
 """The analyst's answer, as a Pydantic schema sent to Claude as structured output (HLD-103).
 
 Only closed lists are constrained here (kinds, sentiment, urgency). Lengths and
-counts (quote length, three to five highlights) are guardrails in code
+counts (quote length, the lines of the highlights list) are guardrails in code
 (`backend/domain/guardrails.py`): the API ignores string and list limits, and a
 whole batch should not fail on one of them.
 Trends are not asked for: code computes them from counts per week (HLD-040).
@@ -68,4 +68,6 @@ class AnalysisReport(BaseModel):
     analyses: list[FeedbackAnalysis] = Field(description="One per feedback of the batch")
     themes: list[ThemeDefinition] = Field(description="Every theme named in this answer")
     candidates: list[Candidate]
-    highlights: list[str] = Field(description="Three to five bullets for the PO, in French")
+    highlights: list[str] = Field(
+        description="The PO's list of highlights, updated, most important first, in French"
+    )

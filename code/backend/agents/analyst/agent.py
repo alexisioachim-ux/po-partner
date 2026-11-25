@@ -6,6 +6,9 @@ plan, role, area, NPS and the text; never the author or the email (HLD-113). Sho
 (`F01`, `F02`, ...) cost fewer tokens than UUIDs and cannot be miscopied; the
 returned map turns them back into feedback ids. The reference data and the batch
 go as JSON, so a customer's text cannot break the structure, whatever it holds.
+
+The PO's « Points saillants » go with the batch (M29): the analyst returns the list
+updated, at most `highlights_max` lines, most important first.
 """
 
 import json
@@ -55,13 +58,21 @@ def analyse_batch(
     vocabulary: Sequence[ThemeDefinition],
     feature_titles: Sequence[str],
     items: Sequence[AnalystItem],
+    *,
+    highlights: Sequence[str],
+    highlights_max: int,
 ) -> AnalystRun:
-    """Analyse `items` in one call; `rulebooks` holds the texts named in `ANALYST_RULEBOOKS`."""
+    """Analyse `items` in one call; `rulebooks` holds the texts named in `ANALYST_RULEBOOKS`.
+
+    `highlights` is the PO's list as it stands, `highlights_max` the lines it may keep.
+    """
     if not items:
         raise ValueError("an analysis needs at least one feedback")
     refs = [f"F{number:02d}" for number in range(1, len(items) + 1)]
     system_blocks = [PROMPT, *(rulebooks[name] for name in ANALYST_RULEBOOKS)]
-    user_content = _user_content(refs, items, vocabulary, feature_titles)
+    user_content = _user_content(
+        refs, items, vocabulary, feature_titles, highlights, highlights_max
+    )
     result = call_agent(client, settings, system_blocks, user_content, AnalysisReport)
     feedback_ids = dict(zip(refs, (item.feedback_id for item in items), strict=True))
     return AnalystRun(result=result, feedback_ids=feedback_ids)
@@ -72,8 +83,10 @@ def _user_content(
     items: Sequence[AnalystItem],
     vocabulary: Sequence[ThemeDefinition],
     feature_titles: Sequence[str],
+    highlights: Sequence[str],
+    highlights_max: int,
 ) -> str:
-    """The JSON object the prompt describes: vocabulary, existing features, the batch."""
+    """The JSON object the prompt describes: vocabulary, existing features, highlights, the batch."""
     feedbacks = [
         {
             "ref": ref,
@@ -90,6 +103,8 @@ def _user_content(
     content = {
         "theme_vocabulary": [theme.model_dump() for theme in vocabulary],
         "existing_features": list(feature_titles),
+        "current_highlights": list(highlights),
+        "highlights_max": highlights_max,
         "feedbacks": feedbacks,
     }
     return json.dumps(content, ensure_ascii=False)

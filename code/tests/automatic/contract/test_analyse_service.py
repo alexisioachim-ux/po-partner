@@ -26,6 +26,7 @@ from backend.domain.enumerations import (
 )
 from backend.domain.trends import counts_by_week
 from backend.repository.locks import analysis_lock
+from backend.repository.settings import read_setting
 from backend.repository.tables import (
     AiCall,
     Customer,
@@ -561,3 +562,33 @@ def test_names_emails_phones_and_texts_reach_no_row_and_no_log(analyse_session, 
     for private in ("zéphyrine", "vaudoyer", email, phone, feedback_text.casefold()):
         assert private not in stored
         assert private not in logged
+
+
+# --- the PO's « Points saillants » (M29) ---------------------------------------------------
+
+
+def test_the_analyst_gets_the_pos_highlights_and_how_many_lines_it_may_keep(analyse_session):
+    session = analyse_session
+    the_pos_list = ["Point témoin A du PO.", "Point témoin B du PO."]
+    session.add(
+        AiCall(
+            agent="analyst",
+            model="claude-opus-5-5",
+            output={"highlights": the_pos_list},
+            created_at=utc_now() - timedelta(seconds=1),  # the newest stored, older than this run
+        )
+    )
+    session.commit()
+    add_feedbacks(session, 1)
+    updated = ["Point témoin C, plus urgent.", *the_pos_list]
+    claude = FakeClaude(answer([analysis("F01")], highlights=updated))
+
+    analyse(session, claude, FakeSource(session, [source_item(1)]))
+
+    sent = json.loads(json.loads(claude.requests[0].content)["messages"][0]["content"])
+    assert sent["current_highlights"] == the_pos_list
+    assert sent["highlights_max"] == read_setting(session, "highlights.kept")
+    stored = session.exec(
+        select(AiCall).where(AiCall.agent == "analyst").order_by(col(AiCall.created_at).desc())
+    ).first()
+    assert stored.output["highlights"] == updated  # the list as it now stands

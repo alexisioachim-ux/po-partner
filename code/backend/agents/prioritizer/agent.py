@@ -2,8 +2,10 @@
 """One prioritizer call: a batch of customer requests in, a typed `PrioritizationReport` out.
 
 The prioritizer sees, per item, a short ref, its kind, title, description, status,
-theme and trend, its evidence summed up (counts by role, plan, urgency and
-sentiment, a few scrubbed quotes) and the values and MoSCoW label the PO locked;
+theme and trend, its evidence summed up (counts by urgency and sentiment, a few
+scrubbed quotes) and the values and MoSCoW label the PO locked. Role and plan are
+left out (M30, BRD-206): only the form gives them, so weighing them would rank a
+request lower for the channel it came through; the PO sees them and decides.
 beside them, the open customer requests in short (with their distinct customers,
 rank and the sprint the PO planned them into, for the trade-offs of BRD-211), the
 scales, and the points still free in the next sprint once the PO's plan is
@@ -28,6 +30,7 @@ from backend.domain.scoring import RiceScales
 
 PRIORITIZER = "prioritizer"  # the agent's name: its settings are `agent.prioritizer`
 PRIORITIZER_RULEBOOKS = ("product-context", "judgement-rules")  # in system-block order
+NOT_WEIGHED = ("by_role", "by_plan")  # evidence not every channel carries (M30, BRD-206)
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
 
 
@@ -112,7 +115,11 @@ def _user_content(
                 "status": item.status.value,
                 "theme": item.theme,
                 "theme_trend": item.theme_trend.value if item.theme_trend else None,
-                "evidence": asdict(item.evidence),
+                "evidence": {
+                    name: value
+                    for name, value in asdict(item.evidence).items()
+                    if name not in NOT_WEIGHED
+                },
                 "locked": item.locked,
                 "moscow_locked": item.moscow_locked,
             }

@@ -11,7 +11,8 @@ One call analyses one batch, under the analysis lock, so a scheduler run and an
    again without it, so its feedbacks wait, no attempt counted, while the other
    channels' are analysed (M24: a channel never blocks the product);
 3. read what the analyst is shown (its settings, rulebooks, themes, feature
-   titles), then commit: no transaction stays open during the call;
+   titles, the PO's « Points saillants » as they stand, M29), then commit: no
+   transaction stays open during the call;
 4. call the analyst;
 5. check the answer in code (guardrails), write the `ai_call` row with what was
    kept, commit: the trace survives whatever follows;
@@ -65,6 +66,7 @@ from backend.repository.analyse_queries import (
 )
 from backend.repository.feature_queries import lock_features
 from backend.repository.locks import analysis_lock
+from backend.repository.read_models import calls_with_highlights
 from backend.repository.settings import read_rulebook, read_setting, read_trend_rule
 from backend.repository.tables import (
     Feature,
@@ -81,7 +83,7 @@ log = logging.getLogger("backend.services.analyse")
 BATCH_SIZE_KEY = "analysis.batch_size"
 MAX_ATTEMPTS_KEY = "analysis.max_attempts"
 QUOTE_MAX_CHARS_KEY = "guardrails.quote_max_chars"
-MAX_HIGHLIGHTS_KEY = "guardrails.max_highlights"
+HIGHLIGHTS_KEPT_KEY = "highlights.kept"
 FREE_MAIL_DOMAINS_KEY = "guardrails.free_mail_domains"
 
 
@@ -141,6 +143,7 @@ class _AnalystContext:
     vocabulary: list[ThemeDefinition]
     theme_ids: dict[str, UUID]  # by normalised name
     features: list[KnownFeature]
+    highlights: list[str]  # the PO's « Points saillants » as they stand (M29)
 
     @property
     def feature_titles(self) -> list[str]:
@@ -194,6 +197,8 @@ def _analyse_next_batch(
         context.vocabulary,
         context.feature_titles,
         analyst_items,
+        highlights=context.highlights,
+        highlights_max=settings.limits.highlights_kept,
     )
     guarded = _guard(run, items, context, settings)
     row = run.result.ai_call
@@ -242,7 +247,7 @@ def _read_settings(session: Session) -> AnalysisSettings:
         free_mail_domains=read_setting(session, FREE_MAIL_DOMAINS_KEY),
         limits=GuardrailLimits(
             quote_max_chars=read_setting(session, QUOTE_MAX_CHARS_KEY),
-            max_highlights=read_setting(session, MAX_HIGHLIGHTS_KEY),
+            highlights_kept=read_setting(session, HIGHLIGHTS_KEPT_KEY),
         ),
         trend_rule=read_trend_rule(session),
     )
@@ -258,8 +263,9 @@ def _choose_batch(session: Session, sources: Collection[Source], batch_size: int
 
 
 def _read_context(session: Session) -> _AnalystContext:
-    """The analyst's settings and rulebooks, the theme vocabulary and the open features."""
+    """The analyst's settings and rulebooks, the themes, the open features, the PO's highlights."""
     themes = all_themes(session)
+    latest = calls_with_highlights(session, ANALYST, limit=1)
     return _AnalystContext(
         agent=load_agent_settings(session, ANALYST),
         rulebooks={name: read_rulebook(session, name) for name in ANALYST_RULEBOOKS},
@@ -272,6 +278,7 @@ def _read_context(session: Session) -> _AnalystContext:
             KnownFeature(id=feature.id, title=feature.title, kind=FeatureKind(feature.kind))
             for feature in open_features(session)
         ],
+        highlights=list(latest[0].output["highlights"]) if latest else [],
     )
 
 

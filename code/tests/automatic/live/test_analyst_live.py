@@ -15,7 +15,8 @@ from backend.agents.analyst.agent import ANALYST, ANALYST_RULEBOOKS, AnalystItem
 from backend.agents.runtime import create_claude_client, load_agent_settings
 from backend.config import load_config
 from backend.domain.enumerations import AiCallOutcome
-from backend.repository.settings import read_rulebook
+from backend.repository.read_models import calls_with_highlights
+from backend.repository.settings import read_rulebook, read_setting
 from backend.sources.airtable import AirtableSource
 
 
@@ -46,7 +47,20 @@ def test_the_real_records_are_analysed_once_each_with_verbatim_quotes(session):
     settings = load_agent_settings(session, ANALYST)
     rulebooks = {name: read_rulebook(session, name) for name in ANALYST_RULEBOOKS}
 
-    run = analyse_batch(create_claude_client(config), settings, rulebooks, [], [], items)
+    latest = calls_with_highlights(session, ANALYST, limit=1)  # M29: the PO's list as it stands
+    highlights = list(latest[0].output["highlights"]) if latest else []
+    kept = read_setting(session, "highlights.kept")
+
+    run = analyse_batch(
+        create_claude_client(config),
+        settings,
+        rulebooks,
+        [],
+        [],
+        items,
+        highlights=highlights,
+        highlights_max=kept,
+    )
 
     row, report = run.result.ai_call, run.result.output
     feedbacks = len(items)
@@ -81,4 +95,5 @@ def test_the_real_records_are_analysed_once_each_with_verbatim_quotes(session):
     used = {name for analysis in report.analyses for name in analysis.themes}
     used |= {candidate.theme for candidate in report.candidates}
     assert used <= {theme.name for theme in report.themes}
-    assert report.highlights
+    assert 0 < len(report.highlights) <= kept  # the PO's list, updated (M29)
+    print("highlights before:", *highlights, "after:", *report.highlights, sep="\n- ")

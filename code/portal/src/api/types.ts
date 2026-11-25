@@ -244,7 +244,7 @@ export interface Overview {
   workspace: { product: string; po_name: string };
   figures: { new_feedbacks: number; new_themes: number; rank_changes: number };
   to_decide: DecisionCard[];
-  highlights: { items: string[]; calls: number; feedbacks: number; cost_usd: Usd; latest_at: Iso | null };
+  highlights: { items: string[]; new_items: string[]; updated_at: Iso | null };
   scheduler: {
     last_run_at: Iso | null;
     last_run_status: string | null;

@@ -1,6 +1,7 @@
 // Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.
 // Tableau de bord (HLD-070, BRD-160, BRD-161), in four sections: what changed since the last visit; what
-// waits for a decision; what the customers say (the week's highlights, then the themes; a chosen theme opens
+// waits for a decision; what the customers say (« Points saillants », the list the analyst keeps up to date,
+// its new lines marked (M29), then the themes; a chosen theme opens
 // its latest feedbacks and the items it feeds); the agents' last nightly review (M28). The colours are the
 // Backlog's: customer requests in blue, themes in their trend's colour, the ranking in the roadmap's navy.
 import { useState } from "react";
@@ -9,7 +10,7 @@ import { Link } from "react-router";
 import { useOverview, useThemes } from "../../api/queries";
 import { AiMark, Icon } from "../../components/Icon";
 import { ErrorBanner, Loading } from "../../components/States";
-import { absoluteTime, formatUsd, plural, sinceLabel } from "../../lib/format";
+import { absoluteTime, sinceLabel } from "../../lib/format";
 import { AgentReviewCard } from "./AgentReviewCard";
 import { DecisionList } from "./DecisionList";
 import { ThemeGrid } from "./ThemeGrid";
@@ -90,16 +91,11 @@ export function DashboardScreen() {
         <div className="card card-ai">
           <div className="spread">
             <h3 className="h3">Points saillants</h3>
-            {view.highlights.latest_at && (
-              <AiMark
-                title={`Rédigés par l'analyste · ${plural(view.highlights.calls, "analyse")} · ${plural(
-                  view.highlights.feedbacks,
-                  "feedback",
-                )} · ${formatUsd(view.highlights.cost_usd)} · dernière le ${absoluteTime(view.highlights.latest_at)}`}
-              />
+            {view.highlights.updated_at && (
+              <AiMark title={`Tenus à jour par l'analyste · mis à jour le ${absoluteTime(view.highlights.updated_at)}`} />
             )}
           </div>
-          <Highlights items={view.highlights.items} />
+          <Highlights items={view.highlights.items} newItems={view.highlights.new_items} />
         </div>
         <h3 className="h3">Motifs récurrents</h3>
         {themes.isPending && <Loading blocks={1} />}
@@ -120,7 +116,7 @@ export function DashboardScreen() {
   );
 }
 
-function Highlights({ items }: { items: string[] }) {
+function Highlights({ items, newItems }: { items: string[]; newItems: string[] }) {
   const [all, setAll] = useState(false);
   if (items.length === 0) {
     return <p className="empty">Aucun feedback analysé pour l'instant : les points saillants arrivent avec la première analyse.</p>;
@@ -132,7 +128,10 @@ function Highlights({ items }: { items: string[] }) {
         {shown.map((text) => (
           <li key={text}>
             <span className="b" />
-            <span>{text}</span>
+            <span>
+              {text}
+              {newItems.includes(text) && <span className="chip chip-ai hl-new">Nouveau</span>}
+            </span>
           </li>
         ))}
       </ul>

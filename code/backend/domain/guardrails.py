@@ -43,12 +43,12 @@ REF_SEPARATORS = re.compile(r"[\s,;]+|\bet\b|\band\b")  # between refs: « F03, 
 
 
 class GuardrailLimits(BaseModel):
-    """The limits the PO sets (`guardrails.*` settings)."""
+    """The limits the PO sets (`guardrails.quote_max_chars`, `highlights.kept`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     quote_max_chars: PositiveInt
-    max_highlights: PositiveInt
+    highlights_kept: PositiveInt  # the lines of the PO's list the analyst keeps (M29)
 
 
 @dataclass(frozen=True)
@@ -205,7 +205,7 @@ def _guard_highlights(
     kept = [
         text for text in (fix.text(_without_refs(text, refs, fix)) for text in highlights) if text
     ]
-    limit = fix.limits.max_highlights
+    limit = fix.limits.highlights_kept
     fix.counts["highlights_dropped"] += max(0, len(kept) - limit)
     return kept[:limit]
 

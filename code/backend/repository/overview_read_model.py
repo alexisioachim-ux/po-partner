@@ -6,8 +6,9 @@ the browser, else the Monday of the current week. It holds:
 
 - what changed since then: new feedbacks, new themes, items whose rank moved;
 - « À décider »: the cards of `backend.domain.decisions`, from stored facts only;
-- the highlights of every analyst call since then (else the latest call's),
-  newest first, each once: the week's highlights without a new table or AI call;
+- « Points saillants » (M29): the first lines of the list the analyst keeps up to
+  date at each analysis, the ones new since the list before marked; whatever
+  `since` is, it is the list as it stands, without a new table or AI call;
 - the scheduler's state for the top bar (last run, interval, stale or failing,
   the channels read) and what the AI cost today (UTC day);
 - the nightly review (M28): each agent's average and the outputs scored below the
@@ -35,6 +36,7 @@ from backend.domain.review import REVIEWED_AGENTS, REVIEWER
 from backend.repository.backlog_read_model import backlog
 from backend.repository.read_models import (
     RunView,
+    calls_with_highlights,
     last_run,
     list_themes,
     reference_time,
@@ -44,6 +46,7 @@ from backend.repository.settings import read_setting
 from backend.repository.tables import AiCall, Feature, Feedback, Theme, utc_now
 
 ANALYST = "analyst"
+HIGHLIGHTS_SHOWN_SETTING = "highlights.shown"
 REFRESH_SECONDS_SETTING = "portal.refresh_seconds"
 STALE_AFTER_RUNS_SETTING = "portal.stale_after_runs"
 FLAG_BELOW_SETTING = "review.flag_below"
@@ -77,13 +80,17 @@ class DecisionCardView(BaseModel):
 
 
 class HighlightsView(BaseModel):
-    """The analyst's highlights since the reference time, and what they cost."""
+    """« Points saillants »: the shown lines of the PO's list, the new ones, when it was updated.
+
+    The analyst keeps up to `highlights.kept` lines, most important first; only the
+    first `highlights.shown` leave the back end, so the screens and the assistant
+    read the same lines (BRD-307). A line is new when it was not among the shown
+    lines of the list before.
+    """
 
     items: list[str]
-    calls: int
-    feedbacks: int
-    cost_usd: Decimal
-    latest_at: datetime | None
+    new_items: list[str]
+    updated_at: datetime | None
 
 
 class SchedulerStatusView(BaseModel):
@@ -158,7 +165,7 @@ def overview(
         workspace=WorkspaceView(**read_setting(session, WORKSPACE_SETTING)),
         figures=_figures(session, reference),
         to_decide=_to_decide(session, reference, scheduler, last),
-        highlights=_highlights(session, reference),
+        highlights=_highlights(session),
         scheduler=scheduler,
         cost_today_usd=_cost_since(session, datetime.combine(now.date(), time(), tzinfo=UTC)),
         refresh_seconds=read_setting(session, REFRESH_SECONDS_SETTING),
@@ -226,20 +233,18 @@ def _to_decide(
     ]
 
 
-def _highlights(session: Session, since: datetime) -> HighlightsView:
-    """The highlights of the analyst calls since `since`, else of the latest call; each once."""
-    calls = successful_calls(session, ANALYST, since=since) or successful_calls(
-        session, ANALYST, limit=1
-    )
-    items = list(
-        dict.fromkeys(text for call in calls for text in (call.output or {}).get("highlights", []))
-    )
+def _highlights(session: Session) -> HighlightsView:
+    """The first shown lines of the PO's list, the ones new since the list before, its date."""
+    shown = read_setting(session, HIGHLIGHTS_SHOWN_SETTING)
+    latest, *before = calls_with_highlights(session, ANALYST, limit=2) or [None]
+    if latest is None:
+        return HighlightsView(items=[], new_items=[], updated_at=None)
+    items = latest.output["highlights"][:shown]
+    seen = before[0].output["highlights"][:shown] if before else []
     return HighlightsView(
         items=items,
-        calls=len(calls),
-        feedbacks=sum(len((call.output or {}).get("analyses", [])) for call in calls),
-        cost_usd=sum((call.cost_usd for call in calls), Decimal(0)),
-        latest_at=calls[0].created_at if calls else None,
+        new_items=[item for item in items if item not in seen],
+        updated_at=latest.created_at,
     )
 
 

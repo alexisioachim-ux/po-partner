@@ -77,9 +77,20 @@ def analyst_settings() -> AgentSettings:
     )
 
 
+HIGHLIGHTS = ["Un point témoin déjà dans la liste du PO."]
+HIGHLIGHTS_MAX = 10
+
+
 def run(fake: FakeClaude, items=ITEMS):
     return analyse_batch(
-        fake.client(), analyst_settings(), RULEBOOKS, VOCABULARY, FEATURE_TITLES, items
+        fake.client(),
+        analyst_settings(),
+        RULEBOOKS,
+        VOCABULARY,
+        FEATURE_TITLES,
+        items,
+        highlights=HIGHLIGHTS,
+        highlights_max=HIGHLIGHTS_MAX,
     )
 
 
@@ -113,9 +124,19 @@ def test_the_user_content_is_json_with_refs_in_order_and_no_identity():
     fake = FakeClaude(ANSWERED)
     run(fake)
     content = sent_user_content(fake)
-    assert set(content) == {"theme_vocabulary", "existing_features", "feedbacks"}
+    assert set(content) == {
+        "theme_vocabulary",
+        "existing_features",
+        "current_highlights",
+        "highlights_max",
+        "feedbacks",
+    }
     assert content["theme_vocabulary"] == [theme.model_dump() for theme in VOCABULARY]
     assert content["existing_features"] == FEATURE_TITLES
+    assert (content["current_highlights"], content["highlights_max"]) == (
+        HIGHLIGHTS,
+        HIGHLIGHTS_MAX,
+    )  # M29: the PO's list goes with the batch, to come back updated
     feedbacks = content["feedbacks"]
     assert [feedback["ref"] for feedback in feedbacks] == ["F01", "F02"]
     assert all(set(feedback) == FEEDBACK_KEYS for feedback in feedbacks)

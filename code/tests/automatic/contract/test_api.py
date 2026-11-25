@@ -6,7 +6,7 @@ replaced, so every route runs the real read models and services.
 """
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -22,7 +22,13 @@ from backend.api.app import create_app
 from backend.api.dependencies import ProcessResources
 from backend.config import load_config
 from backend.defaults import DEFAULTS_DIR
-from backend.domain.enumerations import FeatureOrigin, FeatureStatus, FeedbackStatus, Source
+from backend.domain.enumerations import (
+    AiCallOutcome,
+    FeatureOrigin,
+    FeatureStatus,
+    FeedbackStatus,
+    Source,
+)
 from backend.repository.locks import analysis_lock, prioritisation_lock
 from backend.repository.settings import load_defaults, read_calendar, read_setting
 from backend.repository.tables import (
@@ -586,13 +592,50 @@ def test_the_overview_counts_since_the_reference_time(api, backlog_session):
     assert view["since_last_visit"] is True
     assert view["figures"]["new_feedbacks"] >= 1 and view["figures"]["new_themes"] >= 1
     assert view["highlights"]["items"][0] == "Point témoin du tableau de bord."
-    assert view["highlights"]["feedbacks"] >= 2
+    assert view["highlights"]["updated_at"] is not None
     assert view["scheduler"]["sources"] == ["airtable"]
     assert view["scheduler"]["feedbacks_waiting"] >= 1
     assert view["workspace"] == read_setting(backlog_session, "portal.workspace")  # the PO's own
     assert Decimal(view["cost_today_usd"]) >= Decimal("0.02")
     assert len(view["to_decide"]) <= 5
     assert client.get("/overview").json()["since_last_visit"] is False
+
+
+def test_points_saillants_show_the_first_lines_of_the_pos_list_and_mark_the_new_ones(
+    api, backlog_session
+):
+    """M29: the list the analyst keeps; a failed call, or an emptied list, changes nothing."""
+    shown = read_setting(backlog_session, "highlights.shown")
+    earlier = [f"Point témoin {number}." for number in range(1, shown + 3)]  # beyond the shown
+    later = ["Point témoin brûlant.", *earlier]  # a new topic on top: the last shown steps back
+    start = utc_now()
+
+    def analyst_call(seconds: int, output: dict | None, outcome=AiCallOutcome.OK) -> AiCall:
+        made_at = start + timedelta(seconds=seconds)
+        return AiCall(
+            agent="analyst",
+            model="claude-opus-5-5",
+            output=output,
+            outcome=outcome,
+            created_at=made_at,
+        )
+
+    backlog_session.add_all(
+        [
+            analyst_call(1, {"highlights": earlier}),
+            analyst_call(2, {"highlights": later}),
+            analyst_call(3, None, outcome=AiCallOutcome.ERROR),
+            analyst_call(4, {"highlights": []}),
+        ]
+    )
+    backlog_session.commit()
+
+    view = api().get("/overview").json()["highlights"]
+
+    assert view["items"] == later[:shown]
+    assert view["new_items"] == ["Point témoin brûlant."]
+    assert earlier[shown - 1] not in view["items"]  # kept by the analyst, not shown
+    assert datetime.fromisoformat(view["updated_at"]) == start + timedelta(seconds=2)
 
 
 def test_feedbacks_filter_by_theme_and_themes_show_their_weeks_and_items(api, backlog_session):

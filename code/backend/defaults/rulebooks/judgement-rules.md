@@ -6,14 +6,14 @@ Les valeurs permises de chaque échelle et la capacité du sprint sont des régl
 
 ## Les quatre valeurs RICE
 
-- **Portée (reach)** : le nombre de clients, des équipes, touchés en un trimestre. On part des clients distincts qui en parlent, de leurs rôles et de leurs offres, puis on extrapole prudemment à la base de clients ; le raisonnement dit comment.
+- **Portée (reach)** : le nombre de clients, des équipes, touchés en un trimestre. On part des clients distincts qui en parlent, puis on extrapole prudemment à la base de clients ; le raisonnement dit comment.
 - **Impact**, du plus haut au plus bas de l'échelle : massif (change l'usage quotidien, ou évite le départ d'un client), fort, moyen, faible, minime.
-- **Confiance**, du plus haut au plus bas : plusieurs clients de segments différents décrivent le même besoin ; une preuve claire mais d'un seul segment, ou peu nombreuse ; une preuve mince ou indirecte, par exemple un seul retour.
+- **Confiance**, du plus haut au plus bas : plusieurs clients distincts décrivent clairement le même besoin ; une preuve claire mais peu nombreuse ; une preuve mince ou indirecte, par exemple un seul retour.
 - **Effort**, en points de story, l'unité de la capacité du sprint : les plus petites valeurs pour une modification ciblée, les valeurs moyennes pour une fonctionnalité qui touche une zone du produit, les grandes pour un chantier sur plusieurs zones ; la plus grande signale un chantier à découper.
 
 ## MoSCoW
 
-- **must** : indispensable ce trimestre : un bug bloquant pour beaucoup de clients ou pour un grand compte qui menace de partir, ou un objectif du trimestre qui ne peut pas être tenu sans lui ;
+- **must** : indispensable ce trimestre : un bug bloquant pour beaucoup de clients, ou un objectif du trimestre qui ne peut pas être tenu sans lui ;
 - **should** : important et bien étayé, mais pas indispensable ce trimestre ;
 - **could** : utile, avec une preuve mince ou un impact faible ;
 - **wont** : pas ce trimestre : hors des objectifs, ou trop coûteux pour ce qu'il apporte.
@@ -23,13 +23,14 @@ Le libellé MoSCoW vaut pour le trimestre ; le prochain sprint ne le change pas 
 ## Règles de preuve
 
 - Une preuve mince fait baisser la confiance ; elle ne change pas l'impact à elle seule.
-- La demande bruyante d'un grand compte pèse, mais elle est mise en regard de la demande large, et l'arbitrage est écrit.
+- L'urgence d'une demande portée par peu de clients est mise en regard de la demande large, et l'arbitrage est écrit.
+- Le rôle et l'offre des clients ne sont pas pesés, car tous les canaux ne les donnent pas ; le PO en décide.
 - Les objectifs du trimestre départagent deux éléments proches.
 - Un bug bloquant passe avant une nouvelle fonctionnalité de valeur comparable.
 
 ## Les raisonnements
 
-Une ou deux phrases par valeur, qui citent la preuve : combien de clients, quels segments et quelles offres, une courte citation. Aucune valeur sans sa raison. Ni nom de personne, ni nom d'entreprise cliente.
+Une ou deux phrases par valeur, qui citent la preuve : combien de clients, leur urgence, une courte citation. Aucune valeur sans sa raison. Ni nom de personne, ni nom d'entreprise cliente.
 
 ## La recommandation
 

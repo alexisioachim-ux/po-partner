@@ -772,3 +772,19 @@ def successful_calls(
     if limit is not None:
         query = query.limit(limit)
     return list(session.exec(query).all())
+
+
+def calls_with_highlights(session: Session, agent: str, limit: int) -> list[AiCall]:
+    """The agent's latest calls that kept a list of highlights, newest first (M29).
+
+    The first one's list is the PO's « Points saillants ». A failed call, or one whose
+    list the guardrails emptied, does not count, so it leaves the PO's list as it was.
+    """
+    has_list = func.jsonb_array_length(col(AiCall.output)["highlights"]) > 0
+    query = (
+        select(AiCall)
+        .where(AiCall.agent == agent, AiCall.outcome == AiCallOutcome.OK, has_list)
+        .order_by(col(AiCall.created_at).desc())
+        .limit(limit)
+    )
+    return list(session.exec(query).all())

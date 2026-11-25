@@ -134,11 +134,9 @@ def test_the_user_content_holds_scales_budget_backlog_and_items_under_refs():
             "status": "selected",
             "theme": "Thème témoin",
             "theme_trend": "rising",
-            "evidence": {
+            "evidence": {  # role and plan never sent: not every channel gives them (M30)
                 "feedbacks": 2,
                 "customers": 2,
-                "by_role": {"Designer": 2},
-                "by_plan": {"Pro": 2},
                 "by_urgency": {"high": 1, "medium": 1},
                 "by_sentiment": {"negative": 2},
                 "quotes": ["une citation"],

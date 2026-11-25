@@ -10,7 +10,7 @@ TEXTS = {
     "F02": "Le tableau met 10 secondes à charger. Léa, chez Acme Studio.",
 }
 SCRUBBER = Scrubber([Identity(author="Léa", email="lea@acme-studio.fr")], {"gmail.com"})
-LIMITS = GuardrailLimits(quote_max_chars=40, max_highlights=2)
+LIMITS = GuardrailLimits(quote_max_chars=40, highlights_kept=2)
 TITLES = ["Vue Gantt"]
 
 

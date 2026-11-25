@@ -2,7 +2,8 @@
   "analysis.batch_size": 30,
   "analysis.max_attempts": 3,
   "guardrails.quote_max_chars": 200,
-  "guardrails.max_highlights": 5,
+  "highlights.kept": 10,
+  "highlights.shown": 5,
   "guardrails.free_mail_domains": [
     "gmail.com", "googlemail.com", "yahoo.com", "yahoo.fr", "hotmail.com", "hotmail.fr",
     "outlook.com", "outlook.fr", "live.com", "live.fr", "msn.com", "icloud.com", "me.com",

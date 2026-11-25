@@ -90,11 +90,8 @@ def test_changed_items_are_estimated_with_their_reasons_and_ranked(backlog_sessi
     assert set(sent) == {"scales", "next_sprint_free_points", "backlog", "items"}
     assert [item["title"] for item in sent["items"]] == [new.title, changed.title]
     evidence = sent["items"][1]["evidence"]
-    assert (evidence["customers"], evidence["feedbacks"], evidence["by_role"]) == (
-        2,
-        2,
-        {"Designer": 2},
-    )
+    assert (evidence["customers"], evidence["feedbacks"]) == (2, 2)
+    assert "by_role" not in evidence and "by_plan" not in evidence  # M30, BRD-206
     assert evidence["quotes"] == ["citation témoin", "citation témoin"]
     [line] = [line for line in sent["backlog"] if line["title"] == changed.title]
     assert (line["customers"], line["sprint"]) == (2, None)  # BRD-211: the trade-offs' figures
