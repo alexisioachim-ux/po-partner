@@ -12,7 +12,16 @@ import { Icon } from "../../components/Icon";
 import type { StagedEdits } from "../../lib/edits";
 import { formatScore, plural } from "../../lib/format";
 import { MOSCOW, STATUS, isClosed } from "../../lib/labels";
-import { KIND_FILTERS, type KindFilter, keepKind, kindCounts, sprintName, sprintRows } from "../../lib/sprint";
+import {
+  KIND_FILTERS,
+  type KindFilter,
+  deliveredIn,
+  keepKind,
+  kindCounts,
+  latestDeliveredFirst,
+  sprintName,
+  sprintRows,
+} from "../../lib/sprint";
 import { storyColumn } from "../../lib/story";
 import { formulaOf } from "./riceDisplay";
 
@@ -51,7 +60,8 @@ export function BacklogTable({
   const current = TABS.find((entry) => entry.tab === tab)!;
   const planning = view.planning;
   const sprintOf = { current: planning.current, next: planning.next } as Record<Tab, typeof planning.current>;
-  const tabRows = view.items.filter(current.keep);
+  const kept = view.items.filter(current.keep);
+  const tabRows = tab === "delivered" ? latestDeliveredFirst(kept) : kept;
   const counts = kindCounts(tabRows);
   const rows = tab === "feedback" ? tabRows.filter((item) => keepKind(item, kind)) : tabRows;
   const count = (entry: (typeof TABS)[number]) =>
@@ -158,6 +168,7 @@ function Row({
   const stagedSprint = edit?.target_sprint !== undefined;
   const stagedMoscow = edit?.moscow !== undefined || edit?.unlock?.includes("moscow");
   const off = isClosed(item.status);
+  const delivered = deliveredIn(item);
   const carried = carriedOverFrom ?? (item.target_sprint !== null && item.target_sprint < current && !off ? item.target_sprint : null);
   const classes = ["tr", "item", open ? "on" : "", item.modified ? "sim" : "", off ? "off" : ""];
   const moscow = item.moscow ? MOSCOW[item.moscow] : null;
@@ -181,12 +192,7 @@ function Row({
           {item.modified && <span className="chip chip-pend">modifié</span>}
         </button>
         <span className="chips">
-          {roadmap && (
-            <span className="chip chip-line">
-              <Icon name="flag" small />
-              Roadmap
-            </span>
-          )}
+          {/* the sprint first, so every row's chips line up */}
           {item.target_sprint !== null && !off && (
             <span className={`chip ${stagedSprint ? "chip-pend" : item.late ? "chip-bug" : carried !== null ? "chip-line" : "chip-dark"}`}>
               {carried !== null
@@ -196,6 +202,7 @@ function Row({
                   : sprintName(item.target_sprint)}
             </span>
           )}
+          {delivered && <span className="chip chip-line">{delivered}</span>}
           {item.target_sprint === null && stagedSprint && <span className="chip chip-pend">non planifié</span>}
           {item.proposed && !stagedSprint && (
             <span className="chip chip-line" title="Must : l'IA le propose pour le prochain sprint ; vous décidez">
@@ -203,6 +210,12 @@ function Row({
               <button className="btn btn-sm" type="button" onClick={onPlan} style={{ marginLeft: 4, minHeight: 20, padding: "0 6px" }}>
                 Planifier
               </button>
+            </span>
+          )}
+          {roadmap && (
+            <span className="chip chip-line">
+              <Icon name="flag" small />
+              Roadmap
             </span>
           )}
           {item.kind === "bug" && <span className="chip chip-bug">bug</span>}

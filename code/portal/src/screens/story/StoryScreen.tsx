@@ -88,6 +88,12 @@ function ItemLine({ item }: { item: FeatureDetail }) {
       <span className="label">User story</span>
       <h1 className="h1">{item.title}</h1>
       <span className="chips">
+        {/* the sprint first, as in the backlog's rows */}
+        {item.target_sprint === null ? (
+          <span className="chip chip-line">non planifié</span>
+        ) : (
+          <span className="chip chip-dark">{sprintName(item.target_sprint)}</span>
+        )}
         {item.origin === "roadmap" && (
           <span className="chip chip-line">
             <Icon name="flag" small />
@@ -95,11 +101,6 @@ function ItemLine({ item }: { item: FeatureDetail }) {
           </span>
         )}
         {item.kind === "bug" && <span className="chip chip-bug">bug</span>}
-        {item.target_sprint === null ? (
-          <span className="chip chip-line">non planifié</span>
-        ) : (
-          <span className="chip chip-dark">{sprintName(item.target_sprint)}</span>
-        )}
         {moscow && <span className={`chip ${moscow.chip}`}>{moscow.label}</span>}
         <span className="muted small">statut : {STATUS[item.status].label}</span>
       </span>

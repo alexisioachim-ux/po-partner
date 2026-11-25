@@ -2,7 +2,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { BacklogItem, Capacity } from "../api/types";
-import { barSegments, fitLine, keepKind, kindCounts, sprintLabel, sprintName, sprintRows } from "./sprint";
+import {
+  barSegments,
+  deliveredIn,
+  fitLine,
+  keepKind,
+  kindCounts,
+  latestDeliveredFirst,
+  sprintLabel,
+  sprintName,
+  sprintRows,
+} from "./sprint";
 
 const CAPACITY: Capacity = {
   used_points: 30,
@@ -61,6 +71,18 @@ describe("a sprint's rows", () => {
   it("names a sprint with its dates", () => {
     expect(sprintName(13)).toBe("S13");
     expect(sprintLabel({ number: 13, start: "2026-11-30", end: "2026-12-13" })).toBe("S13 · 30 nov. – 13 déc.");
+  });
+
+  it("says which sprint a delivered item shipped in, and nothing for any other item", () => {
+    expect(deliveredIn({ status: "delivered", target_sprint: 11 })).toBe("S11 · livré");
+    expect(deliveredIn({ status: "selected", target_sprint: 12 })).toBeNull();
+    expect(deliveredIn({ status: "discarded", target_sprint: null })).toBeNull();
+  });
+
+  it("lists delivered items from the latest sprint down, keeping the order within a sprint", () => {
+    const delivered = (id: string, target_sprint: number) => ({ ...item(id), target_sprint }) as BacklogItem;
+    const items = [delivered("a", 9), delivered("b", 11), delivered("c", 12), delivered("d", 11), delivered("e", 10)];
+    expect(latestDeliveredFirst(items).map((row) => row.id)).toEqual(["c", "b", "d", "e", "a"]);
   });
 });
 

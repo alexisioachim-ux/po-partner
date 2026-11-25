@@ -102,7 +102,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-ring); flex: none; }
 .dot.late { background: var(--late); box-shadow: 0 0 0 3px var(--late-ring); }
 .dot.failed { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
-.costchip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 12px; min-height: 36px; background: var(--surface); cursor: help; }
+.costchip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; font-weight: 500; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 12px; min-height: 36px; background: var(--surface); cursor: help; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--hover-2); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; }
 
 /* buttons */

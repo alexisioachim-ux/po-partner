@@ -45,6 +45,16 @@ export function sprintName(number: number): string {
   return `S${number}`;
 }
 
+/** « Livrés », the latest sprint first (S12, S11, …); within a sprint, the API's order. */
+export function latestDeliveredFirst(items: BacklogItem[]): BacklogItem[] {
+  return [...items].sort((a, b) => (b.target_sprint ?? 0) - (a.target_sprint ?? 0));
+}
+
+/** « S11 · livré »: the sprint a delivered item shipped in (BRD-170); null for an item not delivered. */
+export function deliveredIn(item: Pick<BacklogItem, "status" | "target_sprint">): string | null {
+  return item.status === "delivered" && item.target_sprint !== null ? `${sprintName(item.target_sprint)} · livré` : null;
+}
+
 /** « S13 · 30 nov. – 13 déc. » */
 export function sprintLabel(sprint: SprintChoice): string {
   return `${sprintName(sprint.number)} · ${DAY.format(new Date(sprint.start))} – ${DAY.format(new Date(sprint.end))}`;

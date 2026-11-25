@@ -25,14 +25,14 @@ export function DashboardScreen() {
 
   if (overview.isPending) {
     return (
-      <main className="main narrow">
+      <main className="main">
         <Loading blocks={4} />
       </main>
     );
   }
   if (overview.isError) {
     return (
-      <main className="main narrow">
+      <main className="main">
         <ErrorBanner error={overview.error} retry={() => void overview.refetch()} />
       </main>
     );
@@ -42,7 +42,7 @@ export function DashboardScreen() {
   const chosen = themes.data?.find((theme) => theme.id === themeId) ?? null;
 
   return (
-    <main className="main narrow">
+    <main className="main">
       <div className="head">
         <div>
           <h1 className="h1">Bonjour {view.workspace.po_name}</h1>

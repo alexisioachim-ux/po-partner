@@ -55,8 +55,10 @@ function TopBar({
       {overview && (
         <span className="costchip" title="Coût des appels à Claude depuis minuit (UTC) · détail au Suivi IA, prochaine étape">
           <Icon name="pulse" />
-          <span>IA aujourd'hui</span>
-          <span className="mono">{formatUsd(overview.cost_today_usd)}</span>
+          {/* one run of text, so the words and the amount share a baseline */}
+          <span>
+            IA aujourd'hui <span className="mono">{formatUsd(overview.cost_today_usd)}</span>
+          </span>
         </span>
       )}
       <button className="btn btn-ai" type="button" aria-expanded={assistantOpen} onClick={onAssistant}>
