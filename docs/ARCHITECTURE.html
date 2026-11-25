@@ -1,0 +1,378 @@
+<!doctype html>
+<!-- Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved. -->
+<!-- Generated from docs/ARCHITECTURE.md by code/scripts/render_docs_html.py: edit the Markdown, never this page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARC · Architecture</title>
+<style>
+:root {
+  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ink: #17191c; --muted: #5b616b; --faint: #8a9099;
+  --paper: #f4f6f9; --surface: #fff; --hover: #f7f9fb;
+  --line: #e2e6ec; --line-strong: #d3dae5;
+  --brand: #1e3a5f; --brand-soft: #e6edf6;
+  --accent: #2f4fd8; --accent-ink: #2340b5; --accent-soft: #ebeffd;
+  --warn: #8a5a00; --warn-soft: #fdf3dc; --neutral-soft: #eef0f3; --flash: #fff3c4;
+  --good: #17663f; --good-soft: #e6f4ec; --bad: #a41e14; --bad-soft: #fdecea;
+  --radius: 12px; --radius-sm: 8px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e6e9ee; --muted: #a2aab5; --faint: #7d8693;
+    --paper: #0f1216; --surface: #171b20; --hover: #1c2127;
+    --line: #272d35; --line-strong: #343c46;
+    --brand: #a9c1e3; --brand-soft: #1d2836;
+    --accent: #8ea4ff; --accent-ink: #b4c2ff; --accent-soft: #1f2748;
+    --warn: #e7b85e; --warn-soft: #352914; --neutral-soft: #22272e; --flash: #3a3216;
+    --good: #7fd3a4; --good-soft: #15291f; --bad: #f29a90; --bad-soft: #3a1a17;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent-ink); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.ref { font-family: var(--mono); font-size: .84em; white-space: nowrap; }
+span.ref { color: var(--muted); }
+code { font-family: var(--mono); font-size: .84em; background: var(--neutral-soft); padding: 1px 5px; border-radius: 5px; }
+strong { font-weight: 650; }
+
+.layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 56px; max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 44px 0 32px; }
+.toc-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px 10px; font-weight: 600; }
+.toc a { display: flex; gap: 8px; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.toc a:hover { background: var(--surface); color: var(--ink); text-decoration: none; }
+.toc a.toc-3 { padding-left: 22px; font-size: 12.5px; }
+.toc a .n { font-family: var(--mono); font-size: 11px; color: var(--faint); min-width: 24px; padding-top: 1px; }
+.toc a.active { color: var(--ink); background: var(--surface); box-shadow: inset 2px 0 0 var(--accent); }
+main { min-width: 0; max-width: 880px; padding: 44px 0 80px; }
+
+.doc-head { margin-bottom: 24px; }
+.eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.doc-code { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--brand); background: var(--brand-soft); padding: 2px 8px; border-radius: 999px; }
+h1 { font-size: 34px; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; margin: 10px 0 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+.meta b { color: var(--ink); font-weight: 600; }
+.meta .meta-proposed b { color: var(--warn); }
+.lead { font-size: 16px; color: var(--muted); margin: 0; max-width: 70ch; }
+
+.brief { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px 12px; margin-bottom: 18px; }
+.brief-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.brief-head h2 { font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.brief-head span { font-size: 12px; color: var(--faint); }
+.brief-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 18px; }
+.brief-block h3 { font-size: 13px; font-weight: 650; margin: 4px 0 4px; }
+.brief-capability { display: flex; align-items: flex-start; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 5px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }
+.brief-capability:hover { background: var(--hover); }
+.brief-capability[aria-pressed="true"] { background: var(--accent-soft); }
+.brief-capability .count { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--faint); padding-top: 1px; }
+
+.toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+.search { flex: 1 1 220px; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
+.search:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.toggle { height: 34px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.toggle:hover { border-color: var(--faint); }
+.toggle[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.toggle.clear { border-color: transparent; background: none; color: var(--accent-ink); }
+.count-line { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--faint); white-space: nowrap; }
+
+.sec-2 { margin-top: 40px; }
+h2 { display: flex; gap: 10px; align-items: baseline; font-size: 22px; letter-spacing: -.01em; font-weight: 700; margin: 0 0 12px; }
+h3 { display: flex; gap: 8px; align-items: baseline; font-size: 16px; font-weight: 650; margin: 26px 0 10px; }
+.num { font-family: var(--mono); font-size: .7em; font-weight: 500; color: var(--faint); }
+p.prose { margin: 0 0 12px; max-width: 72ch; }
+ul.prose, ol.prose { margin: 0 0 12px; padding-left: 22px; max-width: 72ch; }
+li { margin: 3px 0; }
+.table-wrap { overflow-x: auto; margin: 4px 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.45; }
+th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--hover); }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr:last-child td { border-bottom: 0; }
+td code { white-space: nowrap; }
+.diagram { margin: 4px 0 16px; padding: 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+pre.mermaid { margin: 0; font: 12px/1.5 var(--mono); color: var(--muted); white-space: pre; text-align: center; }
+pre.mermaid svg { max-width: 100%; height: auto; }
+pre.code { margin: 4px 0 16px; padding: 12px 14px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--neutral-soft); font: 12.5px/1.5 var(--mono); }
+
+.items { margin: 4px 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.item + .item { border-top: 1px solid var(--line); }
+.item-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto 12px; grid-template-areas: "id head tags chevron"; gap: 12px; align-items: baseline; padding: 10px 14px; list-style: none; }
+.item-row::-webkit-details-marker { display: none; }
+.item-row::after { content: ""; grid-area: chevron; }
+details.item > .item-row { cursor: pointer; }
+details.item > .item-row:hover { background: var(--hover); }
+details.item > .item-row::after { width: 7px; height: 7px; align-self: center; justify-self: end; border-right: 1.5px solid var(--faint); border-bottom: 1.5px solid var(--faint); transform: rotate(-45deg); transition: transform .15s; }
+details.item[open] > .item-row::after { transform: rotate(45deg); }
+.item-id { grid-area: id; font-family: var(--mono); font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+.item-head { grid-area: head; font-weight: 500; line-height: 1.45; }
+.item-tags { grid-area: tags; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.item-detail { padding: 0 40px 12px calc(14px + 70px + 12px); color: var(--muted); font-size: 14px; }
+.item-detail p { margin: 0 0 6px; max-width: 70ch; }
+.item-traces { font-size: 12.5px; color: var(--faint); }
+.item.flash > .item-row, .item.flash > .item-detail { animation: flash 1.8s ease-out; }
+@keyframes flash { from { background: var(--flash); } to { background: transparent; } }
+
+.prio, .cap, .proposed, .result { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.prio-must { background: var(--accent-soft); color: var(--accent-ink); }
+.prio-should { background: var(--brand-soft); color: var(--brand); }
+.prio-could, .prio-wont { background: var(--neutral-soft); color: var(--muted); }
+.cap { font-family: var(--mono); font-weight: 500; color: var(--muted); border: 1px solid var(--line-strong); }
+.proposed { background: var(--warn-soft); color: var(--warn); }
+.result-ok { background: var(--good-soft); color: var(--good); }
+.result-in-part { background: var(--warn-soft); color: var(--warn); }
+.result-pending { background: var(--neutral-soft); color: var(--muted); }
+.result-failed { background: var(--bad-soft); color: var(--bad); }
+
+.filtering .prose { display: none; }
+.filtering section.item .prose { display: block; }
+.section-traces { margin: -4px 0 14px; font-size: 12.5px; color: var(--faint); }
+section.item.flash > h2 { animation: flash 1.8s ease-out; }
+[hidden] { display: none !important; }
+footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+.toc-mobile { display: none; }
+
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 16px; }
+  .toc { display: none; }
+  main { padding-top: 24px; }
+  h1 { font-size: 28px; }
+  .toc-mobile { display: block; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .toc-mobile summary { font-size: 14px; font-weight: 600; cursor: pointer; }
+  .toc-mobile a { display: flex; gap: 8px; padding: 3px 0; font-size: 13.5px; }
+  .toc-mobile a.toc-3 { padding-left: 16px; }
+  .toc-mobile a .n { font-family: var(--mono); font-size: 11px; color: var(--faint); min-width: 24px; }
+  .brief-grid { grid-template-columns: minmax(0, 1fr); }
+  .item-row { grid-template-columns: auto minmax(0, 1fr) 12px; grid-template-areas: "id tags chevron" "head head head"; row-gap: 4px; }
+  .item-tags { justify-content: flex-start; }
+  .item-detail { padding: 0 14px 12px; }
+  .count-line { margin-left: 0; }
+  .toolbar { position: static; }
+  html { scroll-padding-top: 12px; }
+}
+@media print {
+  .toc, .toc-mobile, .toolbar, .brief-capability .count { display: none; }
+  body { background: #fff; }
+  .layout { display: block; padding: 0; }
+  main { padding: 0; max-width: none; }
+  .item { break-inside: avoid; }
+  details.item > .item-row::after { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="toc" aria-label="Contents">
+    <p class="toc-title">Contents</p>
+    <a class="toc-2" href="#s-1"><span class="n">1</span><span>Shape</span></a>
+<a class="toc-2" href="#s-2"><span class="n">2</span><span>Host</span></a>
+<a class="toc-2" href="#s-3"><span class="n">3</span><span>Networking</span></a>
+<a class="toc-2" href="#s-4"><span class="n">4</span><span>Access control</span></a>
+<a class="toc-2" href="#s-5"><span class="n">5</span><span>Configuration and secrets</span></a>
+<a class="toc-2" href="#s-6"><span class="n">6</span><span>Deployment and operations</span></a>
+<a class="toc-2" href="#s-7"><span class="n">7</span><span>Observability</span></a>
+<a class="toc-2" href="#s-8"><span class="n">8</span><span>Next hosting</span></a>
+<a class="toc-2" href="#s-9"><span class="n">9</span><span>DevOps, out of scope for the first version</span></a>
+<a class="toc-2" href="#s-10"><span class="n">10</span><span>Infrastructure decisions</span></a>
+  </aside>
+  <main>
+    <header class="doc-head">
+      <div class="eyebrow">PO Partner <span class="doc-code">ARC</span></div>
+      <h1>Architecture</h1>
+      <div class="meta"><span>Version <b>2.0</b></span>
+<span>25 November 2026</span>
+<span><b>29</b> items</span>
+<span class="meta-proposed"><b>2</b> proposed, awaiting a decision</span></div>
+      <p class="lead">The infrastructure: images and processes, host, networking, access control, configuration, operations, and the infrastructure decisions. Each item names the BRD and HLD items it serves; the product design is in the HLD, module internals in the LLD.</p>
+    </header>
+    <details class="toc-mobile"><summary>Contents</summary><nav><a class="toc-2" href="#s-1"><span class="n">1</span><span>Shape</span></a>
+<a class="toc-2" href="#s-2"><span class="n">2</span><span>Host</span></a>
+<a class="toc-2" href="#s-3"><span class="n">3</span><span>Networking</span></a>
+<a class="toc-2" href="#s-4"><span class="n">4</span><span>Access control</span></a>
+<a class="toc-2" href="#s-5"><span class="n">5</span><span>Configuration and secrets</span></a>
+<a class="toc-2" href="#s-6"><span class="n">6</span><span>Deployment and operations</span></a>
+<a class="toc-2" href="#s-7"><span class="n">7</span><span>Observability</span></a>
+<a class="toc-2" href="#s-8"><span class="n">8</span><span>Next hosting</span></a>
+<a class="toc-2" href="#s-9"><span class="n">9</span><span>DevOps, out of scope for the first version</span></a>
+<a class="toc-2" href="#s-10"><span class="n">10</span><span>Infrastructure decisions</span></a></nav></details>
+    
+    <div class="toolbar" role="search">
+      <input class="search" type="search" placeholder="Search the items…" aria-label="Search the items">
+      <button class="toggle" type="button" data-filter="proposed" aria-pressed="false">Proposed</button>
+      <button class="toggle" type="button" data-expand aria-pressed="false">Expand all</button>
+      <button class="toggle clear" type="button" data-clear hidden>Clear</button>
+      <span class="count-line" aria-live="polite">29 items</span>
+    </div>
+    <div id="content">
+<section class="sec sec-2" id="s-1"><h2><span class="num">1</span><span>Shape</span></h2>
+<div class="prose table-wrap"><table><thead><tr><th>Image</th><th>Process</th><th>Runs</th><th>Role</th></tr></thead><tbody><tr><td><code>backend</code></td><td><code>api</code></td><td><code>python -m backend.api</code> (uvicorn)</td><td>the one public API: reads, commands, chat (streamed), admin</td></tr><tr><td><code>backend</code></td><td><code>scheduler</code></td><td><code>python -m backend.scheduler</code></td><td>the timer: ingest, batch analysis, automatic follow-ups, the nightly AI review (<a class="ref" href="HLD.html#HLD-135" title="The nightly AI review, its verdicts in the reviewer&#x27;s own AI call record">HLD-135</a>)</td></tr><tr><td><code>portal</code></td><td><code>portal</code></td><td>nginx, as its unprivileged user</td><td>the static React build; proxies <code>/api</code> to <code>api</code></td></tr><tr><td><code>pgvector/pgvector:pg16</code></td><td><code>postgres</code></td><td>postgres</td><td>the database <code>po_partner</code></td></tr></tbody></table></div>
+<div class="prose diagram"><pre class="mermaid">flowchart LR
+  subgraph HOST[&quot;home AI server · Linux · docker compose&quot;]
+    direction LR
+    PO[&quot;portal&lt;br/&gt;nginx :8080&quot;]
+    API[&quot;api&lt;br/&gt;backend :8000&quot;]
+    SCH[scheduler&lt;br/&gt;backend]
+    DB[(&quot;postgres&lt;br/&gt;:5432&quot;)]
+    PO --&gt;|&quot;/api&quot;| API
+    API --&gt; DB
+    SCH --&gt; DB
+  end
+  TN[tunnel&lt;br/&gt;outbound only · to come] --&gt; PO
+  API --&gt;|HTTPS| CL[Claude API]
+  SCH --&gt;|HTTPS| CL
+  SCH --&gt;|IMAP 993 · HTTPS| SRC[Gmail · Jira · Airtable]</pre></div>
+<div class="items"><details class="item" id="ARC-001" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-001</span><span class="item-head">Three images, four processes, one compose file</span><span class="item-tags"></span></summary><div class="item-detail"><p><code>api</code> and <code>scheduler</code> are the same image with two commands: one build, no duplication. Only the scheduler runs the timer; <code>api</code> may have replicas later (<a class="ref" href="ROADMAP.html#RMP-507" title="Scaling">RMP-507</a>), the scheduler never.</p><p class="item-traces">Traces to <a class="ref" href="HLD.html#HLD-012" title="Portal, backend, database; the backend runs as the API and as the scheduler">HLD-012</a>, <a class="ref" href="HLD.html#HLD-107" title="One public API; the scheduler is a second process of the same backend">HLD-107</a></p></div></details></div></section>
+<section class="sec sec-2" id="s-2"><h2><span class="num">2</span><span>Host</span></h2>
+<div class="items"><details class="item" id="ARC-002" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-002</span><span class="item-head">A shared home AI server, with our own workspace</span><span class="item-tags"></span></summary><div class="item-detail"><p><code>sceaux-ai-srv</code>: Ubuntu 26.04, 12 cores, 30 GiB RAM, Docker with Compose, already running other products and a local model, none of them touched or reused. Our workspace is <code>/opt/po-partner</code> (the host's one folder per product); compose project, network and data volume are named <code>po_partner</code>. Our footprint: about 1 GiB of RAM and 3 GB of disk, no GPU, no local model. Disk is the resource to watch; nothing is pruned by us. Serves the owner's sandbox rules (CLAUDE.md) as much as a product need.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-801" title="Build budget: two days of eight hours, tests and deploy included; documentation is separate">BRD-801</a></p></div></details>
+<details class="item" id="ARC-003" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-003</span><span class="item-head">Memory limits per container</span><span class="item-tags"></span></summary><div class="item-detail"><p>postgres 512 MiB, api 512 MiB, scheduler 768 MiB, portal 64 MiB, so a runaway process cannot hurt the other products on the host. Serves the sandbox rules (CLAUDE.md).</p></div></details></div></section>
+<section class="sec sec-2" id="s-3"><h2><span class="num">3</span><span>Networking</span></h2>
+<div class="items"><details class="item" id="ARC-004" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-004</span><span class="item-head">One private network; only the portal is published, never on the LAN</span><span class="item-tags"></span></summary><div class="item-detail"><p>All four processes are on <code>po_partner</code> and nothing else joins it. The portal is published on <code>127.0.0.1:8300</code> and on the server's Tailscale address, port 8300 (<a class="ref" href="#ARC-111" title="The portal is also published on the server&#x27;s Tailscale address, for the owner&#x27;s devices, without sign-in">ARC-111</a>); <code>api</code> and <code>postgres</code> have no published port. Inside: portal → <code>api:8000</code>; api and scheduler → <code>postgres:5432</code>.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a></p></div></details>
+<details class="item" id="ARC-005" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-005</span><span class="item-head">Outbound only</span><span class="item-tags"></span></summary><div class="item-detail"><p>api and scheduler → the Claude API over HTTPS; the scheduler, and the api for « Analyser maintenant », → Gmail over IMAP with TLS (port 993), Jira and Airtable over HTTPS. Nothing inbound from the internet, no port opened on the home router.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-101" title="Feedback from the three channels reaches the product on its own, without the PO copying anything">BRD-101</a>, <a class="ref" href="HLD.html#HLD-010" title="Three sources read-only, one AI provider, one user">HLD-010</a>, <a class="ref" href="HLD.html#HLD-090" title="One runtime: structured outputs, caching, every call recorded, a fallback">HLD-090</a></p></div></details>
+<details class="item" id="ARC-006" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-006</span><span class="item-head">The PoC reviewers through an outbound tunnel, with identity; to come</span><span class="item-tags"></span></summary><div class="item-detail"><p>A tunnel container on the same network, pointing at the portal only, not in the compose file yet (<a class="ref" href="ROADMAP.html#RMP-005" title="Reviewers&#x27; access through the tunnel with an identity check">RMP-005</a>), switched off after the PoC review.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a></p></div></details></div></section>
+<section class="sec sec-2" id="s-4"><h2><span class="num">4</span><span>Access control</span></h2>
+<div class="prose table-wrap"><table><thead><tr><th>Who</th><th>Reaches</th><th>How</th></tr></thead><tbody><tr><td>PoC reviewers</td><td>portal</td><td>the tunnel, with identity (<a class="ref" href="#ARC-006" title="The PoC reviewers through an outbound tunnel, with identity; to come">ARC-006</a>, <a class="ref" href="#ARC-104" title="The PoC reviewers&#x27; access by identity rather than a shared password">ARC-104</a>)</td></tr><tr><td>PO</td><td>portal, admin screen</td><td>the tailnet address from the owner's devices (<a class="ref" href="#ARC-111" title="The portal is also published on the server&#x27;s Tailscale address, for the owner&#x27;s devices, without sign-in">ARC-111</a>), or the tunnel once it exists; the admin screen behind a second password (<a class="ref" href="#ARC-007" title="The administration screen behind a second password">ARC-007</a>)</td></tr><tr><td>api, scheduler</td><td>Claude API</td><td>API key from the environment</td></tr><tr><td>scheduler, api</td><td>Gmail, Jira, Airtable</td><td>credentials from the environment, encrypted in settings once the admin screen exists (<a class="ref" href="#ARC-008" title="Source credentials encrypted in settings, the master key from the environment">ARC-008</a>)</td></tr><tr><td>anyone</td><td>api, postgres</td><td>no path: not published, not tunnelled</td></tr></tbody></table></div>
+<div class="items"><details class="item" id="ARC-007" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-007</span><span class="item-head">The administration screen behind a second password</span><span class="item-tags"></span></summary><div class="item-detail"><p>Comes with the admin screen (<a class="ref" href="ROADMAP.html#RMP-002" title="Administration screen and admin routes">RMP-002</a>).</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a></p></div></details>
+<details class="item" id="ARC-008" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-008</span><span class="item-head">Source credentials encrypted in <code>settings</code>, the master key from the environment</span><span class="item-tags"></span></summary><div class="item-detail"><p>Until the admin screen exists they come from the environment (<a class="ref" href="ROADMAP.html#RMP-003" title="Encrypted source credentials">RMP-003</a>).</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-142" title="Credentials of the three channels are entered once in the administration screen and kept secret">BRD-142</a>, <a class="ref" href="HLD.html#HLD-086" title="Source credentials entered once in the admin screen, stored encrypted">HLD-086</a></p></div></details>
+<details class="item" id="ARC-009" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-009</span><span class="item-head">Non-root containers, pinned image versions</span><span class="item-tags"></span></summary><div class="item-detail"><p>No user accounts in this phase.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-304" title="Privacy (GDPR): BRD-207 holds in the database, the logs and the AI records">BRD-304</a></p></div></details></div></section>
+<section class="sec sec-2" id="s-5"><h2><span class="num">5</span><span>Configuration and secrets</span></h2>
+<div class="items"><details class="item" id="ARC-010" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-010</span><span class="item-head">One <code>.env</code> on the server, mode 600, placed by hand</span><span class="item-tags"></span></summary><div class="item-detail"><p>At <code>/opt/po-partner/.env</code>, copied once from <code>private/.env</code> on the Mac, never by the deploy script. Its keys are in <a href="LLD.html#s-3">LLD §3</a>; the settings master key and the admin password join them with the admin screen (<a class="ref" href="ROADMAP.html#RMP-002" title="Administration screen and admin routes">RMP-002</a>). A required key missing fails loudly; a channel's keys are optional, and a channel without them is off (<a class="ref" href="HLD.html#HLD-091" title="Channels are independent, on when configured; a wrong credential is a failure">HLD-091</a>). No literal model name, interval, threshold or credential in code or prompts.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-304" title="Privacy (GDPR): BRD-207 holds in the database, the logs and the AI records">BRD-304</a>, <a class="ref" href="HLD.html#HLD-090" title="One runtime: structured outputs, caching, every call recorded, a fallback">HLD-090</a></p></div></details>
+<details class="item" id="ARC-011" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-011</span><span class="item-head">Settings read at each run or request: no restart</span><span class="item-tags"></span></summary><div class="item-detail"><p>Everything the PO may change lives in the <code>settings</code> table (model and effort per agent, batch size, automatic stories, the rulebooks; the source credentials with the admin screen) and is read by both processes at each run or request.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-143" title="Switches trade cost against quality without a release">BRD-143</a>, <a class="ref" href="HLD.html#HLD-085" title="Switches: automatic stories, batch size, model and effort per agent, the quick instructions offered for a new story version">HLD-085</a></p></div></details></div></section>
+<section class="sec sec-2" id="s-6"><h2><span class="num">6</span><span>Deployment and operations</span></h2>
+<div class="items"><details class="item" id="ARC-012" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-012</span><span class="item-head">Deploy: mirror, build, tests gate the start</span><span class="item-tags"></span></summary><div class="item-detail"><p><code>code/scripts/deploy.sh</code> mirrors <code>code/</code> into the workspace with rsync (the server's <code>.env</code> protected, a workspace not ours refused), builds the images, stops the scheduler, runs the unit and contract tests inside the backend image, then starts everything; a failing test stops the deploy and restarts the scheduler that ran before. The server holds exactly what runs. Serves the development process (CLAUDE.md).</p></div></details>
+<details class="item" id="ARC-018" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-018</span><span class="item-head">Portal image: a Node stage that tests, an nginx stage that serves</span><span class="item-tags"></span></summary><div class="item-detail"><p>The Node stage (<code>node:20-alpine</code>) installs from the lockfile and runs the type-check, lint and unit tests, so a failing portal stops the build; the final stage (<code>nginx:1.27-alpine</code>) runs as its unprivileged user on port 8080, serves the build and proxies <code>/api</code> on the private network, health-checked every 30 s. Node never runs in production.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a>, <a class="ref" href="HLD.html#HLD-070" title="Tableau de bord: what changed, what waits, what customers say, how the agents do">HLD-070</a>, <a class="ref" href="HLD.html#HLD-071" title="Backlog: the sprints, the cards, the ranked table">HLD-071</a>, <a class="ref" href="HLD.html#HLD-109" title="A React, Vite and TypeScript portal">HLD-109</a></p></div></details>
+<details class="item" id="ARC-013" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-013</span><span class="item-head">The schema is created by the application at startup</span><span class="item-tags"></span></summary><div class="item-detail"><p>A column added to a table that holds data is added by hand (<code>ALTER TABLE</code>) before the deploy, to keep the demo data; a migration tool is <a class="ref" href="ROADMAP.html#RMP-303" title="Migration tool">RMP-303</a>.</p><p class="item-traces">Traces to <a class="ref" href="HLD.html#HLD-051" title="customer: one row per pseudonymous customer">HLD-051</a>, <a class="ref" href="HLD.html#HLD-052" title="feedback: one row per source item, never its text">HLD-052</a>, <a class="ref" href="HLD.html#HLD-053" title="theme and feedback_theme: the vocabulary and which feedbacks carry which themes">HLD-053</a>, <a class="ref" href="HLD.html#HLD-054" title="feature and feature_feedback: the backlog and its evidence">HLD-054</a>, <a class="ref" href="HLD.html#HLD-055" title="story: one row per version">HLD-055</a>, <a class="ref" href="HLD.html#HLD-057" title="ai_call: one row per Claude call">HLD-057</a>, <a class="ref" href="HLD.html#HLD-058" title="scheduler_run: one row per run">HLD-058</a>, <a class="ref" href="HLD.html#HLD-059" title="conversation: the assistant&#x27;s threads">HLD-059</a>, <a class="ref" href="HLD.html#HLD-060" title="settings: versioned key-values">HLD-060</a>, <a class="ref" href="HLD.html#HLD-061" title="source_cursor: the last position read per source">HLD-061</a></p></div></details>
+<details class="item" id="ARC-014" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-014</span><span class="item-head">Startup order, restart policy, health</span><span class="item-tags"></span></summary><div class="item-detail"><p>postgres (health-checked) → api and scheduler → portal; restart <code>unless-stopped</code>. A stop lets the scheduler finish its run (120 s grace); a run killed anyway is closed as interrupted at the next start. <code>api</code> exposes <code>/health</code> (the database and the age of the last run), probed every 30 s; the scheduler's health is the age of its last run record. After a reboot, the portal waits for a manual start if Docker came up before Tailscale (accepted for the PoC, <a class="ref" href="ROADMAP.html#RMP-509" title="Start-up order on a reboot">RMP-509</a>).</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-306" title="Resilience: every screen renders from stored results when the AI is unreachable">BRD-306</a>, <a class="ref" href="HLD.html#HLD-058" title="scheduler_run: one row per run">HLD-058</a></p></div></details>
+<details class="item" id="ARC-015" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-015</span><span class="item-head">JSON logs on stdout, never customer text</span><span class="item-tags"></span></summary><div class="item-detail"><p>Read with <code>docker compose logs</code>.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-304" title="Privacy (GDPR): BRD-207 holds in the database, the logs and the AI records">BRD-304</a>, <a class="ref" href="HLD.html#HLD-004" title="References, not content">HLD-004</a></p></div></details>
+<details class="item" id="ARC-016" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-016</span><span class="item-head">A demo switch for the scheduler interval</span><span class="item-tags"></span></summary><div class="item-detail"><p>15 seconds for the PoC review, 60 otherwise.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-301" title="Freshness: a new feedback is analysed and visible within two minutes of landing in its channel">BRD-301</a></p></div></details></div></section>
+<section class="sec sec-2" id="s-7"><h2><span class="num">7</span><span>Observability</span></h2>
+<div class="items"><details class="item" id="ARC-017" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-017</span><span class="item-head">Every Claude call and every scheduler run is recorded and shown</span><span class="item-tags"></span></summary><div class="item-detail"><p>Their records (<a class="ref" href="HLD.html#HLD-057" title="ai_call: one row per Claude call">HLD-057</a>, <a class="ref" href="HLD.html#HLD-058" title="scheduler_run: one row per run">HLD-058</a>) are served by the costs and runs reads; the portal's top bar shows the day's cost, the Suivi IA panel comes next (<a class="ref" href="ROADMAP.html#RMP-004" title="Suivi IA panel">RMP-004</a>). Monitoring, alerting and tracing: <a class="ref" href="ROADMAP.html#RMP-505" title="Monitoring and alerting">RMP-505</a>.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-303" title="Cost: a feedback costs a few cents to analyse; a full demo run costs under 1 USD">BRD-303</a>, <a class="ref" href="BRD.html#BRD-309" title="Accountability: every AI call is recorded with what triggered it, its cost and its outcome">BRD-309</a>, <a class="ref" href="HLD.html#HLD-057" title="ai_call: one row per Claude call">HLD-057</a>, <a class="ref" href="HLD.html#HLD-058" title="scheduler_run: one row per run">HLD-058</a></p></div></details></div></section>
+<section class="sec sec-2" id="s-8"><h2><span class="num">8</span><span>Next hosting</span></h2>
+<p class="prose">The next host and its trigger: ROADMAP <a class="ref" href="ROADMAP.html#RMP-501" title="Next host: Railway (region Amsterdam) or an EU virtual machine">RMP-501</a>, the same compose file with another environment file (<a class="ref" href="#ARC-102" title="The home AI server first; the same compose file for the next host">ARC-102</a>).</p></section>
+<section class="sec sec-2" id="s-9"><h2><span class="num">9</span><span>DevOps, out of scope for the first version</span></h2>
+<p class="prose">The first version is a PoC on a single host. Backups, housekeeping, secret rotation, monitoring, CI/CD, scaling and disaster recovery are not run; each is in ROADMAP (<a class="ref" href="ROADMAP.html#RMP-502" title="Database backups and restore">RMP-502</a> to <a class="ref" href="ROADMAP.html#RMP-509" title="Start-up order on a reboot">RMP-509</a>), with the second hosting phase, so nobody assumes it exists.</p></section>
+<section class="sec sec-2" id="s-10"><h2><span class="num">10</span><span>Infrastructure decisions</span></h2>
+<div class="items"><details class="item" id="ARC-101" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-101</span><span class="item-head">Three images, four processes: the backend runs twice, and only the scheduler runs the timer</span><span class="item-tags"></span></summary><div class="item-detail"><p class="item-traces">Traces to <a class="ref" href="HLD.html#HLD-012" title="Portal, backend, database; the backend runs as the API and as the scheduler">HLD-012</a>, <a class="ref" href="HLD.html#HLD-107" title="One public API; the scheduler is a second process of the same backend">HLD-107</a></p></div></details>
+<details class="item" id="ARC-102" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-102</span><span class="item-head">The home AI server first; the same compose file for the next host</span><span class="item-tags"></span></summary><div class="item-detail"><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-801" title="Build budget: two days of eight hours, tests and deploy included; documentation is separate">BRD-801</a></p></div></details>
+<details class="item" id="ARC-103" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-103</span><span class="item-head">Only the portal is exposed, through an outbound-only tunnel; api and postgres are never published</span><span class="item-tags"></span></summary><div class="item-detail"><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a></p></div></details>
+<details class="item" id="ARC-104" data-prio="" data-capabilities="" data-proposed><summary class="item-row"><span class="item-id">ARC-104</span><span class="item-head">The PoC reviewers' access by identity rather than a shared password</span><span class="item-tags"><span class="proposed">proposed</span></span></summary><div class="item-detail"><p>Cloudflare Access with a one-time code to the reviewers' addresses; alternative: Tailscale Funnel with a shared password.</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a></p></div></details>
+<details class="item" id="ARC-105" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-105</span><span class="item-head">The pgvector image from day one; embeddings off in this phase</span><span class="item-tags"></span></summary><div class="item-detail"><p class="item-traces">Traces to <a class="ref" href="HLD.html#HLD-108" title="Postgres with JSONB; no embeddings in this phase">HLD-108</a></p></div></details>
+<details class="item" id="ARC-106" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-106</span><span class="item-head">No local model, no Ollama, no n8n: the Claude API is the only AI</span><span class="item-tags"></span></summary><div class="item-detail"><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-802" title="One PO, one product, one AI provider: the Claude API, paid by use">BRD-802</a></p></div></details>
+<details class="item" id="ARC-107" data-prio="" data-capabilities="" data-proposed><summary class="item-row"><span class="item-id">ARC-107</span><span class="item-head">Memory limits per container, to protect the other products on the host</span><span class="item-tags"><span class="proposed">proposed</span></span></summary><div class="item-detail"><p>Serves the sandbox rules (CLAUDE.md).</p></div></details>
+<details class="item" id="ARC-108" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-108</span><span class="item-head">Vercel and Supabase rejected</span><span class="item-tags"></span></summary><div class="item-detail"><p>The wrong shape for a long-running scheduler loop and streamed chat.</p><p class="item-traces">Traces to <a class="ref" href="HLD.html#HLD-023" title="Assistant">HLD-023</a>, <a class="ref" href="HLD.html#HLD-107" title="One public API; the scheduler is a second process of the same backend">HLD-107</a></p></div></details>
+<details class="item" id="ARC-109" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-109</span><span class="item-head">Nothing of the product runs on the Mac</span><span class="item-tags"></span></summary><div class="item-detail"><p>Tests, evals and the images run on the server inside our compose project, the tests in the backend image; nothing is installed on the host. Serves the development process (CLAUDE.md).</p></div></details>
+<details class="item" id="ARC-110" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-110</span><span class="item-head">The schema by the application at startup; a migration tool only with the first schema change that must keep live data</span><span class="item-tags"></span></summary><div class="item-detail"><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-801" title="Build budget: two days of eight hours, tests and deploy included; documentation is separate">BRD-801</a></p></div></details>
+<details class="item" id="ARC-111" data-prio="" data-capabilities=""><summary class="item-row"><span class="item-id">ARC-111</span><span class="item-head">The portal is also published on the server's Tailscale address, for the owner's devices, without sign-in</span><span class="item-tags"></span></summary><div class="item-detail"><p>The server's Tailscale configuration is not modified. Alternatives: an SSH forward per session (kept as a fallback), <code>tailscale serve</code> (HTTPS and a name, but it changes the server's Tailscale configuration, which the sandbox rules forbid), the LAN address (rejected).</p><p class="item-traces">Traces to <a class="ref" href="BRD.html#BRD-305" title="Access: only invited people, the PO and the PoC reviewers, reach the portal">BRD-305</a>, <a class="ref" href="BRD.html#BRD-308" title="Usability: a PO uses it without training">BRD-308</a></p></div></details></div></section>
+    </div>
+    <footer>Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved. Generated from docs/ARCHITECTURE.md; the Markdown is the master.</footer>
+  </main>
+</div>
+<script>
+(() => {
+  const items = [...document.querySelectorAll('#content .item')];
+  const folds = items.filter((item) => item.tagName === 'DETAILS');
+  const sections = [...document.querySelectorAll('#content section')];
+  const search = document.querySelector('.search');
+  const filters = [...document.querySelectorAll('.toggle[data-filter]')];
+  const capabilities = [...document.querySelectorAll('.brief-capability')];
+  const expand = document.querySelector('[data-expand]');
+  const clear = document.querySelector('[data-clear]');
+  const count = document.querySelector('.count-line');
+  const state = { priorities: new Set(), proposed: false, capability: null };
+  const normalise = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const texts = new Map(items.map((item) => [item, normalise(item.textContent)]));
+
+  function apply() {
+    const query = normalise(search.value.trim());
+    const filtering = Boolean(query || state.priorities.size || state.proposed || state.capability);
+    document.body.classList.toggle('filtering', filtering);
+    let shown = 0;
+    for (const item of items) {
+      const visible = (!query || texts.get(item).includes(query))
+        && (!state.priorities.size || state.priorities.has(item.dataset.prio))
+        && (!state.proposed || 'proposed' in item.dataset)
+        && (!state.capability || item.dataset.capabilities.split(' ').includes(state.capability));
+      item.hidden = !visible;
+      if (visible) shown += 1;
+    }
+    for (const section of sections) {
+      if (section.classList.contains('item')) continue;
+      section.hidden = filtering && !section.querySelector('.item:not([hidden])') && !section.closest('.item:not([hidden])');
+    }
+    clear.hidden = !filtering;
+    count.textContent = filtering ? `${shown} of ${items.length} items` : `${items.length} items`;
+  }
+
+  function reset() {
+    search.value = '';
+    state.priorities.clear();
+    state.proposed = false;
+    state.capability = null;
+    for (const button of [...filters, ...capabilities]) button.setAttribute('aria-pressed', 'false');
+    apply();
+  }
+
+  search.addEventListener('input', apply);
+  search.addEventListener('keydown', (event) => { if (event.key === 'Escape') reset(); });
+  clear.addEventListener('click', reset);
+  for (const button of filters) {
+    button.addEventListener('click', () => {
+      const key = button.dataset.filter;
+      if (key === 'proposed') state.proposed = !state.proposed;
+      else if (state.priorities.has(key)) state.priorities.delete(key);
+      else state.priorities.add(key);
+      button.setAttribute('aria-pressed', String(key === 'proposed' ? state.proposed : state.priorities.has(key)));
+      apply();
+    });
+  }
+  for (const button of capabilities) {
+    button.addEventListener('click', () => {
+      state.capability = state.capability === button.dataset.capability ? null : button.dataset.capability;
+      for (const other of capabilities) other.setAttribute('aria-pressed', String(other.dataset.capability === state.capability));
+      apply();
+    });
+  }
+  if (!folds.length) expand.hidden = true;
+  expand.addEventListener('click', () => {
+    const open = expand.getAttribute('aria-pressed') !== 'true';
+    for (const fold of folds) fold.open = open;
+    expand.setAttribute('aria-pressed', String(open));
+    expand.textContent = open ? 'Collapse all' : 'Expand all';
+  });
+
+  function reveal() {
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (!target) return;
+    if (target.closest('[hidden]')) reset();
+    const item = target.closest('.item');
+    if (item && item.tagName === 'DETAILS') item.open = true;
+    if (item) {
+      item.classList.remove('flash');
+      void item.offsetWidth;
+      item.classList.add('flash');
+    }
+    target.scrollIntoView({ block: 'start' });
+  }
+  window.addEventListener('hashchange', reveal);
+  reveal();
+
+  const links = new Map([...document.querySelectorAll('.toc a')].map((link) => [link.getAttribute('href').slice(1), link]));
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const link of links.values()) link.classList.remove('active');
+      links.get(entry.target.parentElement.id)?.classList.add('active');
+    }
+  }, { rootMargin: '-70px 0px -70% 0px' });
+  for (const heading of document.querySelectorAll('#content section > h2, #content section > h3')) observer.observe(heading);
+
+  window.addEventListener('beforeprint', () => { for (const fold of folds) fold.open = true; });
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>if (window.mermaid) mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });</script>
+</body>
+</html>
