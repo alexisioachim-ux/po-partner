@@ -1,4 +1,4 @@
-# CLAUDE.md — v2 (PO Partner, Thiga Product Builder test)
+# CLAUDE.md — PO Partner
 
 *Copyright © 2026 Alexis Ioachim. Project: PO Partner, AI assistant for Product Owners. All rights reserved.*
 
